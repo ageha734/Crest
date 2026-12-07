@@ -397,8 +397,7 @@ bool EngineBrowsers::MayCreate(Profile* profile) {
   const EngineProfiles& profiles = binding_->Profiles();
   const std::string profile_id = profiles.IdFor(profile);
   EngineBinding::Shell* shell = binding_->shell();
-  if (profile_id.empty() || profiles.IsDeleting(profile_id) || !shell ||
-      !shell->ReserveWindow(profile_id, /*own_window=*/true)) {
+  if (profile_id.empty() || profiles.IsDeleting(profile_id) || !shell || !shell->CanHostBrowser(profile_id)) {
     return false;
   }
   // The Browser is created in this same turn; a creation that fails leaves
@@ -494,6 +493,17 @@ void EngineBrowsers::OfferSoon(content::WebContents* contents, bool foreground) 
       base::BindOnce(&EngineBrowsers::Offer, weak_factory_.GetWeakPtr(), contents->GetWeakPtr(), foreground));
 }
 
+void EngineBrowsers::WindowReady(const std::string& window) {
+  for (const auto& kept : kept_) {
+    if (kept->window != window || !kept->engine || kept->engine->presented || !kept->strip) {
+      continue;
+    }
+    for (int index = 0; index < kept->strip->count(); ++index) {
+      OfferSoon(kept->strip->GetWebContentsAt(index), index == kept->strip->active_index());
+    }
+  }
+}
+
 // Offers the core a tab the engine opened by itself, in the Crest window its
 // Browser belongs to.
 void EngineBrowsers::Offer(base::WeakPtr<content::WebContents> contents, bool foreground) {
@@ -512,11 +522,15 @@ void EngineBrowsers::Offer(base::WeakPtr<content::WebContents> contents, bool fo
   // that page's window instead: the core opens its tab beside the page.
   const bool opened_by_page = binding.SourceOf(contents.get()) != nullptr;
   if (host && host->engine && !host->engine->presented && !opened_by_page) {
-    host->engine->presented = true;
-    if (EngineBinding::Shell* shell = binding.shell()) {
-      shell->PresentWindow(EngineBinding::WindowPlacement{.window = host->window, .space = host->engine->space},
-                           host->engine->focused);
+    EngineBinding::Shell* shell = binding.shell();
+    if (shell && !shell->PresentWindow(EngineBinding::WindowPlacement{.window = host->window, .space = host->engine->space},
+                                       host->engine->focused)) {
+      return;
     }
+    host->engine->presented = true;
+  }
+  if (host && host->keeps_tabs && host->engine && !host->engine->focused) {
+    foreground = false;
   }
   binding.Offer(contents.get(), host ? host->window : std::string(),
                 host && host->engine ? host->engine->space : std::string(), foreground);

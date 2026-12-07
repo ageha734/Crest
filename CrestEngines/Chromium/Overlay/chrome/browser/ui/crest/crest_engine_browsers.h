@@ -110,6 +110,8 @@ class EngineBrowsers final {
   void Created(Browser* browser);
   void Shown(Browser* browser, bool focused);
   void Destroyed(Browser* browser);
+  // Offers tabs that arrived before the platform registered this window.
+  void WindowReady(const std::string& window);
   // What the platform reports when a window comes into use: the Browser of
   // the page in use there, as `in_window` picks out its pages, becomes the one
   // Chromium last saw in use. That page is the one with focus, or else the one

@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "windows-extension-sign-in-popup",
+      "category": "fixed",
+      "message": "Extension sign-in popups open in the current Crest window, and regular windows opened by extensions display their pages.",
+      "platforms": ["windows"]
+    }
+  ]
+}

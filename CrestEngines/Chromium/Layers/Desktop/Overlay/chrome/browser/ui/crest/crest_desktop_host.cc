@@ -1369,7 +1369,15 @@ views::Widget* DesktopHost::WidgetForBrowser(const Browser* browser) const {
   return frame ? frame->widget() : nullptr;
 }
 
+void DesktopHost::BrowserReady(DesktopFrame& frame) {
+  frame.RestoreBrowserPlacement();
+  if (pending_engine_windows_.erase(frame.window())) {
+    EngineBinding::Get().Browsers().WindowReady(frame.window());
+  }
+}
+
 void DesktopHost::FrameClosed(DesktopFrame* frame) {
+  pending_engine_windows_.erase(frame->window());
   // A renderer can disappear before it confirms close. Tell the core while
   // it can still release the frame's pages before their browser goes away.
   if (app_ && (frame->kind() == WindowKind::kPrivate || frame->kind() == WindowKind::kBlank)) {
@@ -3730,6 +3738,12 @@ void DesktopHost::Publish(const CoreReply& batch, DesktopBridge* except) {
   }
 }
 
+bool DesktopHost::CanHostBrowser(const std::string& profile) {
+  Profile* engine_profile = EngineBinding::Get().Profiles().Find(profile);
+  return engine_profile && (!engine_profile->IsOffTheRecord() ||
+                            ReserveWindow(profile, /*own_window=*/false).has_value());
+}
+
 std::optional<EngineBinding::WindowPlacement> DesktopHost::ReserveWindow(const std::string& profile,
                                                                          bool own_window) {
   // The Space holding the profile, as `frame`'s interface last said: a Browser
@@ -3754,15 +3768,18 @@ std::optional<EngineBinding::WindowPlacement> DesktopHost::ReserveWindow(const s
   // its first tab is offered.
   DesktopFrame* in_use = BrowsingFrameInUse();
   const std::string space = space_in(in_use).value_or(std::string());
-  DesktopFrame* frame = own_window ? OpenWindow() : in_use;
+  DesktopFrame* frame = own_window ? OpenWindow(std::nullopt, /*activates=*/false) : in_use;
   if (!frame) return std::nullopt;
+  if (own_window) pending_engine_windows_.insert(frame->window());
   return EngineBinding::WindowPlacement{frame->window(), space};
 }
 
-// The window reserved for an engine Browser comes forward for its first tab.
-// Nothing embeds that tab yet, so the reservation alone names the window.
-void DesktopHost::PresentWindow(const EngineBinding::WindowPlacement& placement, bool focused) {
+// The desktop interface registers the new window with the core during boot.
+// Hold its tabs in Chromium until the interface confirms that registration.
+bool DesktopHost::PresentWindow(const EngineBinding::WindowPlacement& placement, bool focused) {
+  if (pending_engine_windows_.contains(placement.window)) return false;
   if (DesktopFrame* frame = FrameFor(placement.window); frame && focused) frame->widget()->Activate();
+  return true;
 }
 
 // Drop shell-owned state and any side-panel document before the page's
