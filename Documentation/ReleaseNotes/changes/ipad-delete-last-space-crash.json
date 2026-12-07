@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "ipad-delete-last-space-crash",
+      "category": "fixed",
+      "message": "On iPad, deleting the last Space or Sub-Space in the list no longer quits Crest.",
+      "platforms": ["ios"]
+    }
+  ]
+}

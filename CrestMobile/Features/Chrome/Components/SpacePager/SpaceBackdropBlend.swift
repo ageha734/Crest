@@ -88,8 +88,16 @@ final class SpaceBackdropBlendController<Background: View>: UIViewController {
         let position =
             order != nil
             ? snapshot?.position ?? 0 : CGFloat(spaces.firstIndex { $0.id == selectedSpace?.id } ?? 0)
-        guard let interpolation = SpacePagerInterpolation(position: position, count: spaces.count) else { return }
-        let range = max(0, interpolation.lower - 1)...min(spaces.count - 1, interpolation.upper + 1)
+        let count = spaces.count
+        guard let interpolation = SpacePagerInterpolation(position: position, count: count) else { return }
+        // Between the last Space and the first, as the pager stands for a
+        // moment after the last Space is deleted, the Spaces either side are
+        // the two ends, so the neighbours kept ready wrap around them.
+        let wraps = interpolation.upper < interpolation.lower
+        let range =
+            wraps
+            ? Set([count - 2, count - 1, 0, 1].map { ($0 + count) % count }).sorted()
+            : Array(max(0, interpolation.lower - 1)...min(count - 1, interpolation.upper + 1))
         let required = Set(range.map { BrowserSpaceRuntimeAssignment(space: spaces[$0]) })
         for index in range {
             let space = spaces[index]
@@ -101,8 +109,11 @@ final class SpaceBackdropBlendController<Background: View>: UIViewController {
         CATransaction.setDisableActions(true)
         for index in range {
             let layer = hosts[BrowserSpaceRuntimeAssignment(space: spaces[index])]?.view.layer
-            layer?.zPosition = CGFloat(index)
-            layer?.opacity = SpacePagerInterpolation.backdropOpacity(at: position, index: index)
+            // Around the ends, a Space stands one strip length away, so the
+            // first fades in over the last.
+            let placed = wraps ? SpacePagerInterpolation.index(index, near: position, count: count) : index
+            layer?.zPosition = CGFloat(placed)
+            layer?.opacity = SpacePagerInterpolation.backdropOpacity(at: position, index: placed)
         }
         CATransaction.commit()
     }
