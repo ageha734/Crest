@@ -147,8 +147,11 @@ bool OpenExtensionActionPopup(BrowserWindowInterface& browser, const extensions:
 bool CanDockDevTools(content::WebContents* inspected);
 bool UpdateDockedDevTools(content::WebContents* inspected);
 void OnDevToolsClosing(content::WebContents* inspected);
-// Applies semantic policy after Chromium validates a renderer's original request.
-bool RouteModifiedLink(content::WebContents* source, content::OpenURLParams& params);
+// Applies the core's policy to a verified modified link and answers whether
+// Crest handled the request. If Chromium opens the link as a tab,
+// `opens_link_tab` marks the resulting WebContents for the offer.
+bool RouteModifiedLink(content::WebContents* source, content::OpenURLParams& params, bool& opens_link_tab);
+void MarkModifiedLinkTab(content::WebContents* contents);
 // Crest presents script dialogs for its pages with the same native presenter
 // WebKit uses. Other Chromium pages keep their engine dialog manager.
 content::JavaScriptDialogManager* JavaScriptDialogManagerFor(content::WebContents* contents);

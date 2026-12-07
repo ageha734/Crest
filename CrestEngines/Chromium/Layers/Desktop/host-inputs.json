@@ -88,8 +88,8 @@
     "before": "87c26b8b96d08042bf1f57a1f86116c844aa5982b48c2fe3038ee535e3bcab88"
   },
   "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc": {
-    "after": "7da7d3606b4856677644b66f334cbc11d86f671c295d4924ba752fe678e79e0d",
-    "before": "187e9d28679b605ad15fd9314752025ffbe2efb6c889c77943a40f4561df8616"
+    "after": "3ec97a46a8da19c0d3b2ccc8e933a57ce12827b9cc686285e711d7b92971b85a",
+    "before": "5ddcb50fb247e96cc6125a775e1bdb512fe21eef39136a116591600db5e6d6c6"
   },
   "chrome/browser/ui/extensions/extension_side_panel_utils.cc": {
     "after": "63e022af3b2aaf956fbf5699d58a6066283d93f86c2305a8d10eb3d4eb6eccd2",

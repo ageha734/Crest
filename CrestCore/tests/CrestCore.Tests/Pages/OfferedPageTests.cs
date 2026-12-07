@@ -33,6 +33,48 @@ public sealed partial class BrowserContractsTests {
         changes.OfType<WindowChanged>().Last(change => change.Window.Id == window).Window.ShownTabs
             .SingleOrDefault(shown => shown.SpaceId == space)?.TabId;
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ModifiedLinkOffersFollowTheNewTabPositionAndKeepTheirOpener(bool bottom, bool foreground) {
+        var (space, profile, otherSpace) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (head, sourceTab, tail) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var session = SessionOf(
+            SpaceOf(space, profile, "Work", tabs: [TabOf(head), TabOf(sourceTab), TabOf(tail)]),
+            SpaceOf(otherSpace, Guid.NewGuid(), "Personal"));
+        var (app, engine, binding, workspace, window) = PageHost(session, engineKind: EngineKind.Chromium);
+        using var disposal = app;
+        app.Send(new SetAppPreferences(workspace, AppPreferences.Default with {
+            NewTabPosition = bottom ? NewTabPosition.Bottom : NewTabPosition.Top
+        }));
+        app.Send(new ShowTab(window, space, sourceTab));
+        var source = Guid.NewGuid();
+        app.Send(new OpenPage(source, workspace, space, sourceTab, window));
+        app.Report(engine, new PageCreated(source));
+        app.Drain();
+        var otherTabs = CurrentTabs(app, workspace, otherSpace);
+
+        var offer = Guid.NewGuid();
+        app.Report(engine, new PageOffered(offer, profile, source, window, SpaceId: null,
+            "https://link.example/", foreground, PlacesAsNewTab: true));
+        var adopted = Assert.Single(app.Drain().OfType<OfferedPageAdopted>());
+        Assert.Equal((window, space), (adopted.WindowId, adopted.SpaceId));
+        Assert.Equal(new AdoptOfferedPage(adopted.PageId, offer, profile, IsPrivate: false, window), binding.Commands[^1]);
+        Assert.Equal(sourceTab, app.Pages.Hosted(adopted.PageId)?.OpenerTabId);
+        Assert.Equal(foreground ? adopted.TabId : sourceTab, app.Device.Snapshot(workspace, window)?.Tab(space));
+        Assert.Equal(space, app.Device.Snapshot(workspace, window)?.ShownSpaceId);
+        Guid[] expected = bottom ? [head, sourceTab, tail, adopted.TabId] : [adopted.TabId, head, sourceTab, tail];
+        Assert.Equal(expected, CurrentTabs(app, workspace, space).Select(tab => tab.Id));
+        Assert.Equal(otherTabs, CurrentTabs(app, workspace, otherSpace));
+
+        app.Report(engine, new PageOffered(Guid.NewGuid(), profile, source, window, SpaceId: null,
+            "https://page-offer.example/", Foreground: false));
+        var pageOffer = Assert.Single(app.Drain().OfType<OfferedPageAdopted>());
+        var explicitPlacement = expected.ToList();
+        explicitPlacement.Insert(explicitPlacement.IndexOf(sourceTab) + 1, pageOffer.TabId);
+        Assert.Equal(explicitPlacement, CurrentTabs(app, workspace, space).Select(tab => tab.Id));
+    }
+
     /// A pinned tab a group shares keeps one page, which the Space its window
     /// shows uses: what the page opens goes to that Space while it shows the
     /// page, and to the page's own Space once the window shows another.

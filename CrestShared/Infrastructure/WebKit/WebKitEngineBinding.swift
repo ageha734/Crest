@@ -252,7 +252,7 @@ final class WebKitEngineBinding: EngineBinding {
         report(
             PageOffered(
                 offerID: offerID, profileID: opener.profileID, sourcePageID: opener.id, windowID: nil, spaceID: window,
-                url: url, foreground: foreground))
+                url: url, foreground: foreground, placesAsNewTab: false))
         guard let page = adoptedOffers.removeValue(forKey: offerID) else {
             DiagnosticLog.popups.notice(
                 "The core gave the window page \(opener.id) asked for no page of its own "

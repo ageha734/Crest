@@ -1073,18 +1073,32 @@
    TRACE_EVENT1("navigation", "BrowserWebContentsDelegate::OpenURLFromTab",
                 "source", source);
  #if DCHECK_IS_ON()
-@@ -580,6 +586,10 @@
+@@ -580,6 +586,11 @@
      return window->OpenURLFromTab(source, params,
                                    std::move(navigation_handle_callback));
    }
 +
 +#if BUILDFLAG(IS_MAC)
-+  if (crest::RouteModifiedLink(source, params)) return nullptr;
++  bool opens_link_tab = false;
++  if (crest::RouteModifiedLink(source, params, opens_link_tab)) return nullptr;
 +#endif
  
    // If the source is already split, navigate the other pane instead of
    // creating a new tab. Return |source| so that WebContentsImpl::OpenURL()
-@@ -820,6 +830,16 @@
+@@ -636,6 +647,12 @@
+ 
+   content::WebContents* navigated_or_inserted_contents =
+       popup_delegate->nav_params()->navigated_or_inserted_contents;
++#if BUILDFLAG(IS_MAC)
++  if (opens_link_tab && navigated_or_inserted_contents &&
++      navigated_or_inserted_contents != source) {
++    crest::MarkModifiedLinkTab(navigated_or_inserted_contents);
++  }
++#endif
+   if (is_popup && navigated_or_inserted_contents) {
+     auto* tracker = blocked_content::PopupTracker::CreateForWebContents(
+         navigated_or_inserted_contents, source, params.disposition);
+@@ -820,6 +837,16 @@
    unload_controller_->CloseContents(source);
  }
  
@@ -1101,7 +1115,7 @@
  void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
                                                     const gfx::Rect& bounds) {
    if ((browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL)) {
-@@ -843,6 +863,14 @@
+@@ -843,6 +870,14 @@
  
  void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
                                                   const GURL& url) {
@@ -1116,7 +1130,7 @@
    std::vector<StatusBubble*> status_bubbles =
        browser_ui_controller_->GetStatusBubbles();
    for (StatusBubble* status_bubble : status_bubbles) {
-@@ -1160,6 +1188,9 @@
+@@ -1160,6 +1195,9 @@
  content::JavaScriptDialogManager*
  BrowserWebContentsDelegate::GetJavaScriptDialogManager(
      content::WebContents* source) {

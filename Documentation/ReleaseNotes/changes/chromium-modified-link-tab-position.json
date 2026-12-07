@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "chromium-modified-link-tab-position",
+      "category": "fixed",
+      "message": "Tabs opened with Command-click, Ctrl-click or middle-click in Chromium follow your new-tab position preference.",
+      "platforms": ["mac", "windows"]
+    }
+  ]
+}

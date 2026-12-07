@@ -143,7 +143,7 @@ class EngineBinding {
   // `contents`, which Chromium verified: the core decides whether it opens a
   // tab in front or behind, Peek, or a routed Space. Answers whether the
   // binding took the link.
-  bool FollowModifiedLink(content::WebContents* contents, content::OpenURLParams& params);
+  bool FollowModifiedLink(content::WebContents* contents, content::OpenURLParams& params, bool& opens_link_tab);
   // Holds `navigation`, the first of a window a link opened without an
   // opener from the page it was in, as target="_blank" does, before its
   // request goes out, until the core adopts the window, when `resume` lets it

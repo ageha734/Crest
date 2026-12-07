@@ -71,6 +71,7 @@ constexpr uint32_t kLinkShift = 4;
 constexpr uint32_t kLinkMiddleButton = 8;
 constexpr uint32_t kLinkScriptWindow = 16;
 constexpr uint32_t kLinkModifiers = kLinkCommand | kLinkOption | kLinkShift | kLinkMiddleButton;
+constexpr char kModifiedLinkTabKey[] = "crest.modified_link_tab";
 
 // How a person followed a link: a trusted top-level click, with the keys and
 // button Blink recorded.
@@ -781,16 +782,20 @@ void EngineBinding::Offer(content::WebContents* contents,
   const engine::Guid offer = RandomGuid();
   offers_.emplace(GuidText(offer), OfferedPage{.contents = contents->GetWeakPtr(), .profile = profile});
   const GURL url = contents->GetVisibleURL();
+  const bool places_as_new_tab = !!contents->TakeUserData(kModifiedLinkTabKey);
   Report(engine::PageOffered{.offer_id = offer,
                              .profile_id = *profile_id,
                              .source_page_id = source,
                              .window_id = ParseGuid(window),
                              .space_id = space.empty() ? std::nullopt : ParseGuid(space),
                              .url = url.is_empty() ? std::string("about:blank") : PresentedURL(url),
-                             .foreground = foreground});
+                             .foreground = foreground,
+                             .places_as_new_tab = places_as_new_tab});
 }
 
-bool EngineBinding::FollowModifiedLink(content::WebContents* contents, content::OpenURLParams& params) {
+bool EngineBinding::FollowModifiedLink(content::WebContents* contents,
+                                       content::OpenURLParams& params,
+                                       bool& opens_link_tab) {
   EnginePage* page = PageFor(contents);
   if (!page || params.crest_link_modifiers > (kLinkModifiers | kLinkScriptWindow) ||
       !(params.crest_link_modifiers & kLinkModifiers) || !params.is_renderer_initiated || !params.user_gesture ||
@@ -799,10 +804,11 @@ bool EngineBinding::FollowModifiedLink(content::WebContents* contents, content::
       params.url.spec().size() > kLinkBytes) {
     return false;
   }
+  const bool verified_link_click = !(params.crest_link_modifiers & kLinkScriptWindow);
   const auto answer = Ask(engine::LinkActivation{.page_id = page->id(),
                                                  .url = PresentedURL(params.url),
                                                  .gesture = Clicked(params.crest_link_modifiers),
-                                                 .verified_link_click = !(params.crest_link_modifiers & kLinkScriptWindow)});
+                                                 .verified_link_click = verified_link_click});
   if (!answer) {
     return false;
   }
@@ -814,6 +820,7 @@ bool EngineBinding::FollowModifiedLink(content::WebContents* contents, content::
       params.disposition = answer->decision == engine::LinkNavigationDecision::kForegroundTab
                                ? WindowOpenDisposition::kNewForegroundTab
                                : WindowOpenDisposition::kNewBackgroundTab;
+      opens_link_tab = verified_link_click;
       params.crest_download_fallback = nullptr;
       if (routed_tabs_.empty()) {
         base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
@@ -1776,11 +1783,12 @@ bool KeepsPageLoaded(content::WebContents* contents) {
 // Crest does not show or one the core leaves to the engine, keeps Chromium's
 // own path, including an Option-click's original renderer download with
 // Chromium's download validation and restrictions.
-bool RouteModifiedLink(content::WebContents* source, content::OpenURLParams& params) {
+bool RouteModifiedLink(content::WebContents* source, content::OpenURLParams& params, bool& opens_link_tab) {
+  opens_link_tab = false;
   if (!IsEnabled() || !params.crest_link_modifiers) {
     return false;
   }
-  if (EngineBinding::Get().FollowModifiedLink(source, params)) {
+  if (EngineBinding::Get().FollowModifiedLink(source, params, opens_link_tab)) {
     return true;
   }
   if (params.disposition == WindowOpenDisposition::kSaveToDisk && params.crest_download_fallback &&
@@ -1789,6 +1797,10 @@ bool RouteModifiedLink(content::WebContents* source, content::OpenURLParams& par
     return true;
   }
   return false;
+}
+
+void MarkModifiedLinkTab(content::WebContents* contents) {
+  contents->SetUserData(kModifiedLinkTabKey, std::make_unique<base::SupportsUserData::Data>());
 }
 
 }  // namespace crest

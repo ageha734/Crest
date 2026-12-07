@@ -29,7 +29,7 @@ namespace crest::engine {
 // SHA-256 of the engine contract alone. A binding registers with it, so the
 // core refuses an engine built against any other contract.
 inline constexpr std::array<uint8_t, 32> kFingerprint = {
-    0x8c, 0xcd, 0x31, 0xd4, 0x0a, 0x55, 0xb4, 0xc0, 0x24, 0x10, 0xca, 0xa4, 0x92, 0x40, 0xc9, 0x48, 0xa5, 0xda, 0xf4, 0x23, 0x09, 0x5c, 0xb0, 0x81, 0x8b, 0x55, 0x34, 0x7b, 0x09, 0xa3, 0xaf, 0x1c};
+    0xea, 0x3e, 0xd0, 0xd9, 0x77, 0x59, 0x8d, 0x98, 0x86, 0x78, 0x71, 0xe1, 0x27, 0xfc, 0x1f, 0x9a, 0x36, 0x48, 0x11, 0xa2, 0x8c, 0xc9, 0x69, 0x8d, 0xd1, 0xa8, 0x6f, 0xea, 0x11, 0x94, 0xc9, 0xba};
 
 // A GUID in RFC 4122 byte order, as the wire carries it.
 using Guid = std::array<uint8_t, 16>;
@@ -3180,6 +3180,7 @@ struct PageOffered {
   std::optional<Guid> space_id;
   std::string url;
   bool foreground = false;
+  bool places_as_new_tab = false;
 
   friend bool operator==(const PageOffered&, const PageOffered&) = default;
 };
@@ -3191,6 +3192,7 @@ inline void Write(WireWriter& writer, const PageOffered& value) {
   Write(writer, value.space_id);
   Write(writer, value.url);
   Write(writer, value.foreground);
+  Write(writer, value.places_as_new_tab);
 }
 inline bool Read(WireReader& reader, PageOffered& value) {
   return Read(reader, value.offer_id)
@@ -3199,7 +3201,8 @@ inline bool Read(WireReader& reader, PageOffered& value) {
       && Read(reader, value.window_id)
       && Read(reader, value.space_id)
       && Read(reader, value.url)
-      && Read(reader, value.foreground);
+      && Read(reader, value.foreground)
+      && Read(reader, value.places_as_new_tab);
 }
 
 struct PagePasswordControlChanged {
