@@ -54,7 +54,7 @@ public sealed record SidebarWidgets(DevicePlatform Platform, bool IsPrivate, App
             : media.Muted ? SidebarWidgetAction.Unmute : SidebarWidgetAction.Mute;
         return new($"{kind.Name}:{media.PageId:D}:{media.Ordinal}", SettingsItem.ShowsNowPlaying.Title,
             SidebarWidgetAction.HideNowPlaying, new(media.PageId, media.Document, owner,
-                title ?? "Media from this tab", detail.Length == 0 ? "Media from this tab" : detail,
+                title ?? "Media from this tab", detail,
                 $"Show tab {owner}", $"Show tab playing {title ?? Text(media.OwnerTitle) ?? "Untitled media"}",
                 mute, transport), null);
     }

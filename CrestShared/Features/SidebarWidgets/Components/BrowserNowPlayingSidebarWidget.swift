@@ -72,10 +72,12 @@ struct BrowserNowPlayingSidebarWidget: View {
                         .font(CrestTypography.metadata.weight(.semibold))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text(verbatim: session.secondaryMetadata ?? "Media from this tab")
-                        .font(CrestTypography.compactMetadata)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if let detail = session.secondaryMetadata {
+                        Text(verbatim: detail)
+                            .font(CrestTypography.compactMetadata)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

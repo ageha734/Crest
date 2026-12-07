@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "now-playing-picture-in-picture-controls",
+      "category": "fixed",
+      "message": "The Now Playing card shows the correct Play or Pause button for a Picture in Picture video and controls that video.",
+      "platforms": ["mac", "windows"]
+    },
+    {
+      "id": "now-playing-single-media-fallback",
+      "category": "fixed",
+      "message": "The Now Playing card shows a single fallback line when a video has no media information."
+    }
+  ]
+}

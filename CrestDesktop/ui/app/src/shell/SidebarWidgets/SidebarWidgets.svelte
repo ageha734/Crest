@@ -88,7 +88,7 @@
                         </span>
                         <span class="widget-identity">
                             <span class="media-title">{media.title}</span>
-                            <span class="media-detail">{media.detail}</span>
+                            {#if media.detail}<span class="media-detail">{media.detail}</span>{/if}
                         </span>
                     </button>
                     <div class="media-transport" {@attach measureTransport}>

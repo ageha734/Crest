@@ -66,6 +66,13 @@ std::optional<std::string> Text(const std::u16string& value) {
   return value.empty() ? std::nullopt : std::optional<std::string>(base::UTF16ToUTF8(value));
 }
 
+content::VideoPictureInPictureWindowController* FloatingVideo(content::WebContents* contents) {
+  if (!contents->HasPictureInPictureVideo()) {
+    return nullptr;
+  }
+  return content::PictureInPictureWindowController::GetOrCreateVideoPictureInPictureController(contents);
+}
+
 // The loopback stream's own observer, which has nothing to do.
 class SilentStreamObserver final : public media::mojom::AudioInputStreamObserver {
  public:
@@ -369,7 +376,7 @@ void PageMedia::PlayerStopped(const content::MediaPlayerId& id) {
     last_playing_ = false;
     shown_playing_ = false;
   }
-  if (was_preview || stopped_playing) {
+  if (was_preview || stopped_playing || contents_->HasPictureInPictureVideo()) {
     Publish();
   }
 }
@@ -468,6 +475,7 @@ std::vector<content::MediaPlayerId> PageMedia::PlayingVideos() const {
 }
 
 void PageMedia::PictureInPictureChanged(bool active) {
+  Publish();
   if (active || leaving_picture_in_picture_) {
     return;
   }
@@ -577,6 +585,16 @@ bool PageMedia::Activate(const std::string& document) {
 bool PageMedia::Perform(const std::string& document, engine::MediaSessionAction action) {
   if (document.empty() || document != document_) {
     return false;
+  }
+  if (auto* video = FloatingVideo(contents_)) {
+    if (action == engine::MediaSessionAction::kPlay) {
+      video->Play();
+      return true;
+    }
+    if (action == engine::MediaSessionAction::kPause) {
+      video->Pause();
+      return true;
+    }
   }
   auto* session = content::MediaSession::Get(contents_);
   if (!session) {
@@ -719,22 +737,24 @@ void PageMedia::Publish() {
   } else if (!contents_->IsAudioMuted()) {
     last_playing_ = false;
   }
+  // When Chromium drops a muted tab's session, keep the last playback state.
   const bool active = engine_active || (info_ && seen_active_ && contents_->IsAudioMuted());
   // A page declares a preview playing too.
   if (!hold_.IsRunning() || !sounding_.empty()) {
     shown_playing_ = last_playing_ && (!sounding_.empty() || previews_.empty());
   }
+  // The floating video is the playback target even if Crest treats it as a
+  // silent preview or another player in the tab is playing.
+  auto* video = FloatingVideo(contents_);
+  const bool playing = video ? video->IsPlayerActive() : shown_playing_;
   engine::MediaSessionChanged session{
       .page_id = page_,
       .document = document_,
       .sequence = ++sequence_,
       .location = PresentedURL(contents_->GetLastCommittedURL()),
       .active = active,
-      // While muted the engine reports no playback; the last state it did
-      // report stands.
-      .playback = !active         ? engine::MediaPlayback::kNone
-                  : shown_playing_ ? engine::MediaPlayback::kPlaying
-                                   : engine::MediaPlayback::kPaused,
+      .playback = active ? (playing ? engine::MediaPlayback::kPlaying : engine::MediaPlayback::kPaused)
+                         : engine::MediaPlayback::kNone,
       .audible = contents_->IsCurrentlyAudible(),
       .muted = contents_->IsAudioMuted(),
   };
