@@ -9,6 +9,9 @@ import SwiftUI
 /// resemblance.
 struct BrowserCredentialSuggestionPrompt: View {
     let request: BrowserCredentialFillRequest
+    /// Why the login chosen on the username step didn't fill this password
+    /// step by itself, which the popup says when it opens.
+    let unfilledReason: LocalizedStringResource?
     let port: BrowserCredentialFillPort
     let browser: BrowserStore
     let metrics: BrowserCredentialPromptMetrics
@@ -36,7 +39,7 @@ struct BrowserCredentialSuggestionPrompt: View {
             )
         }
         .task(id: request.id) {
-            fillErrorMessage = nil
+            fillErrorMessage = unfilledReason.map { String(localized: $0) }
             await model.load(request, in: port.spaceID, using: browser)
             // Return and the arrows go to the popup only once it has a row
             // to take; otherwise Return sends the form.
@@ -69,21 +72,14 @@ struct BrowserCredentialSuggestionPrompt: View {
         browser.spaceModel(port.spaceID)?.identity
     }
 
+    /// Fills the chosen login, or says why it didn't go in.
     private func fill(_ descriptor: CredentialDescriptor) {
         Task { @MainActor in
             do {
-                guard
-                    let credential = try await browser.credential(
-                        id: descriptor.id,
-                        in: port.spaceID
-                    )
-                else {
-                    fillErrorMessage = "That password is no longer available."
-                    return
-                }
+                let credential = try await browser.credentialToFill(id: descriptor.id, in: port.spaceID)
                 try await port.fill(credential, request.id)
             } catch {
-                fillErrorMessage = "The form changed before Crest could fill it."
+                fillErrorMessage = String(localized: BrowserCredentialFillError.message(for: error))
             }
         }
     }

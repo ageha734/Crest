@@ -179,7 +179,7 @@ struct BrowserAutofillSuggestionPrompt: View {
                 }
                 try await port.fillValues(values, request.id)
             } catch {
-                errorMessage = String(localized: "The form changed before Crest could fill it.")
+                errorMessage = String(localized: BrowserCredentialFillError.message(for: error))
             }
         }
     }

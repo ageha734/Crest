@@ -488,12 +488,62 @@ final class BrowserCredentialTests: XCTestCase {
         }
     }
 
+    /// A page fills the logins its popup offers: in a Sub-Space, those its
+    /// group's primary keeps, and one saved for another website that the
+    /// person added this site to. A login kept outside the page's group, or
+    /// saved for another site alone, never fills, and each says why.
+    func testAPageFillsWhatItsSpaceGroupOffersAndNothingElse() async throws {
+        let seed = SessionState.Seed.subSpaces
+        let (work, clientA, personal) = (seed.spaces[0], seed.spaces[1], seed.spaces[3])
+        let store = BrowserStore(seed: seed, credentialVault: InMemoryCredentialVault())
+        let url = try XCTUnwrap(URL(string: "https://accounts.crest.test/login"))
+        let origin = try XCTUnwrap(CredentialOrigin(url: url))
+        let saved = try await store.saveCredential(username: "member", password: "secret", for: url, in: clientA.id)
+        XCTAssertEqual(saved.spaceID, work.id)
+
+        let page = BrowserCredentialPageState<Int>(spaceID: clientA.id, core: store.core)
+        let fields: [[String: Any]] = [
+            [
+                "index": 0, "type": "text", "autocomplete": "username", "name": "user", "id": "", "label": "",
+                "placeholder": "", "visible": true, "hasValue": false, "entered": false,
+            ],
+            [
+                "index": 1, "type": "password", "autocomplete": "current-password", "name": "pass", "id": "",
+                "label": "", "placeholder": "", "visible": true, "hasValue": false, "entered": false,
+            ],
+        ]
+        let focus: [String: Any] = [
+            "version": 2, "event": "focus", "trusted": true, "formID": "form-1", "readingID": 1, "fields": fields,
+            "focusedField": 0, "values": [String: String](),
+        ]
+        page.receive(
+            try XCTUnwrap(BrowserCredentialFormMessage(body: focus)), frameOrigin: origin, topLevelOrigin: origin,
+            isMainFrame: true, fillTarget: 1)
+        let request = try XCTUnwrap(page.fillRequest)
+
+        let member = try await store.credentialToFill(id: saved.id, in: clientA.id)
+        XCTAssertNoThrow(try page.fillContext(for: request.id, credential: member))
+        let other = try XCTUnwrap(CredentialOrigin(url: try XCTUnwrap(URL(string: "https://sso.crest.test"))))
+        let added = makeCredential(
+            spaceID: work.id, origin: other, username: "added", password: "secret", sites: [origin])
+        XCTAssertNoThrow(try page.fillContext(for: request.id, credential: added))
+        let elsewhere = makeCredential(spaceID: work.id, origin: other, username: "elsewhere", password: "secret")
+        XCTAssertThrowsError(try page.fillContext(for: request.id, credential: elsewhere)) {
+            XCTAssertEqual($0 as? BrowserCredentialFillError, .otherSite)
+        }
+        let outside = makeCredential(spaceID: personal.id, origin: origin, username: "personal", password: "secret")
+        XCTAssertThrowsError(try page.fillContext(for: request.id, credential: outside)) {
+            XCTAssertEqual($0 as? BrowserCredentialFillError, .otherSpace)
+        }
+    }
+
     private func makeCredential(
         spaceID: UUID,
         origin: CredentialOrigin,
         username: String,
         password: String,
-        isSynchronizable: Bool = false
+        isSynchronizable: Bool = false,
+        sites: [CredentialOrigin] = []
     ) -> BrowserCredential {
         BrowserCredential(
             descriptor: CredentialDescriptor(
@@ -501,7 +551,8 @@ final class BrowserCredentialTests: XCTestCase {
                 origin: origin,
                 username: username,
                 createdAt: Date(timeIntervalSince1970: 1_000),
-                isSynchronizable: isSynchronizable
+                isSynchronizable: isSynchronizable,
+                sites: sites
             ),
             password: password
         )

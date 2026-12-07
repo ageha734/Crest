@@ -116,10 +116,10 @@ final class BrowserCredentialSession {
     /// Fills a saved login into the fields the core chose: its username, and
     /// its password where the form asks for one, so a username step takes
     /// the username alone.
-    func fill(_ credential: BrowserCredential, for requestID: UUID, evaluate: Evaluate) async throws {
-        guard isEnabled else {
-            throw BrowserCredentialFillError.staleOrMismatchedRequest
-        }
+    func fill(
+        _ credential: BrowserCredential, for requestID: UUID, evaluate: Evaluate
+    ) async throws(BrowserCredentialFillError) {
+        guard isEnabled else { throw .notAllowed }
         let context = try state.fillContext(for: requestID, credential: credential)
         let fields = context.request.fields
         let entries = [
@@ -131,10 +131,10 @@ final class BrowserCredentialSession {
             username: credential.descriptor.username, requestID: requestID, credentialID: credential.descriptor.id)
     }
 
-    func fillGeneratedPassword(_ password: String, for requestID: UUID, evaluate: Evaluate) async throws {
-        guard isEnabled else {
-            throw BrowserCredentialFillError.staleOrMismatchedRequest
-        }
+    func fillGeneratedPassword(
+        _ password: String, for requestID: UUID, evaluate: Evaluate
+    ) async throws(BrowserCredentialFillError) {
+        guard isEnabled else { throw .notAllowed }
         let context = try state.generatedPasswordFillContext(for: requestID)
         let entries = context.request.fields.newPasswords.map { ["index": $0, "value": password] as [String: Any] }
         try await fill(entries, generated: true, into: context.target, evaluate: evaluate)
@@ -143,10 +143,10 @@ final class BrowserCredentialSession {
 
     /// Fills the values the core planned for a code, an address or a card
     /// into the fields it named, by index.
-    func fillValues(_ values: [BrowserAutofillValue], for requestID: UUID, evaluate: Evaluate) async throws {
-        guard isEnabled, let target = state.fillTarget(for: requestID) else {
-            throw BrowserCredentialFillError.staleOrMismatchedRequest
-        }
+    func fillValues(
+        _ values: [BrowserAutofillValue], for requestID: UUID, evaluate: Evaluate
+    ) async throws(BrowserCredentialFillError) {
+        guard isEnabled, let target = state.fillTarget(for: requestID) else { throw .requestEnded }
         let entries = values.map { ["index": $0.field, "value": $0.value] as [String: Any] }
         try await fill(entries, generated: false, into: target, evaluate: evaluate)
         state.dismissFillRequest()
@@ -238,18 +238,25 @@ final class BrowserCredentialSession {
         }
     }
 
+    /// Writes `entries` into the target's fields. The page script answers
+    /// false when its fields no longer match the reading the core chose them
+    /// from; no answer at all means the document is gone.
     private func fill(
         _ entries: [[String: Any]], generated: Bool, into target: FillTarget, evaluate: Evaluate
-    ) async throws {
-        guard !entries.isEmpty else { throw BrowserCredentialFillError.formChanged }
-        let result = try await evaluate(
-            "return globalThis.__crestCredentialBridge?.fill(formID, readingID, entries, generated) === true;",
-            ["formID": target.formID, "readingID": target.readingID, "entries": entries, "generated": generated],
-            target.frame
-        )
-        guard result as? Bool == true else {
-            throw BrowserCredentialFillError.formChanged
+    ) async throws(BrowserCredentialFillError) {
+        guard !entries.isEmpty else { throw .formChanged }
+        let result: Any?
+        do {
+            result = try await evaluate(
+                "return globalThis.__crestCredentialBridge?.fill(formID, readingID, entries, generated) === true;",
+                ["formID": target.formID, "readingID": target.readingID, "entries": entries, "generated": generated],
+                target.frame
+            )
+        } catch {
+            throw .pageGone
         }
+        guard let filled = result as? Bool else { throw .pageGone }
+        guard filled else { throw .formChanged }
     }
 
     /// Keeps `frame`'s document, when the engine names it, for the notices

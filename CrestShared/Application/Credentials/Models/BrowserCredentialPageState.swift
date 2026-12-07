@@ -204,32 +204,29 @@ final class BrowserCredentialPageState<FillTarget> {
         fillRequest = request.following(fieldRect)
     }
 
+    /// The live request a saved login fills, and where. The login fills only
+    /// what its suggestions offer: one kept in a vault of the page's Space
+    /// group, saved for the page's site or a website the person added to it.
     func fillContext(
         for requestID: UUID,
         credential: BrowserCredential
-    ) throws -> (request: BrowserCredentialFillRequest, target: FillTarget) {
-        guard let request = fillRequest,
-            request.id == requestID,
-            fillAllowed(from: .saved, into: request.passwordKind),
-            credential.descriptor.spaceID == spaceID,
-            credential.descriptor.origin == request.origin,
-            let target = fillTargets[requestID]
-        else {
-            throw BrowserCredentialFillError.staleOrMismatchedRequest
+    ) throws(BrowserCredentialFillError) -> (request: BrowserCredentialFillRequest, target: FillTarget) {
+        guard let request = fillRequest, request.id == requestID, let target = fillTargets[requestID] else {
+            throw .requestEnded
         }
+        guard fillAllowed(from: .saved, into: request.passwordKind) else { throw .notAllowed }
+        guard fills(request.origin, from: credential.descriptor) else { throw .otherSite }
+        guard fillVaults.contains(credential.descriptor.spaceID) else { throw .otherSpace }
         return (request, target)
     }
 
     func generatedPasswordFillContext(
         for requestID: UUID
-    ) throws -> (request: BrowserCredentialFillRequest, target: FillTarget) {
-        guard let request = fillRequest,
-            request.id == requestID,
-            fillAllowed(from: .generated, into: request.passwordKind),
-            let target = fillTargets[requestID]
-        else {
-            throw BrowserCredentialFillError.staleOrMismatchedRequest
+    ) throws(BrowserCredentialFillError) -> (request: BrowserCredentialFillRequest, target: FillTarget) {
+        guard let request = fillRequest, request.id == requestID, let target = fillTargets[requestID] else {
+            throw .requestEnded
         }
+        guard fillAllowed(from: .generated, into: request.passwordKind) else { throw .notAllowed }
         return (request, target)
     }
 
@@ -391,6 +388,24 @@ final class BrowserCredentialPageState<FillTarget> {
         (try? core.query(CredentialFill(source: source, passwordKind: passwordKind)))?.isAllowed ?? false
     }
 
+    /// Whether a password saved for `descriptor`'s site, or for a website the
+    /// person added to it, fills a page at `origin`, as the core reads each.
+    private func fills(_ origin: CredentialOrigin, from descriptor: CredentialDescriptor) -> Bool {
+        descriptor.origins.contains(origin)
+            || ((try? core.fills(origin, from: descriptor.origins))?.contains(true) ?? false)
+    }
+
+    /// The Spaces whose vaults the page's suggestions come from, as the core
+    /// names them: its group's, the primary's first, or its own alone. The
+    /// page's credential switch, not this, decides whether it fills at all.
+    private var fillVaults: [UUID] {
+        guard let workspace = core.state.workspaces.values.first(where: { $0.spaces.model(spaceID) != nil }),
+            let access = try? core.query(
+                CredentialAccess(workspaceID: workspace.id, spaceID: spaceID, use: .read, origin: nil))
+        else { return [spaceID] }
+        return access.vaults
+    }
+
     /// The username the core chose: the form's own, or the remembered one.
     /// A change of password that named no account has none yet; the saved
     /// login holding its current password names it when the save is planned.
@@ -544,7 +559,61 @@ extension BrowserCredentialPageState: CredentialCapturePerformer {
     }
 }
 
-enum BrowserCredentialFillError: Error, Equatable {
-    case staleOrMismatchedRequest
-    case formChanged
+/// Why a chosen login, or a value Crest made, didn't go into the page, with
+/// what the popup tells the person.
+struct BrowserCredentialFillError: Error, Sendable {
+    // MARK: - Static Variables
+
+    /// The popup's request ended before the fill: the page moved focus to
+    /// another form, loaded another page, or the person typed.
+    static let requestEnded = BrowserCredentialFillError(
+        name: "requestEnded", message: "The page moved on before Crest could fill it. Choose the field again.")
+    /// Passwords are off for the page, or the field takes no password of this
+    /// kind, as a new password field takes no saved one.
+    static let notAllowed = BrowserCredentialFillError(
+        name: "notAllowed", message: "Crest can’t fill a password into this field.")
+    /// The login is saved for none of the page's sites.
+    static let otherSite = BrowserCredentialFillError(
+        name: "otherSite", message: "That password isn’t saved for this website.")
+    /// The login is kept in a Space whose passwords the page's Space doesn't
+    /// share.
+    static let otherSpace = BrowserCredentialFillError(
+        name: "otherSpace", message: "That password is saved in a Space this page can’t use.")
+    /// The login was deleted after the popup listed it.
+    static let unavailable = BrowserCredentialFillError(
+        name: "unavailable", message: "That password is no longer available.")
+    /// The login's password couldn't be read back from where it's kept.
+    static let unreadable = BrowserCredentialFillError(
+        name: "unreadable", message: "Crest couldn’t read this password.")
+    /// The page took away, rebuilt or disabled the fields between the choice
+    /// and the fill.
+    static let formChanged = BrowserCredentialFillError(
+        name: "formChanged", message: "The form changed before Crest could fill it.")
+    /// The document holding the form went away, as a reload or a closed
+    /// frame takes it.
+    static let pageGone = BrowserCredentialFillError(
+        name: "pageGone", message: "The form’s page closed or reloaded before Crest could fill it.")
+
+    // MARK: - Variables
+
+    private let name: String
+    let message: LocalizedStringResource
+
+    // MARK: - Actions - Messages
+
+    /// What a popup says for a fill that threw `error`: its reason, or that
+    /// Crest couldn't fill the form.
+    static func message(for error: any Error) -> LocalizedStringResource {
+        (error as? BrowserCredentialFillError)?.message ?? "Crest couldn’t fill this form."
+    }
+}
+
+extension BrowserCredentialFillError: Equatable {
+    static func == (lhs: BrowserCredentialFillError, rhs: BrowserCredentialFillError) -> Bool {
+        lhs.name == rhs.name
+    }
+}
+
+extension BrowserCredentialFillError: LocalizedError {
+    var errorDescription: String? { String(localized: message) }
 }

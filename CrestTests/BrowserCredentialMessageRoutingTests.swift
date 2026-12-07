@@ -96,7 +96,7 @@ final class BrowserCredentialMessageRoutingTests: XCTestCase {
             try await page.fillGeneratedPassword("rejected-secret", for: revokedRequest.id)
             XCTFail("A revoked credential request must not fill the page")
         } catch {
-            XCTAssertEqual(error as? BrowserCredentialFillError, .staleOrMismatchedRequest)
+            XCTAssertEqual(error as? BrowserCredentialFillError, .notAllowed)
         }
         let password =
             try await page.webView.evaluateJavaScript(

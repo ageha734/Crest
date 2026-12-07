@@ -26,8 +26,8 @@ struct BrowserCredentialChrome: View {
     @State private var namedAccount: (candidateID: UUID, account: CredentialDescriptor)?
 
     /// A password step whose chosen login couldn't fill by itself, which
-    /// shows its popup instead.
-    @State private var unfilledChosenRequestID: UUID?
+    /// shows its popup instead, saying why.
+    @State private var unfilledChosenRequest: (requestID: UUID, reason: LocalizedStringResource)?
 
     var body: some View {
         ZStack {
@@ -90,7 +90,7 @@ struct BrowserCredentialChrome: View {
     /// for it, which show nothing and take no room.
     private var shownPresentation: BrowserCredentialChromePresentation {
         if let quietRequest, revealedQuietRequestID != quietRequest.id { return .none }
-        if let chosenAccountRequest, unfilledChosenRequestID != chosenAccountRequest.id { return .none }
+        if let chosenAccountRequest, unfilledChosenRequest?.requestID != chosenAccountRequest.id { return .none }
         if unwantedCandidate != nil { return .none }
         if let anonymousCandidate {
             guard let namedAccount, namedAccount.candidateID == anonymousCandidate.id else { return .none }
@@ -113,17 +113,16 @@ struct BrowserCredentialChrome: View {
     }
 
     /// Fills the login chosen on the username step into its password step,
-    /// as the person asked by choosing it; if it can't, the popup shows.
+    /// as the person asked by choosing it; if it can't, the popup shows and
+    /// says why.
     private func fillChosenAccount() async {
         guard let request = chosenAccountRequest, let credentialID = request.chosenCredentialID else { return }
         do {
-            guard let credential = try await browser.credential(id: credentialID, in: fillPort.spaceID) else {
-                throw BrowserCredentialFillError.staleOrMismatchedRequest
-            }
+            let credential = try await browser.credentialToFill(id: credentialID, in: fillPort.spaceID)
             try await fillPort.fill(credential, request.id)
         } catch {
             guard !Task.isCancelled, chosenAccountRequest?.id == request.id else { return }
-            unfilledChosenRequestID = request.id
+            unfilledChosenRequest = (request.id, BrowserCredentialFillError.message(for: error))
         }
     }
 
@@ -181,6 +180,7 @@ struct BrowserCredentialChrome: View {
         case .suggestions(let request):
             BrowserCredentialSuggestionPrompt(
                 request: request,
+                unfilledReason: unfilledChosenRequest.flatMap { $0.requestID == request.id ? $0.reason : nil },
                 port: fillPort,
                 browser: browser,
                 metrics: metrics

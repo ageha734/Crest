@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "saved-login-fills-in-space-groups",
+      "category": "fixed",
+      "message": "Choosing a saved login fills it in a Sub-Space and on the extra websites you added to a login, and when a fill can’t go in, the popup now says why instead of always saying the form changed.",
+      "platforms": ["mac", "ios"]
+    }
+  ]
+}

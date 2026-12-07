@@ -83,6 +83,19 @@ extension BrowserStore {
         return nil
     }
 
+    /// The login `id` names, for a fill in a page of `spaceID`, or why it
+    /// can't be had: deleted since the popup listed it, or unreadable.
+    func credentialToFill(id: UUID, in spaceID: UUID) async throws(BrowserCredentialFillError) -> BrowserCredential {
+        let credential: BrowserCredential?
+        do {
+            credential = try await self.credential(id: id, in: spaceID)
+        } catch {
+            throw .unreadable
+        }
+        guard let credential else { throw .unavailable }
+        return credential
+    }
+
     func credentialInventory(in spaceID: UUID) async throws -> [BrowserCredential] {
         _ = try requireSpace(spaceID)
         let descriptors = try await credentialVault.descriptors(in: spaceID)

@@ -20,6 +20,12 @@
     "Animation" : {
 
     },
+    "Crest can’t fill a password into this field." : {
+
+    },
+    "Crest couldn’t read this password." : {
+
+    },
     "Delete Space" : {
 
     },
@@ -87,6 +93,21 @@
 
     },
     "Space Settings" : {
+
+    },
+    "That password is no longer available." : {
+
+    },
+    "That password is saved in a Space this page can’t use." : {
+
+    },
+    "That password isn’t saved for this website." : {
+
+    },
+    "The form’s page closed or reloaded before Crest could fill it." : {
+
+    },
+    "The page moved on before Crest could fill it. Choose the field again." : {
 
     },
     "Yesterday" : {

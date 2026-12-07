@@ -831,12 +831,10 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
                 Task { @MainActor in
                     guard let self, let browser else { return }
                     do {
-                        guard let credential = try await browser.credential(id: login.id, in: spaceID) else {
-                            throw BrowserCredentialFillError.staleOrMismatchedRequest
-                        }
+                        let credential = try await browser.credentialToFill(id: login.id, in: spaceID)
                         try await self.fillCredential(credential, for: requestID)
                     } catch {
-                        self.credentialFillFailed()
+                        self.credentialFillFailed(error)
                     }
                 }
             },
@@ -844,7 +842,7 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
                 Task { @MainActor in
                     guard let self else { return }
                     do { try await self.fillAutofillValues(values, for: requestID) } catch {
-                        self.credentialFillFailed()
+                        self.credentialFillFailed(error)
                     }
                 }
             },
@@ -860,10 +858,10 @@ final class MobileBrowserPage: NSObject, BrowserMediaSessionCommandEndpoint {
         webView.formAccessory = host.view
     }
 
-    /// A fill from the strip that the page's form no longer fits: the person
-    /// hears so, and the stale offer goes.
-    private func credentialFillFailed() {
-        BrowserNoticeCenter.shared.post(.failure(String(localized: "Crest couldn’t fill this form.")))
+    /// A fill from the strip that didn't go in: the person hears why, and the
+    /// stale offer goes.
+    private func credentialFillFailed(_ error: any Error) {
+        BrowserNoticeCenter.shared.post(.failure(String(localized: BrowserCredentialFillError.message(for: error))))
         credentialState.dismissFillRequest()
     }
 

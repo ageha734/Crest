@@ -60,7 +60,7 @@ extension BrowserCredentialSession {
     static func evaluator(in webView: WKWebView) -> Evaluate {
         { [weak webView] body, arguments, frame in
             guard let webView, let frameInfo = frame.handle as? WKFrameInfo else {
-                throw BrowserCredentialFillError.formChanged
+                throw BrowserCredentialFillError.pageGone
             }
             return try await webView.callAsyncJavaScript(
                 body,
