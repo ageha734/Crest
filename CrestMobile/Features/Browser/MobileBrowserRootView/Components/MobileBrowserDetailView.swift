@@ -117,6 +117,15 @@ struct MobileBrowserDetailView: View {
                     if !controlPlacement.movesControlsToToolbar {
                         MobileCompactStartPageToolbar(showTabViewer: showTabViewer)
                             .safeAreaPadding(.bottom, 0)
+                            // The Start Page's field has the keyboard and its
+                            // rows run down to it, so the button slides down
+                            // out of their way as the page's bar does.
+                            .offset(
+                                y: keyboardHidesStartPageToolbar ? MobileBrowserPageViewport.compactToolbarHeight : 0
+                            )
+                            .opacity(keyboardHidesStartPageToolbar ? 0 : 1)
+                            .allowsHitTesting(!keyboardHidesStartPageToolbar)
+                            .accessibilityHidden(keyboardHidesStartPageToolbar)
                             .zIndex(1)
                     }
                 } else {
@@ -233,6 +242,10 @@ struct MobileBrowserDetailView: View {
         .animation(
             CrestMotion.toolbar.unlessReducingMotion(reduceMotion),
             value: keyboardHidesToolbar
+        )
+        .animation(
+            CrestMotion.toolbar.unlessReducingMotion(reduceMotion),
+            value: keyboardHidesStartPageToolbar
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardIsShown = true
@@ -594,6 +607,14 @@ struct MobileBrowserDetailView: View {
         guard isCompact, keyboardIsShown, !isAddressEditing, !isCompactPaletteShown else { return false }
         guard let page = pages.activePage, !page.isFindPresented, !page.elementPicker.isActive else { return false }
         return browser.shownTab.map { $0.surface != .startPage } ?? false
+    }
+
+    /// Whether the Start Page's Tabs button is out of the way of the keyboard.
+    /// On the Start Page the keyboard belongs to the page's own field, whose
+    /// rows run down to it.
+    private var keyboardHidesStartPageToolbar: Bool {
+        guard isCompact, keyboardIsShown else { return false }
+        return browser.shownTab.map { $0.surface == .startPage } ?? true
     }
 
     private var selectedSpaceIsLocked: Bool {

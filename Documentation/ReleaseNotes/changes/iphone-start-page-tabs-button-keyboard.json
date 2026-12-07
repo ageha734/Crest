@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "iphone-start-page-tabs-button-keyboard",
+      "category": "fixed",
+      "message": "On iPhone, the Tabs button on the Start Page slides out of the way while you type, so it no longer covers the end of a suggestion above the keyboard.",
+      "platforms": ["ios"]
+    }
+  ]
+}
