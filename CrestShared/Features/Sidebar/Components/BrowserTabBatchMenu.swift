@@ -147,7 +147,7 @@ struct BrowserTabBatchMenu: View {
             Label {
                 Text(choice.pathTitle)
             } icon: {
-                BrowserFolderArtwork(symbol: choice.folder.displaySymbol, color: choice.folder.displayColor)
+                BrowserFolderMenuIcon(folderSymbol: choice.folder.displaySymbol, color: choice.folder.displayColor)
             }
         }
         .disabled(!actions.isAvailable(batch))

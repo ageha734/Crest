@@ -120,8 +120,9 @@ struct BrowserFolderOrganizationMenuContent: View {
                             Label {
                                 Text(destination.path)
                             } icon: {
-                                BrowserFolderArtwork(
-                                    symbol: destination.folder.displaySymbol, color: destination.folder.displayColor)
+                                BrowserFolderMenuIcon(
+                                    folderSymbol: destination.folder.displaySymbol,
+                                    color: destination.folder.displayColor)
                             }
                         }
                         .disabled(folder.parentID == destination.folder.id)

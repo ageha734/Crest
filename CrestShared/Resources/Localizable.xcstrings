@@ -6297,7 +6297,26 @@
 
     },
     "Duplicate %lld Tabs" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Duplicate Tab"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Duplicate %lld Tabs"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Duplicate Tab" : {
       "localizations" : {
@@ -16072,7 +16091,26 @@
       }
     },
     "Unload %lld Pages" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unload Page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unload %lld Pages"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Unload All Tabs" : {
 

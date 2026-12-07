@@ -87,6 +87,15 @@ struct MobileBrowserRootSurface<Compact: View, Regular: View, Palette: View>:
                 )
             }
         }
+        // What the core refused for a selection of tabs is information, not a
+        // decision: it shows in the window's notice capsule, as on the Mac,
+        // and asks nothing of the person.
+        .onChange(of: browser.tabMultiSelection.message) { _, message in
+            guard let message else { return }
+            browser.tabMultiSelection.message = nil
+            BrowserNoticeCenter.shared.post(
+                BrowserNotice(message: message, systemImage: "exclamationmark.triangle"), for: browser.windowID)
+        }
         .onChange(of: transientBrowsing.orphanedPeeks(in: browser), initial: true) {
             transientBrowsing.reconcilePeeks(in: browser)
         }

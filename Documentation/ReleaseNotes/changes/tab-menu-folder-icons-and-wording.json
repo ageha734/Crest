@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "tab-menu-existing-folder-icons",
+      "category": "fixed",
+      "message": "Existing folders show their icons under Save in Folder and Move to Folder in the tab, folder and selection menus.",
+      "platforms": ["mac", "ios"]
+    },
+    {
+      "id": "selection-menu-singular-wording",
+      "category": "fixed",
+      "message": "With one tab selected, the selection menu reads Duplicate Tab and Unload Page."
+    },
+    {
+      "id": "ios-refused-selection-action-notice",
+      "category": "fixed",
+      "message": "On iPhone and iPad, a selection action Crest can’t take shows a short notice explaining why, as it does on the Mac.",
+      "platforms": ["ios"]
+    }
+  ]
+}

@@ -31058,8 +31058,8 @@ const menuLabelTextCountPlurals: Readonly<Partial<Record<number, PluralForms>>> 
     58: Object.freeze({ one: "Unpin Tab", other: "Unpin %lld Tabs" }),
     59: Object.freeze({ one: "Save Tab", other: "Save %lld Tabs" }),
     60: Object.freeze({ one: "Unsave Tab", other: "Unsave %lld Tabs" }),
-    68: Object.freeze({ other: "Duplicate %lld Tabs" }),
-    69: Object.freeze({ other: "Unload %lld Pages" }),
+    68: Object.freeze({ one: "Duplicate Tab", other: "Duplicate %lld Tabs" }),
+    69: Object.freeze({ one: "Unload Page", other: "Unload %lld Pages" }),
     71: Object.freeze({ one: "Delete %lld Tab", other: "Delete %lld Tabs" }),
 });
 
