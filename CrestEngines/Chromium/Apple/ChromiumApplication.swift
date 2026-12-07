@@ -89,12 +89,15 @@
 
         // MARK: - Actions - Quit
 
+        /// Once Chromium runs, the shell holds the quit until it may finish it.
+        /// With nothing to hold, as once the shell finished a quit Chromium
+        /// declined, Chromium is asked to quit again, so a quit always reaches it.
         override func terminate(_ sender: Any?) {
-            if ChromiumComposition.engineHost != nil {
-                _ = ChromiumComposition.deferQuit()
-            } else {
+            guard let engineHost = ChromiumComposition.engineHost else {
                 super.terminate(sender)
+                return
             }
+            if !ChromiumComposition.deferQuit() { engineHost.completeQuit() }
         }
     }
 #endif

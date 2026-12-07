@@ -163,7 +163,7 @@ final class WebKitDownloads: NSObject {
         // ends with the move, as canceled, so the core and the folder agree.
         guard !transfer.isMovingIn else { return }
         if let download = transfer.download {
-            download.cancel { _ in }
+            download.cancel { [weak self] _ in self?.canceled(download) }
         } else {
             end(transfer, .canceled)
         }
@@ -313,6 +313,15 @@ final class WebKitDownloads: NSObject {
         } else {
             end(transfer, .failed, interruption: Self.interruption(of: error), detail: error.localizedDescription)
         }
+    }
+
+    /// WebKit finished cancelling `download`, which it does not tell the
+    /// delegate: the download ends as canceled, and its staged file goes. A
+    /// quit waits for that end before it lets Crest go.
+    private func canceled(_ download: WKDownload) {
+        guard let transfer = byDownload[ObjectIdentifier(download)] else { return }
+        forget(download, of: transfer)
+        end(transfer, .canceled)
     }
 
     /// Lets go of the WebKit download `transfer` ran, which ended or stopped.

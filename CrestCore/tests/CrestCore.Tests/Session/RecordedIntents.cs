@@ -7,11 +7,43 @@ using CrestCore.Domain;
 
 namespace CrestCore.Tests;
 
-/// A clock a test sets.
+/// A clock a test sets, whose timers run only as the test advances it.
 internal sealed class TestClock(DateTimeOffset now) : IClock {
+    #region Types
+
+    private sealed class Timer(DateTimeOffset due, Action elapsed, List<Timer> timers) : IDisposable {
+        public DateTimeOffset Due { get; } = due;
+        public Action Elapsed { get; } = elapsed;
+
+        public void Dispose() => timers.Remove(this);
+    }
+
+    #endregion
+
     #region Variables
 
+    private readonly List<Timer> timers = [];
+
     public DateTimeOffset Now { get; set; } = now;
+
+    #endregion
+
+    #region Actions - Timers
+
+    public IDisposable After(TimeSpan delay, Action elapsed) {
+        var timer = new Timer(Now + delay, elapsed, timers);
+        timers.Add(timer);
+        return timer;
+    }
+
+    /// Moves the time on by `span` and runs every timer then due, earliest first.
+    public void Advance(TimeSpan span) {
+        Now += span;
+        foreach (var timer in timers.Where(timer => timer.Due <= Now).OrderBy(timer => timer.Due).ToArray()) {
+            timers.Remove(timer);
+            timer.Elapsed();
+        }
+    }
 
     #endregion
 }

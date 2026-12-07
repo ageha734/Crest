@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "quit-during-download-asks-once",
+      "category": "fixed",
+      "message": "Quitting while a download is running asks only once: Quit cancels the download and quits, Keep Browsing leaves your pages as they were, and Crest quits on its own if the download finishes while it asks. A second question no longer appears, and answering it can no longer leave Crest with blank pages that won’t quit.",
+      "platforms": ["mac"]
+    }
+  ]
+}

@@ -114,7 +114,7 @@ public sealed partial class CrestApp : IQueryAnswers, IDisposable {
         prompts = new(device, pages);
         extensions = new(device, engines, prompts);
         engineDownloads = new(downloads, device, pages, ids);
-        closePreparations = new(device, pages, prompts, downloads, dataDeletions, ids);
+        closePreparations = new(device, pages, prompts, downloads, engineDownloads, dataDeletions, ids);
         access = new(device, grants);
         cloudTransport = new(storage, device);
         cloudSync = new(cloudTransport, clock, StoredSessionIsDisposableSeed, StoredJournalPendingUploads);

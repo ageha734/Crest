@@ -31,11 +31,13 @@ public abstract record DownloadIntent : Intent {
     internal sealed override IReadOnlyList<Change> Route(CrestApp app) => app.Turn(changes => Run(app, changes));
 
     /// Runs the intent in a turn already under way, on the engines and then
-    /// on the ledger, for an intent that chose it there.
+    /// on the ledger, for an intent that chose it there. A quit waiting on the
+    /// downloads may go once the intent leaves none live.
     internal void Run(CrestApp app, ChangeFeed changes, Guid? windowId = null) {
         Guard(app.EngineDownloads, windowId);
         app.EngineDownloads.Before(this, changes, app.Issue);
         app.Downloads.Handle(this, changes);
+        app.ClosePreparations.DownloadsChanged(changes);
     }
 
     #endregion

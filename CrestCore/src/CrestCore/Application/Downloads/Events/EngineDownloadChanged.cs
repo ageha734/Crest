@@ -13,9 +13,11 @@ public sealed record EngineDownloadChanged(EngineDownload Download) : EngineDown
             turn.Issue(engine, new CancelEngineDownload(Download.ProfileId, Download.DownloadId));
             return;
         }
+        var stage = EngineDownloadStage.Of(Download.State);
+        if (!stage.Runs) download.Stopping = false;
         if (download.ResumeRequested) {
             download.ResumeRequested = false;
-            if (!download.IsLive && EngineDownloadStage.Of(Download.State).IsUnderway) engineDownloads.Resume(download, turn.Changes);
+            if (!download.IsLive && stage.IsUnderway) engineDownloads.Resume(download, turn.Changes);
         }
         if (!download.IsLive) return;
         download.LastReport = Download;
@@ -29,7 +31,7 @@ public sealed record EngineDownloadChanged(EngineDownload Download) : EngineDown
             download.Estimator = reading.Estimator;
             engineDownloads.Record(new RecordDownloadTransfer(download.DownloadId, reading.Telemetry, reading.Progress), turn.Changes);
         }
-        EngineDownloadStage.Of(Download.State).Settle(engineDownloads, engine, turn, download, Download);
+        stage.Settle(engineDownloads, engine, turn, download, Download);
         engineDownloads.SetControls(download, Download, turn.Changes);
     }
 

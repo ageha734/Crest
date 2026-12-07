@@ -33,8 +33,14 @@ final class BrowserMacQuit {
     /// item: when they chose to be asked, a sheet over the window in front
     /// asks first, and Don't Ask Again with Quit stops it asking. The app's
     /// own termination then runs `request` as any quit does; the system's
-    /// quits, such as logging out or an update, never ask.
+    /// quits, such as logging out or an update, never ask. A quit finished
+    /// already, which the engine that owns the process declined, as for a
+    /// download only it knows, goes back to it with nothing more to ask.
     func confirmPersonsQuit() {
+        guard !hasFinished else {
+            NSApp.terminate(nil)
+            return
+        }
         guard !isQuitting, confirmation == nil else { return }
         let preferences = BrowserAppPreferenceStore.shared
         guard preferences.confirmsQuit else {

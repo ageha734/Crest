@@ -8,10 +8,13 @@ namespace CrestCore.Application;
 /// time; the first that asks to stay ends the preparation not allowed. A page
 /// that goes meanwhile has nothing to ask, and one that shows another document
 /// after it agreed voids the answer. Quitting with downloads in progress then
-/// asks the person, and a quit allowed tells the device, whose windows then
-/// stay the ones the next launch reopens.
-internal sealed class ClosePreparations(Device device, Pages pages, Prompts prompts, Downloads downloads, DataDeletions deletions,
-    IIdSource ids) {
+/// asks the person; a quit they agree to stops the downloads and goes once
+/// their engines report them stopped, or after a few seconds without word,
+/// and one whose downloads all end while the person is asked has nothing
+/// left to ask. A quit allowed tells the device, whose windows then stay the
+/// ones the next launch reopens.
+internal sealed class ClosePreparations(Device device, Pages pages, Prompts prompts, Downloads downloads,
+    EngineDownloads engineDownloads, DataDeletions deletions, IIdSource ids) {
     #region Types
 
     internal sealed class Preparation(Guid requestId, bool quits, IReadOnlyList<Guid> pageIds, Action<bool, ChangeFeed>? completion) {
@@ -29,7 +32,21 @@ internal sealed class ClosePreparations(Device device, Pages pages, Prompts prom
         public Guid? Awaiting { get; set; }
         /// The question about downloads in progress, while it waits.
         public Guid? PromptId { get; set; }
+        /// The person chose to quit and stop the downloads in progress, and
+        /// the quit waits for their engines to stop them.
+        public bool StopsDownloads { get; set; }
+        /// Ends the wait for the engines to stop the downloads, while it runs.
+        public IDisposable? StopLimit { get; set; }
     }
+
+    #endregion
+
+    #region Static Variables
+
+    /// How long a quit waits for the engines to report the downloads it
+    /// stopped. An engine that never does still gets the quit, and asks about
+    /// a download it still runs on its own.
+    internal static readonly TimeSpan DownloadStopLimit = TimeSpan.FromSeconds(3);
 
     #endregion
 
@@ -207,6 +224,46 @@ internal sealed class ClosePreparations(Device device, Pages pages, Prompts prom
 
     #endregion
 
+    #region Actions - Downloads
+
+    /// The person chose to quit and stop the downloads in progress. Each is
+    /// stopped on its engine, and the quit goes once none is live, as the
+    /// engines report them stopped: an engine handed the quit while one of
+    /// its downloads still runs would ask about it again on its own. An
+    /// engine that has not reported by `DownloadStopLimit` holds the quit no
+    /// longer.
+    internal void StopDownloads(CrestApp app, ChangeFeed changes) {
+        var preparation = underway!;
+        if (preparation.PromptId is { } prompt) changes.Publish(new PromptSettled(prompt));
+        preparation.PromptId = null;
+        preparation.StopsDownloads = true;
+        app.EngineDownloads.StopAll(changes, app.Issue);
+        DownloadsChanged(changes);
+        if (ReferenceEquals(underway, preparation))
+            preparation.StopLimit = app.After(DownloadStopLimit, elapsed => StopWaiting(preparation, elapsed));
+    }
+
+    /// The engines did not report every download the quit stopped in time:
+    /// the quit goes anyway, unless it went already.
+    private void StopWaiting(Preparation preparation, ChangeFeed changes) {
+        if (ReferenceEquals(underway, preparation)) Finish(allowed: true, changes);
+    }
+
+    /// The downloads changed. A quit that waits on them goes once none is
+    /// live and no engine asked to cancel one still runs it: one stopping
+    /// them as the last stops, and one still asking the person as the last
+    /// ends, since the question has nothing left to ask. A download the
+    /// person cancels meanwhile ends at once, but still holds the quit until
+    /// its engine reports it stopped.
+    internal void DownloadsChanged(ChangeFeed changes) {
+        if (underway is not { Quits: true } preparation || (preparation.PromptId is null && !preparation.StopsDownloads)
+            || downloads.LiveCount > 0 || engineDownloads.AnyStopping)
+            return;
+        Finish(allowed: true, changes);
+    }
+
+    #endregion
+
     #region Actions - Rules
 
     /// Asks the next page that may still ask, or finishes: not allowed when a
@@ -243,6 +300,7 @@ internal sealed class ClosePreparations(Device device, Pages pages, Prompts prom
     internal void Finish(bool allowed, ChangeFeed changes) {
         var preparation = underway!;
         underway = null;
+        preparation.StopLimit?.Dispose();
         allowed = allowed && StillAgreed(preparation);
         if (preparation.Quits && allowed) device.AcceptQuit();
         if (preparation.PromptId is { } prompt) changes.Publish(new PromptSettled(prompt));

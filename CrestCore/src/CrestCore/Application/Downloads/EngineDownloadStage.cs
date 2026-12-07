@@ -52,6 +52,10 @@ internal sealed class EngineDownloadStage {
     /// asked to resume.
     public bool IsUnderway { get; }
 
+    /// The engine still runs the download, so a quit handed to it would ask
+    /// about it.
+    public bool Runs => IsUnderway && this != Finished;
+
     /// What a report in this state does to the live download it reports.
     private readonly Action<EngineDownloads, Engine, EngineDownloadTurn, EngineDownloads.Tracked, EngineDownload> settle;
 

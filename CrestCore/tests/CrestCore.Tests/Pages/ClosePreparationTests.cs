@@ -127,6 +127,79 @@ public sealed partial class BrowserContractsTests {
         Assert.Contains(new CloseReady(request, Allowed: false), answered);
     }
 
+    /// A quit the person agrees to stops the downloads in progress on their
+    /// engine, and goes only once the engine reports them stopped: an engine
+    /// handed the quit while a download still runs asks about it on its own.
+    [Fact]
+    public void QuittingWithDownloadsStopsThemOnTheirEngineBeforeTheQuitGoes() {
+        var (app, engine, binding, page, workspace, _, space, _) = LivePage();
+        using var disposal = app;
+        var profile = ProfileOf(app, workspace, space);
+        var running = Transfer(profile, page, EngineDownloadState.Downloading, received: 40);
+        app.Report(engine, new EngineDownloadChanged(running));
+        app.Drain();
+
+        var request = Guid.NewGuid();
+        app.Send(new PrepareToQuit(request));
+        app.Report(engine, new BeforeUnloadAnswered(page, Proceeds: true));
+        var asked = Assert.Single(app.Drain().OfType<QuitWithDownloadsAsked>());
+
+        var answered = app.Send(new AnswerQuitWithDownloads(asked.PromptId, Quits: true));
+        Assert.Contains(new PromptSettled(asked.PromptId), answered);
+        Assert.DoesNotContain(answered, change => change is CloseReady);
+        Assert.Equal(new CancelEngineDownload(profile, running.DownloadId), binding.Commands[^1]);
+
+        app.Report(engine, new EngineDownloadChanged(running with { State = EngineDownloadState.Canceled }));
+        Assert.Contains(new CloseReady(request, Allowed: true), app.Drain());
+    }
+
+    /// A download the person cancels while asked whether to quit leaves the
+    /// question nothing to ask, but the quit still waits for its engine to
+    /// report it stopped.
+    [Fact]
+    public void ADownloadCanceledWhileAskedHoldsTheQuitUntilItsEngineStopsIt() {
+        var (app, engine, binding, page, workspace, _, space, _) = LivePage();
+        using var disposal = app;
+        var profile = ProfileOf(app, workspace, space);
+        var running = Transfer(profile, page, EngineDownloadState.Downloading, received: 40);
+        app.Report(engine, new EngineDownloadChanged(running));
+        app.Drain();
+
+        var request = Guid.NewGuid();
+        app.Send(new PrepareToQuit(request));
+        app.Report(engine, new BeforeUnloadAnswered(page, Proceeds: true));
+        Assert.Single(app.Drain().OfType<QuitWithDownloadsAsked>());
+
+        var canceled = app.Send(new CancelDownload(app.Downloads.Ledger.Items[0].Id, "Canceled."));
+        Assert.DoesNotContain(canceled, change => change is CloseReady);
+        Assert.Equal(new CancelEngineDownload(profile, running.DownloadId), binding.Commands[^1]);
+
+        app.Report(engine, new EngineDownloadChanged(running with { State = EngineDownloadState.Canceled }));
+        Assert.Contains(new CloseReady(request, Allowed: true), app.Drain());
+    }
+
+    /// An engine that never reports the downloads a quit stopped holds it
+    /// only briefly: the quit goes after the limit without a word from it, as
+    /// nothing else would end it.
+    [Fact]
+    public void AQuitWaitsOnlyBrieflyForEnginesToReportTheDownloadsItStopped() {
+        var clock = new TestClock(DateTimeOffset.UtcNow);
+        var (app, engine, _, page, workspace, _, space, _) = LivePage(clock);
+        using var disposal = app;
+        var profile = ProfileOf(app, workspace, space);
+        app.Report(engine, new EngineDownloadChanged(Transfer(profile, page, EngineDownloadState.Downloading, received: 40)));
+        app.Drain();
+        var request = Guid.NewGuid();
+        app.Send(new PrepareToQuit(request));
+        app.Report(engine, new BeforeUnloadAnswered(page, Proceeds: true));
+        var asked = Assert.Single(app.Drain().OfType<QuitWithDownloadsAsked>());
+        Assert.DoesNotContain(app.Send(new AnswerQuitWithDownloads(asked.PromptId, Quits: true)), change => change is CloseReady);
+        clock.Advance(ClosePreparations.DownloadStopLimit - TimeSpan.FromMilliseconds(1));
+        Assert.DoesNotContain(app.Drain(), change => change is CloseReady);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Contains(new CloseReady(request, Allowed: true), app.Drain());
+    }
+
     [Fact]
     public void TabCloseAndClearWaitForPermissionAndOfferUndoOnlyAfterClearing() {
         var fixture = SavedSession();

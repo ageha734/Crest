@@ -141,4 +141,23 @@ public sealed partial class CrestApp {
     }
 
     #endregion
+
+    #region Actions - Timers
+
+    /// Runs `elapsed` under the lock once `delay` passes, unless the timer
+    /// this returns is disposed first, as a report runs: what it publishes
+    /// arrives through the next drain, and the commands it issues are
+    /// delivered after it. The caller keeps the timer while it waits.
+    internal IDisposable After(TimeSpan delay, Action<ChangeFeed> elapsed) => clock.After(delay, () => {
+        lock (gate) {
+            var changes = new ChangeFeed();
+            elapsed(changes);
+            foreach (var change in changes.Published) Announce(change);
+        }
+        WakeIfOwed();
+        WakeForRequestedTurn();
+        Deliver();
+    });
+
+    #endregion
 }

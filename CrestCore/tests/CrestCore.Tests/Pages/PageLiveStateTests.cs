@@ -11,12 +11,12 @@ namespace CrestCore.Tests;
 /// load the person asks for resolves by the core's address rules.
 public sealed partial class BrowserContractsTests {
     /// A live page for the fixture tab of a saved session's first Space, on
-    /// the default engine of `PageHost`.
+    /// the default engine of `PageHost`, reading the time from `clock` when given.
     private static (CrestApp App, Engine Engine, RecordingEngine Binding, Guid Page, Guid Workspace, Guid Window, Guid Space, Guid Tab)
-        LivePage() {
+        LivePage(IClock? clock = null) {
         var fixture = SavedSession();
         var session = fixture.Document["session"]!;
-        var (app, engine, binding, workspace, window) = PageHost(session);
+        var (app, engine, binding, workspace, window) = PageHost(session, clock: clock);
         var page = Guid.NewGuid();
         app.Send(new OpenPage(page, workspace, fixture.Space, fixture.Tab, window));
         app.Report(engine, new PageCreated(page));

@@ -17,7 +17,7 @@ public sealed record CancelDownload(Guid DownloadId, string Message) : DownloadI
     /// A download its engine runs is cancelled there.
     internal override void Before(EngineDownloads engineDownloads, ChangeFeed changes, Action<Engine, EngineCommand> issue) {
         if (engineDownloads.Tracking(DownloadId) is not { IsLive: true, IsBlocked: false } download) return;
-        issue(download.Engine, new CancelEngineDownload(download.ProfileId, download.EngineId));
+        engineDownloads.Cancel(download, issue);
         engineDownloads.End(download, changes);
     }
 

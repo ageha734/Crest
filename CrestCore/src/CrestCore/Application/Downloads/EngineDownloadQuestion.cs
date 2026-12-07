@@ -35,7 +35,7 @@ internal sealed class EngineDownloadQuestion {
             if (answer.Approved) {
                 app.Issue(download.Engine, new ApproveEngineDownload(download.ProfileId, download.EngineId, download.ApprovalToken ?? ""));
             } else {
-                app.Issue(download.Engine, new CancelEngineDownload(download.ProfileId, download.EngineId));
+                engineDownloads.Cancel(download, app.Issue);
                 engineDownloads.Record(new CancelDownload(download.DownloadId, EngineDownloads.CanceledMessage), changes);
                 engineDownloads.End(download, changes);
             }
