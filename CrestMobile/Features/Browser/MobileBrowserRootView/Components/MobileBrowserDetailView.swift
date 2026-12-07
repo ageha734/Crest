@@ -82,6 +82,12 @@ struct MobileBrowserDetailView: View {
             // them in live.
             for tabID in neighbors { pages.prepareResidentPage(for: tabID) }
         }
+        // A Quick Window has the screen, so the page under it gives up the
+        // keyboard, as a new tab's Start Page would hold it otherwise.
+        .transformEnvironment(\.spaceContentIsInteractive) {
+            [covered = transientBrowsing?.quickWindowRequest != nil] isInteractive in
+            if covered { isInteractive = false }
+        }
         .overlay {
             if isCompact, let transientBrowsing {
                 MobileTransientBrowsingOverlay(

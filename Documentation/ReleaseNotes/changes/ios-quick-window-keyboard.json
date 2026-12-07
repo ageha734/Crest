@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "ios-quick-window-clear-of-new-tab-keyboard",
+      "category": "fixed",
+      "message": "On iPhone and iPad, a link from another app that opens in a Quick Window gets the whole screen, instead of being squeezed by a new tab's keyboard when Start on new tab is on.",
+      "platforms": ["ios"]
+    }
+  ]
+}

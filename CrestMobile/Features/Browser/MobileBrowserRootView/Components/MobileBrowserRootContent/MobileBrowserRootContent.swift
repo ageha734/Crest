@@ -324,6 +324,12 @@ struct MobileBrowserRootContent: View, BrowserChromeAnimating {
                             && layout.reservesSidebarWidth,
                         commands: commandContext.paletteRegistry
                     )
+                    // A Quick Window has the page's place, so the page under
+                    // it gives up the keyboard.
+                    .transformEnvironment(\.spaceContentIsInteractive) {
+                        [covered = transientBrowsing.quickWindowRequest != nil] isInteractive in
+                        if covered { isInteractive = false }
+                    }
                     .overlay {
                         MobileTransientBrowsingOverlay(
                             browser: browser, pages: pages, coordinator: transientBrowsing,
