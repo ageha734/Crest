@@ -30,6 +30,7 @@ final class MobileBrowserWindowSceneModel {
     let startupBehavior: StartupBehavior
 
     @ObservationIgnored private let privateDownloads: MobileBrowserDownloads?
+    @ObservationIgnored private let cloudSyncLifecycle: MobileCloudSyncLifecycle
     /// Whether the window closed, taking its private workspace with it.
     @ObservationIgnored private var isClosed = false
 
@@ -46,6 +47,7 @@ final class MobileBrowserWindowSceneModel {
         permissionCenter: BrowserSitePermissionCenter,
         pageStoreRegistry: MobileBrowserPageStoreRegistry,
         spaceAccess: BrowserSpaceAccessController,
+        cloudSyncLifecycle: MobileCloudSyncLifecycle,
         tabStateArchive: (any BrowserTabStateArchiving)?,
         windowLayouts: BrowserWindowLayouts,
         startupBehavior: StartupBehavior,
@@ -82,6 +84,7 @@ final class MobileBrowserWindowSceneModel {
         self.windowState = windowState
         self.pageStoreRegistry = pageStoreRegistry
         self.spaceAccess = spaceAccess
+        self.cloudSyncLifecycle = cloudSyncLifecycle
         self.startupBehavior = startupBehavior
     }
 
@@ -123,7 +126,7 @@ final class MobileBrowserWindowSceneModel {
 
     func prepareForBackgroundScene() {
         spaceAccess.lockAll()
-        flushPendingPersistence()
+        flushPendingPersistence(sendingPendingChanges: true)
     }
 
     /// The window closed. Other windows still present the standard
@@ -268,18 +271,22 @@ final class MobileBrowserWindowSceneModel {
             profileIDs: Set(privateBrowser.spaceModels.map(\.profileID)))
     }
 
-    private func flushPendingPersistence() {
+    /// Saves and stages this window's pending edits, and with
+    /// `sendingPendingChanges` then sends what is left to upload to iCloud.
+    private func flushPendingPersistence(sendingPendingChanges: Bool = false) {
         // Reading resident WebKit session state must happen while pages remain
         // resident, before the asynchronous persistence flush begins.
         pages.archiveResidentTabStates()
         // iOS may suspend the app once the scene leaves the foreground and end
-        // it while suspended, so the flush keeps it running until it is done.
+        // it while suspended, so the flush, and the send after it, keep it
+        // running until they are done.
         let backgroundTask = MobileBackgroundTask(named: "Save pending edits")
-        Task { [browser, pages] in
+        Task { [browser, pages, cloudSyncLifecycle] in
             await BrowserPersistenceFlush().run {
                 await browser.flushPendingSyncPersistenceUntilSettled()
                 await pages.flushPendingTabStateWrites()
             }
+            if sendingPendingChanges { await cloudSyncLifecycle.sendPendingChanges() }
             backgroundTask.end()
         }
     }

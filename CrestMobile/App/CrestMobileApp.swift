@@ -34,7 +34,8 @@ struct CrestMobileApp: App {
 private final class BrowserMobileApplication {
     let browser: BrowserStore
     let cloudSync: BrowserCloudSyncController
-    /// Syncs when the app comes back from the background.
+    /// Syncs when a window goes to the background and when the app comes
+    /// back.
     let cloudSyncLifecycle: MobileCloudSyncLifecycle
     /// Keeps the filter lists content blocking uses up to date.
     let filterLists: BrowserFilterListUpdater
@@ -147,7 +148,8 @@ private final class BrowserMobileApplication {
 
         self.browser = browser
         self.cloudSync = cloudSync
-        cloudSyncLifecycle = MobileCloudSyncLifecycle(cloudSync: cloudSync)
+        let cloudSyncLifecycle = MobileCloudSyncLifecycle(cloudSync: cloudSync, core: core)
+        self.cloudSyncLifecycle = cloudSyncLifecycle
         filterLists = BrowserFilterListUpdater(core: core)
         // The device store keeps whether setup was completed here, carried
         // once from what an older release kept in its defaults.
@@ -209,6 +211,7 @@ private final class BrowserMobileApplication {
             permissionCenter: permissionCenter,
             pageStoreRegistry: pageStoreRegistry,
             spaceAccess: spaceAccess,
+            cloudSyncLifecycle: cloudSyncLifecycle,
             tabStateArchive: tabStateArchive,
             windowLayouts: windowLayouts,
             startupBehavior: startupBehavior,

@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Syncs iCloud when the app comes back from the background. iOS suspends the
+/// Syncs iCloud around the app's trips to the background. iOS suspends the
 /// app soon after it leaves the screen, and the transport's own schedule stops
-/// with it, so what other devices sent meanwhile would wait for the next edit
-/// or for the person to ask. A return syncs at most once a minute, so moving
-/// back and forth between apps never queues sync after sync.
+/// with it: an edit made just before would wait on this device, and what other
+/// devices sent meanwhile would wait for the next edit or for the person to
+/// ask. So a window going to the background sends what is left to upload, and
+/// the app syncs when it comes back, at most once a minute, so moving back and
+/// forth between apps never queues sync after sync.
 @MainActor
 final class MobileCloudSyncLifecycle {
     // MARK: - Static Variables
@@ -12,9 +14,15 @@ final class MobileCloudSyncLifecycle {
     /// The least time between two syncs on return.
     static let returnInterval: Duration = .seconds(60)
 
+    /// How long a window going to the background waits for this device's
+    /// edits to reach iCloud, well inside the time iOS grants a background
+    /// task.
+    static let sendLimit: Duration = .seconds(10)
+
     // MARK: - Variables
 
     private let cloudSync: BrowserCloudSyncController
+    private let core: CrestCore
     private let clock = ContinuousClock()
     /// Whether every window went to the background since the app was last
     /// active.
@@ -23,8 +31,9 @@ final class MobileCloudSyncLifecycle {
 
     // MARK: - Initializers
 
-    init(cloudSync: BrowserCloudSyncController) {
+    init(cloudSync: BrowserCloudSyncController, core: CrestCore) {
         self.cloudSync = cloudSync
+        self.core = core
     }
 
     // MARK: - Actions - Lifecycle
@@ -43,6 +52,27 @@ final class MobileCloudSyncLifecycle {
         default:
             break
         }
+    }
+
+    /// Syncs, sending the edits this device has yet to upload, before iOS
+    /// suspends the app. A window going to the background calls it once its
+    /// edits are saved and staged, inside the background task that keeps the
+    /// app running, and it returns once the sync finishes or `sendLimit`
+    /// passes. A sync the limit cuts short goes on while the app runs, and the
+    /// next one finishes what it left.
+    func sendPendingChanges() async {
+        guard let pending = try? core.query(PendingUploads()), !pending.records.isEmpty else { return }
+        let (finished, finish) = AsyncStream.makeStream(of: Void.self)
+        let deadline = Task {
+            do { try await Task.sleep(for: Self.sendLimit) } catch { return }
+            finish.finish()
+        }
+        Task {
+            await cloudSync.syncNow()
+            finish.finish()
+        }
+        for await _ in finished {}
+        deadline.cancel()
     }
 
     /// Fetches what other devices sent and sends this device's edits, unless a

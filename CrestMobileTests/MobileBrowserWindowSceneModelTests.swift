@@ -25,10 +25,13 @@ final class MobileBrowserWindowSceneModelTests: XCTestCase {
         let rootBrowser = BrowserStore.hostingPages(.preview)
         let registry = MobileBrowserPageStoreRegistry(
             primary: MobileBrowserPageStore(browser: rootBrowser, usesEphemeralWebsiteDataStores: true))
+        let cloudSync = BrowserCloudSyncController(
+            core: rootBrowser.core, configuration: nil, remoteService: nil, transportFactory: nil)
         let model = MobileBrowserWindowSceneModel(
             id: UUID(), rootBrowser: rootBrowser, permissionCenter: BrowserSitePermissionCenter(),
-            pageStoreRegistry: registry, spaceAccess: BrowserSpaceAccessController(), tabStateArchive: nil,
-            windowLayouts: BrowserWindowLayouts(defaults: nil), startupBehavior: .lastActiveTab,
+            pageStoreRegistry: registry, spaceAccess: BrowserSpaceAccessController(),
+            cloudSyncLifecycle: MobileCloudSyncLifecycle(cloudSync: cloudSync, core: rootBrowser.core),
+            tabStateArchive: nil, windowLayouts: BrowserWindowLayouts(defaults: nil), startupBehavior: .lastActiveTab,
             usesEphemeralWebsiteDataStores: true)
         let closing = model.privateBrowser
         let closed = closing.family.workspaceID
