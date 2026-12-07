@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "picture-in-picture-refused-video",
+      "category": "fixed",
+      "message": "When a video stops playing as you switch tabs, Picture in Picture can float another playing video from that tab.",
+      "platforms": ["mac", "windows"]
+    }
+  ]
+}

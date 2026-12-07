@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "base/containers/circular_deque.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -98,7 +99,10 @@ class PageMedia final : public media_session::mojom::MediaSessionObserver {
 
   // What the platform asks of the session. `includes_muted` lets a playing
   // video without sound float when none plays with it.
-  bool EnterPictureInPicture(bool includes_muted);
+  bool EnterPictureInPicture(
+      bool includes_muted,
+      const std::vector<content::MediaPlayerId>& hidden_players = {});
+  void CancelPictureInPictureEntry();
   // Ends the page's own Picture in Picture; one of another page stays.
   bool ExitPictureInPicture();
   bool Activate(const std::string& document);
@@ -138,6 +142,8 @@ class PageMedia final : public media_session::mojom::MediaSessionObserver {
   // The videos playing now, in the order they float: those with sound first,
   // and among each, the one that started last first.
   std::vector<content::MediaPlayerId> PlayingVideos() const;
+  bool RequestNextPictureInPicturePlayer();
+  void PictureInPicturePlayerReplied(bool accepted);
 
   const raw_ptr<content::WebContents> contents_;
   const engine::Guid page_;
@@ -185,6 +191,8 @@ class PageMedia final : public media_session::mojom::MediaSessionObserver {
   std::optional<content::MediaPlayerId> last_started_video_;
   std::vector<content::MediaPlayerId> videos_before_hidden_;
   base::TimeTicks hidden_at_;
+  base::circular_deque<content::MediaPlayerId> picture_in_picture_candidates_;
+  base::TimeTicks picture_in_picture_deadline_;
   // The page left Picture in Picture in the task running now.
   bool leaving_picture_in_picture_ = false;
   // How many captures share the page as a tab now.
@@ -193,6 +201,7 @@ class PageMedia final : public media_session::mojom::MediaSessionObserver {
   int sharing_ = 0;
   // Listens to the page's own sound while the platform observes it.
   std::unique_ptr<AudioSpectrumTap> spectrum_;
+  base::WeakPtrFactory<PageMedia> picture_in_picture_attempt_{this};
   base::WeakPtrFactory<PageMedia> weak_factory_{this};
 };
 

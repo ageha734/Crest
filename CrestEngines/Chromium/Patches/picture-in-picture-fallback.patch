@@ -1,0 +1,210 @@
+--- a/content/browser/media/media_web_contents_observer_unittest.cc
++++ b/content/browser/media/media_web_contents_observer_unittest.cc
+@@ -35,6 +35,10 @@
+   void RequestSeekTo(base::TimeDelta seek_time) override {}
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) override {}
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) override {
++    std::move(callback).Run(false);
++  }
+   void RequestMute(bool mute) override {}
+   void SetVolumeMultiplier(double multiplier) override {}
+   void SetPersistentState(bool persistent) override {}
+--- a/content/browser/media/session/media_session_controller_unittest.cc
++++ b/content/browser/media/session/media_session_controller_unittest.cc
+@@ -146,6 +146,10 @@
+ 
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) override {}
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) override {
++    std::move(callback).Run(false);
++  }
+ 
+   void RequestMute(bool mute) override {}
+ 
+--- a/content/browser/picture_in_picture/picture_in_picture_service_impl_unittest.cc
++++ b/content/browser/picture_in_picture/picture_in_picture_service_impl_unittest.cc
+@@ -183,6 +183,10 @@
+   void RequestSeekTo(base::TimeDelta seek_time) override {}
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) override {}
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) override {
++    std::move(callback).Run(false);
++  }
+   void RequestMute(bool mute) override {}
+   void SetVolumeMultiplier(double multiplier) override {}
+   void SetPersistentState(bool persistent) override {}
+--- a/content/browser/picture_in_picture/video_picture_in_picture_window_controller_impl.cc
++++ b/content/browser/picture_in_picture/video_picture_in_picture_window_controller_impl.cc
+@@ -45,15 +45,16 @@
+ // static
+ bool VideoPictureInPictureWindowController::RequestPlayerPictureInPicture(
+     WebContents* web_contents,
+-    const MediaPlayerId& player_id) {
++    const MediaPlayerId& player_id,
++    base::OnceCallback<void(bool)> reply) {
+   MediaWebContentsObserver* observer =
+       static_cast<WebContentsImpl*>(web_contents)->media_web_contents_observer();
+   if (!observer->IsMediaPlayerRemoteAvailable(player_id) ||
+       !observer->IsPictureInPictureAvailable(player_id)) {
+     return false;
+   }
+-  observer->GetMediaPlayerRemote(player_id)->RequestEnterPictureInPicture(
+-      std::nullopt);
++  observer->GetMediaPlayerRemote(player_id)->RequestCrestPictureInPicture(
++      std::move(reply));
+   return true;
+ }
+ 
+--- a/content/public/browser/video_picture_in_picture_window_controller.h
++++ b/content/public/browser/video_picture_in_picture_window_controller.h
+@@ -30,11 +30,12 @@
+   // Asks the player `player_id` to enter Video Picture-in-Picture, as the
+   // media session asks its own player, when its page allows that player
+   // Picture-in-Picture. A player paused because its page is hidden resumes as
+-  // it enters. Returns false when the page does not allow it, or the player is
+-  // gone.
++  // it enters. Returns false if the player is unavailable. On dispatch,
++  // |reply| reports whether the renderer started entering Picture-in-Picture.
+   static CONTENT_EXPORT bool RequestPlayerPictureInPicture(
+       WebContents* web_contents,
+-      const MediaPlayerId& player_id);
++      const MediaPlayerId& player_id,
++      base::OnceCallback<void(bool)> reply);
+ 
+   virtual VideoOverlayWindow* GetWindowForTesting() = 0;
+   virtual void UpdateLayerBounds() = 0;
+--- a/media/mojo/mojom/media_player.mojom
++++ b/media/mojo/mojom/media_player.mojom
+@@ -31,6 +31,10 @@
+   // enforcing a minimum visual size constraint in the viewport (in DIPs,
+   // accounting for transforms and zoom).
+   RequestEnterPictureInPicture(gfx.mojom.Size? min_size);
++
++  // Crest's fallback asks whether this player started entering PiP. A refusal
++  // lets the browser try the next player in the departure snapshot.
++  RequestCrestPictureInPicture() => (bool accepted);
+ 
+   // Requests the media player to mute or unmute.
+   RequestMute(bool mute);
+--- a/third_party/blink/renderer/core/html/media/html_media_element.h
++++ b/third_party/blink/renderer/core/html/media/html_media_element.h
+@@ -673,6 +673,10 @@
+   void RequestSeekTo(base::TimeDelta seek_time) override;
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) override {}
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) override {
++    std::move(callback).Run(false);
++  }
+   void RequestMute(bool mute) override;
+   void SetVolumeMultiplier(double multiplier) override;
+   void SetPersistentState(bool persistent) override {}
+--- a/third_party/blink/renderer/core/html/media/html_video_element.cc
++++ b/third_party/blink/renderer/core/html/media/html_video_element.cc
+@@ -746,8 +746,7 @@
+   // Crest: the browser floats a video only while it plays. One paused only
+   // because its page or frame is hidden resumes as it enters; one the page
+   // paused stays.
+-  if (paused() && !(GetWebMediaPlayer() &&
+-                    GetWebMediaPlayer()->IsPausedBecauseHidden())) {
++  if (!IsPlayingForPictureInPicture()) {
+     return;
+   }
+ 
+@@ -764,6 +763,28 @@
+ 
+   PictureInPictureController::From(GetDocument())
+       .EnterPictureInPicture(this, /*promise=*/nullptr);
++}
++
++bool HTMLVideoElement::IsPlayingForPictureInPicture() const {
++  return !paused() ||
++         (GetWebMediaPlayer() && GetWebMediaPlayer()->IsPausedBecauseHidden());
++}
++
++void HTMLVideoElement::RequestCrestPictureInPicture(
++    RequestCrestPictureInPictureCallback callback) {
++  auto& controller = PictureInPictureController::From(GetDocument());
++  if (!GetWebMediaPlayer() || !IsPlayingForPictureInPicture() ||
++      controlsList()->contains(AtomicString("nopictureinpicture")) ||
++      controller.PictureInPictureElement() ||
++      PictureInPictureController::GetDocumentPictureInPictureWindow(
++          GetDocument()) ||
++      controller.IsElementAllowed(*this) !=
++          PictureInPictureController::Status::kEnabled) {
++    std::move(callback).Run(false);
++    return;
++  }
++  controller.EnterPictureInPicture(this, /*promise=*/nullptr);
++  std::move(callback).Run(true);
+ }
+ 
+ void HTMLVideoElement::RequestMediaRemoting() {
+--- a/third_party/blink/renderer/core/html/media/html_video_element.h
++++ b/third_party/blink/renderer/core/html/media/html_video_element.h
+@@ -248,6 +248,8 @@
+   // interface, fully implemented in the parent class HTMLMediaElement.
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) final;
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) final;
+   void RequestMediaRemoting() final;
+   void RequestVisibility(RequestVisibilityCallback request_visibility_cb) final;
+ 
+@@ -262,6 +264,7 @@
+   void OnIntersectionChangedForLazyLoad(
+       const HeapVector<Member<IntersectionObserverEntry>>& entries);
+ 
++  bool IsPlayingForPictureInPicture() const;
+   void SetPersistentStateInternal(bool persistent);
+ 
+   // Creates a |MediaVideoVisibilityTracker| if one does not already exist.
+--- a/third_party/blink/renderer/modules/webaudio/audio_context.h
++++ b/third_party/blink/renderer/modules/webaudio/audio_context.h
+@@ -191,6 +191,10 @@
+   void RequestSeekTo(base::TimeDelta seek_time) override {}
+   void RequestEnterPictureInPicture(
+       const std::optional<gfx::Size>& min_size) override {}
++  void RequestCrestPictureInPicture(
++      RequestCrestPictureInPictureCallback callback) override {
++    std::move(callback).Run(false);
++  }
+   void RequestMute(bool mute) override {}
+   void SetVolumeMultiplier(double multiplier) override;
+   void SetPersistentState(bool persistent) override {}
+--- a/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_test.cc
++++ b/third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_test.cc
+@@ -6,6 +6,7 @@
+ #include <utility>
+ 
+ #include "base/memory/raw_ptr.h"
++#include "base/test/test_future.h"
+ #include "media/mojo/mojom/media_player.mojom-blink.h"
+ #include "mojo/public/cpp/bindings/pending_associated_remote.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+@@ -350,6 +351,21 @@
+ };
+ 
+ TEST_F(PictureInPictureControllerTestWithWidget,
++       RefusesCrestPictureInPictureForPausedVideo) {
++  ASSERT_TRUE(Video()->GetWebMediaPlayer());
++  ASSERT_TRUE(Video()->paused());
++  ASSERT_EQ(PictureInPictureController::Status::kEnabled,
++            PictureInPictureControllerImpl::From(GetDocument())
++                .IsElementAllowed(*Video(), /*report_failure=*/false));
++  EXPECT_CALL(Service(), StartSession(_, _, _, _, _, _, _, _, _, _)).Times(0);
++  base::test::TestFuture<bool> accepted;
++  static_cast<media::mojom::blink::MediaPlayer*>(Video())
++      ->RequestCrestPictureInPicture(accepted.GetCallback());
++  EXPECT_FALSE(accepted.Get());
++  test::RunPendingTasks();
++}
++
++TEST_F(PictureInPictureControllerTestWithWidget,
+        EnterPictureInPictureFiresEvent) {
+   EXPECT_EQ(nullptr, PictureInPictureControllerImpl::From(GetDocument())
+                          .PictureInPictureElement());

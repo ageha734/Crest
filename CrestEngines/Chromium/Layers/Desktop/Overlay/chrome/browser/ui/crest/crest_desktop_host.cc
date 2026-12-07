@@ -10,7 +10,6 @@
 #include "base/auto_reset.h"
 #include "base/base_paths.h"
 #include "base/command_line.h"
-#include "base/containers/adapters.h"
 #include "base/containers/span.h"
 #include "base/environment.h"
 #include "base/files/file_util.h"
@@ -99,7 +98,6 @@
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_observer.h"
 #include "content/public/browser/render_widget_host_view.h"
-#include "content/public/browser/video_picture_in_picture_window_controller.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
@@ -442,7 +440,12 @@ class DesktopPictureInPicture final
       return false;
     }
     reserved_until_ = now + base::Seconds(2);
-    if (page.Answer(request) || (request.includes_muted && FloatFromHiddenPage(now))) {
+    const bool recently_hidden = now - hidden_at_ < base::Seconds(1);
+    std::vector<content::MediaPlayerId> hidden_players;
+    if (request.includes_muted && recently_hidden) {
+      hidden_players.assign(players_at_hide_.rbegin(), players_at_hide_.rend());
+    }
+    if (page.EnterPictureInPicture(request.includes_muted, hidden_players)) {
       return true;
     }
     reserved_until_ = {};
@@ -456,19 +459,6 @@ class DesktopPictureInPicture final
   explicit DesktopPictureInPicture(content::WebContents* contents)
       : content::WebContentsObserver(contents),
         content::WebContentsUserData<DesktopPictureInPicture>(*contents) {}
-
-  bool FloatFromHiddenPage(base::TimeTicks now) {
-    if (now - hidden_at_ >= base::Seconds(1)) {
-      return false;
-    }
-    for (const auto& player : base::Reversed(players_at_hide_)) {
-      if (content::VideoPictureInPictureWindowController::RequestPlayerPictureInPicture(
-              web_contents(), player)) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   void MediaStartedPlaying(const MediaPlayerInfo& info, const content::MediaPlayerId& player) override {
     if (info.has_video) playing_.push_back(player);

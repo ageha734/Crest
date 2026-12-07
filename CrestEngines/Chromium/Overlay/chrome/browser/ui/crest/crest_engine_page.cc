@@ -836,6 +836,20 @@ void EnginePage::OnAudioStateChanged(bool audible) {
   }
 }
 
+void EnginePage::OnVisibilityWillChange(content::Visibility visibility) {
+  if (visibility == content::Visibility::VISIBLE &&
+      web_contents()->GetVisibility() != content::Visibility::VISIBLE && media_) {
+    media_->CancelPictureInPictureEntry();
+  }
+}
+
+void EnginePage::set_window(std::string window) {
+  if (window_ != window && media_) {
+    media_->CancelPictureInPictureEntry();
+  }
+  window_ = std::move(window);
+}
+
 void EnginePage::DidUpdateAudioMutingState(bool muted) {
   if (media_) {
     media_->AudioChanged();
@@ -1625,6 +1639,12 @@ void EnginePage::PresentSharing() {
 
 bool EnginePage::Answer(const engine::EnterPictureInPicture& request) {
   return media_ && media_->EnterPictureInPicture(request.includes_muted);
+}
+
+bool EnginePage::EnterPictureInPicture(
+    bool includes_muted,
+    const std::vector<content::MediaPlayerId>& hidden_players) {
+  return media_ && media_->EnterPictureInPicture(includes_muted, hidden_players);
 }
 
 bool EnginePage::ExitPictureInPicture() {

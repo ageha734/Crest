@@ -99,7 +99,7 @@ class EnginePage final : public content::WebContentsObserver,
   bool is_private() const { return is_private_; }
   // The Crest window whose Browser holds the page.
   const std::string& window() const { return window_; }
-  void set_window(std::string window) { window_ = std::move(window); }
+  void set_window(std::string window);
   Phase phase() const { return phase_; }
   // How many documents the page has committed and started, which a link
   // followed in it compares to tell whether the page still shows the document
@@ -172,6 +172,9 @@ class EnginePage final : public content::WebContentsObserver,
   engine::PageIconImage Answer(const engine::PageIcon&) const { return {.image = icon()}; }
   engine::PageMediaState Answer(const engine::PageMedia&) const { return {.activity = MediaActivity()}; }
   bool Answer(const engine::EnterPictureInPicture& request);
+  bool EnterPictureInPicture(
+      bool includes_muted,
+      const std::vector<content::MediaPlayerId>& hidden_players);
   bool Answer(const engine::ActivateMediaSession& request);
   bool Answer(const engine::PerformMediaAction& request);
   bool Answer(const engine::MuteMediaSession& request);
@@ -261,6 +264,7 @@ class EnginePage final : public content::WebContentsObserver,
   };
 
   // content::WebContentsObserver:
+  void OnVisibilityWillChange(content::Visibility visibility) override;
   void DidStartNavigation(content::NavigationHandle* navigation) override;
   void DidRedirectNavigation(content::NavigationHandle* navigation) override;
   void ReadyToCommitNavigation(content::NavigationHandle* navigation) override;
