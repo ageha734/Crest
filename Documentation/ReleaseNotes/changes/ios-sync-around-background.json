@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "ios-sync-on-return",
+      "category": "improved",
+      "message": "On iPhone and iPad, Crest syncs with iCloud when you come back to it, so changes from your other devices show up without waiting for your next edit.",
+      "platforms": ["ios"]
+    }
+  ]
+}
