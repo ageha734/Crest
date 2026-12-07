@@ -40,8 +40,9 @@ public sealed record HistoryEntryState(Guid Id, string Url, string Title, DateTi
             if (visited.Count == limit) dropped.Add(entry);
             else visited.Add(entry);
         }
-        AddressIndex.Visited(history, visited, visit, previous, dropped);
-        return visited;
+        var owned = SpaceState.Adopt([.. visited]);
+        AddressIndex.Visited(history, owned, visit, previous, dropped);
+        return owned;
     }
 
     /// The history with the newest entry for `url` titled `title`, in its
@@ -52,9 +53,14 @@ public sealed record HistoryEntryState(Guid Id, string Url, string Title, DateTi
         if (string.IsNullOrEmpty(title) || new WebAddress(url).Normalized is not { } normalized
             || AddressIndex.Of(history).Entry(normalized) is not { } entry || entry.Title == title) return null;
         var retitled = entry with { Title = title };
-        var edited = history.Select(existing => existing.Id == entry.Id ? retitled : existing).ToList();
-        AddressIndex.Visited(history, edited, retitled, entry, []);
-        return edited;
+        var edited = new HistoryEntryState[history.Count];
+        for (int index = 0; index < history.Count; index++) {
+            var existing = history[index];
+            edited[index] = existing.Id == entry.Id ? retitled : existing;
+        }
+        var owned = SpaceState.Adopt(edited);
+        AddressIndex.Visited(history, owned, retitled, entry, []);
+        return owned;
     }
 
     /// The entry a visit to `normalizedUrl` titled `title` leaves: `previous`

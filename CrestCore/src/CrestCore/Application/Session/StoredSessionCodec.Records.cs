@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using CrestCore.Contracts;
@@ -172,6 +174,32 @@ internal static partial class StoredSessionCodec {
         [Key.LastVisitedAt] = Seconds(entry.LastVisitedAt),
         [Key.VisitCount] = entry.VisitCount
     };
+
+    /// Encodes a Space's history directly to UTF-8 JSON without allocating
+    /// per-entry `JsonObject` / `JsonValue` DOM nodes or a UTF-16 string.
+    internal static byte[] EncodeHistoryUtf8(IReadOnlyList<HistoryEntryState> history) {
+        var buffer = new ArrayBufferWriter<byte>(Math.Max(256, history.Count * 220));
+        Span<char> idChars = stackalloc char[36];
+        using (var writer = new Utf8JsonWriter(buffer)) {
+            writer.WriteStartArray();
+            for (int index = 0; index < history.Count; index++) {
+                var entry = history[index];
+                entry.Id.TryFormat(idChars, out int idLength, "D");
+                for (int c = 0; c < idLength; c++)
+                    if (idChars[c] is >= 'a' and <= 'f') idChars[c] = (char)(idChars[c] - 32);
+                writer.WriteStartObject();
+                writer.WriteString(Key.Id, idChars[..idLength]);
+                writer.WriteString(Key.Url, entry.Url);
+                writer.WriteString(Key.Title, entry.Title);
+                writer.WriteNumber(Key.FirstVisitedAt, Seconds(entry.FirstVisitedAt));
+                writer.WriteNumber(Key.LastVisitedAt, Seconds(entry.LastVisitedAt));
+                writer.WriteNumber(Key.VisitCount, entry.VisitCount);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+        return buffer.WrittenSpan.ToArray();
+    }
 
     #endregion
 }

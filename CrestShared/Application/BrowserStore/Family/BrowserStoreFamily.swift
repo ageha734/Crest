@@ -86,7 +86,9 @@ final class BrowserStoreFamily {
         temporarySourceAssignment = nil
         temporarySettingsBrowser = nil
         self.storage = storage
-        if let workspace { storage.state.favicons.keep(workspace, in: favicons) }
+        if let workspace {
+            storage.state.favicons.keep(workspace, in: favicons, alreadyKeptFromStore: true)
+        }
         storage.storageFailureHandler = { [weak self] reason in self?.storageDidFail(reason) }
         followCloudDeliveries()
     }

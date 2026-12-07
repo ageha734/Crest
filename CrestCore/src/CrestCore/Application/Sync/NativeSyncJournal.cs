@@ -43,7 +43,6 @@ public sealed class NativeSyncJournal {
     private readonly JsonObject metadata;
     private readonly Dictionary<string, JsonObject> records;
     private readonly HashSet<string> pending;
-    private readonly Lazy<byte[]> encoded;
     private readonly StagedHistorySnapshot? stagedHistory;
     internal IEnumerable<JsonObject> Records => records.Values;
     internal JsonNode Preferences => metadata[Key.Preferences]!.DeepClone();
@@ -72,7 +71,6 @@ public sealed class NativeSyncJournal {
         ulong clock = SyncJson.ULong(metadata[SyncJournalRecord.Key.LogicalClock]!);
         foreach (var record in records.Values) clock = Math.Max(clock, new SyncJournalRecord(record).Clock);
         metadata[SyncJournalRecord.Key.LogicalClock] = clock;
-        encoded = new(Encode, true);
     }
 
     private NativeSyncJournal(JsonObject metadata, Dictionary<string, JsonObject> records, HashSet<string> pending,
@@ -81,7 +79,6 @@ public sealed class NativeSyncJournal {
         this.records = records;
         this.pending = pending;
         this.stagedHistory = stagedHistory;
-        encoded = new(Encode, true);
     }
 
     /// The journal of a device that has staged nothing yet: no records, the
@@ -290,6 +287,7 @@ public sealed class NativeSyncJournal {
     /// a record it lacks is taken, and one it holds resolves with the local
     /// copy. A resolution that is neither side's waits to upload.
     internal NativeSyncJournal Merge(JsonArray incoming) {
+        if (incoming.Count == 0) return this;
         var draft = new Draft(this);
         foreach (var (name, remote) in draft.Arrive(incoming)) {
             if (!draft.Records.TryGetValue(name, out var local)) {
@@ -495,7 +493,16 @@ public sealed class NativeSyncJournal {
 
     #region Actions - Encoding
 
-    public byte[] Read() => encoded.Value;
+    public byte[] Read() => Encode();
+
+    /// Ensures the encoded journal fits within `MaximumBytes` without retaining
+    /// or allocating a full serialized buffer on the heap.
+    internal void ValidateSize() {
+        using var writer = new Utf8JsonWriter(Stream.Null);
+        WriteTo(writer);
+        writer.Flush();
+        if (writer.BytesCommitted > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
+    }
 
     private static byte[] EncodedRecord(JsonObject record) =>
         EncodedRecords.GetValue(record, static json => {
@@ -506,27 +513,29 @@ public sealed class NativeSyncJournal {
 
     private byte[] Encode() {
         var buffer = new ArrayBufferWriter<byte>(Math.Max(4096, records.Count * 256));
-        using (var writer = new Utf8JsonWriter(buffer)) {
-            writer.WriteStartObject();
-            foreach (var (key, node) in metadata) {
-                writer.WritePropertyName(key);
-                if (node is null) writer.WriteNullValue();
-                else node.WriteTo(writer);
-            }
-            writer.WritePropertyName(Key.Records);
-            writer.WriteStartArray();
-            foreach (var (_, record) in records.OrderBy(p => p.Key, StringComparer.Ordinal))
-                writer.WriteRawValue(EncodedRecord(record), skipInputValidation: true);
-            writer.WriteEndArray();
-            writer.WritePropertyName(Key.PendingRecordIds);
-            writer.WriteStartArray();
-            foreach (var id in pending.Order(StringComparer.Ordinal))
-                records[id][SyncJournalRecord.Key.Id]!.WriteTo(writer);
-            writer.WriteEndArray();
-            writer.WriteEndObject();
-        }
+        using (var writer = new Utf8JsonWriter(buffer)) WriteTo(writer);
         if (buffer.WrittenCount > MaximumBytes) throw new BrowserRuleException(BrowserRule.SyncSizeLimit);
         return buffer.WrittenSpan.ToArray();
+    }
+
+    private void WriteTo(Utf8JsonWriter writer) {
+        writer.WriteStartObject();
+        foreach (var (key, node) in metadata) {
+            writer.WritePropertyName(key);
+            if (node is null) writer.WriteNullValue();
+            else node.WriteTo(writer);
+        }
+        writer.WritePropertyName(Key.Records);
+        writer.WriteStartArray();
+        foreach (var (_, record) in records.OrderBy(p => p.Key, StringComparer.Ordinal))
+            writer.WriteRawValue(EncodedRecord(record), skipInputValidation: true);
+        writer.WriteEndArray();
+        writer.WritePropertyName(Key.PendingRecordIds);
+        writer.WriteStartArray();
+        foreach (var id in pending.Order(StringComparer.Ordinal))
+            records[id][SyncJournalRecord.Key.Id]!.WriteTo(writer);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
     }
 
     #endregion

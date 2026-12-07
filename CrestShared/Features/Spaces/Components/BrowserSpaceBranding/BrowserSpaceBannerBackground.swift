@@ -52,6 +52,7 @@ struct BrowserSpaceBannerBackground: View {
                 }
             }
             .clipped()
+            .drawingGroup(opaque: true)
         }
         .accessibilityHidden(true)
     }

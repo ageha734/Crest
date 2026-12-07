@@ -600,6 +600,11 @@ final class BrowserPagePool:
         }
     }
 
+    func relievePlatformMemoryPressure(_ level: MemoryPressureLevel) {
+        tabPictures.relieveMemoryPressure(level)
+        runtimeStore.relieveMemoryPressure(level)
+    }
+
     /// Lets go of everything the private workspace kept, in each of the
     /// Spaces `spaces` names, as its last window closes.
     func closePrivateBrowsingSession(_ spaces: [BrowserSpaceRuntimeAssignment]) {

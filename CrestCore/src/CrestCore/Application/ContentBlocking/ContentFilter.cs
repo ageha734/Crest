@@ -1,7 +1,8 @@
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using static CrestCore.Application.ContentFilterLibrary;
 
@@ -68,7 +69,10 @@ internal sealed class ContentFilter : IDisposable {
 
     #region Variables
 
+    private const int MaximumCachedPageResources = 64;
+
     internal FilterHandle Handle { get; }
+    private readonly ConcurrentDictionary<string, PageResources> pageResourcesCache = new(StringComparer.Ordinal);
 
     #endregion
 
@@ -193,9 +197,12 @@ internal sealed class ContentFilter : IDisposable {
 
     #region Actions - Hiding
 
-    /// What a page at `url` hides by the filter's site rules.
+    /// What a page at `url` hides by the filter's site rules. Cached per
+    /// immutable filter so incremental DOM mutation batches and scriptlet
+    /// lookups for the same URL avoid repeating Rust FFI and JSON parsing.
     public unsafe PageResources ResourcesFor(string url) {
         ArgumentNullException.ThrowIfNull(url);
+        if (pageResourcesCache.TryGetValue(url, out var cached)) return cached;
         var json = LendText(url, text => {
             Allocation buffer = default;
             Require(crest_content_filter_page_resources(Handle, text, &buffer), "describe a page");
@@ -203,33 +210,45 @@ internal sealed class ContentFilter : IDisposable {
         });
         using var resources = JsonDocument.Parse(json);
         var root = resources.RootElement;
-        return new PageResources(Strings(root.GetProperty("hide_selectors")), Strings(root.GetProperty("exceptions")),
+        var parsed = new PageResources(Strings(root.GetProperty("hide_selectors")), Strings(root.GetProperty("exceptions")),
             root.GetProperty("generichide").GetBoolean(), Strings(root.GetProperty("procedural_actions")),
             root.GetProperty("injected_script").GetString() ?? "");
+        if (pageResourcesCache.Count >= MaximumCachedPageResources) pageResourcesCache.Clear();
+        pageResourcesCache[url] = parsed;
+        return parsed;
     }
 
     /// The generic hide selectors for a page that shows `classes` and `ids`,
     /// leaving out what the page's `exceptions` exempt.
     public unsafe IReadOnlyList<string> HiddenSelectors(IEnumerable<string> classes, IEnumerable<string> ids,
         IEnumerable<string> exceptions) {
-        var query = new JsonObject {
-            ["classes"] = Array(classes),
-            ["ids"] = Array(ids),
-            ["exceptions"] = Array(exceptions)
-        }.ToJsonString();
-        var json = LendText(query, text => {
-            Allocation buffer = default;
-            Require(crest_content_filter_hidden_selectors(Handle, text, &buffer), "find a page's hidden selectors");
-            return Take(ref buffer);
-        });
+        var buffer = new ArrayBufferWriter<byte>(256);
+        using (var writer = new Utf8JsonWriter(buffer)) {
+            writer.WriteStartObject();
+            WriteStrings(writer, "classes", classes);
+            WriteStrings(writer, "ids", ids);
+            WriteStrings(writer, "exceptions", exceptions);
+            writer.WriteEndObject();
+        }
+        byte[] json;
+        fixed (byte* bytes = buffer.WrittenSpan) {
+            var lent = new Text { Bytes = bytes, Length = (nuint)buffer.WrittenCount };
+            Allocation reply = default;
+            Require(crest_content_filter_hidden_selectors(Handle, lent, &reply), "find a page's hidden selectors");
+            json = Take(ref reply);
+        }
         using var selectors = JsonDocument.Parse(json);
         return Strings(selectors.RootElement);
     }
 
+    private static void WriteStrings(Utf8JsonWriter writer, string propertyName, IEnumerable<string> names) {
+        writer.WriteStartArray(propertyName);
+        foreach (var name in names) writer.WriteStringValue(name);
+        writer.WriteEndArray();
+    }
+
     private static IReadOnlyList<string> Strings(JsonElement array) =>
         [.. array.EnumerateArray().Select(item => item.GetString() ?? "")];
-
-    private static JsonArray Array(IEnumerable<string> names) => [.. names.Select(name => (JsonNode?)name)];
 
     #endregion
 

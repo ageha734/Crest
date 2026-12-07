@@ -176,7 +176,7 @@ public sealed partial class NativeSessionAuthority {
         var superseding = superseded?.Removals ?? SyncRemovals.None;
         var result = NativeSyncSessionTransition.Prepare(journal, basis, records.Batch(), replacing, now, emptySpace, Access, ids,
             superseding.Reasons(SyncDeletionReason.Superseded), superseding.Emptied);
-        _ = result.Journal.Read();
+        result.Journal.ValidateSize();
         return new(result.Journal, result.Session, new(Copies(basis, result.Session, result.Origins), Favicon: null));
     }
 

@@ -52,6 +52,13 @@ final class BrowserMemoryPressureMonitor {
     /// the kernel's source and, on iOS, the memory warning every scene hears.
     func relieve(_ level: MemoryPressureLevel, at time: Date = .now) {
         guard coalescer.shouldHandle(level, at: time) else { return }
+        BrowserDownloadThumbnail.clearCache()
+        Task {
+            await BrowserSiteIconStore.shared.clearMemoryCache()
+            if level == .critical {
+                await BrowserFaviconImageCache.shared.removeAll()
+            }
+        }
         for owner in owners() { owner.relieveMemoryPressure(level) }
         let changes = (try? core?.send(ReportMemoryPressure(level: level))) ?? []
         let unloaded = changes.compactMap(\.pageUnloaded).map(\.tabID)

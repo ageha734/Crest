@@ -29,7 +29,8 @@ struct BrowserRootDragPreviewLayer: View {
             return .sidebarLift(sidebar)
         }
         if let lift = model.extensionTileLift.lift {
-            return .extensionTileLift(.init(lift: lift, reduceMotion: reduceMotion))
+            return .extensionTileLift(
+                .init(lift: lift, pointer: model.extensionTileLift.pointer, reduceMotion: reduceMotion))
         }
         return nil
     }

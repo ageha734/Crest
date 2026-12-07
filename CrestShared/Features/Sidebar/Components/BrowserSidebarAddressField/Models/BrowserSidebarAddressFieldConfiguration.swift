@@ -18,6 +18,7 @@ struct BrowserSidebarAddressFieldConfiguration {
     var focusRequest = 0
     let isSecure: Bool
     let progress: Double
+    var progressProvider: (@MainActor () -> Double)? = nil
     let isLoading: Bool
     /// Whether the selected tab is actually holding a page right now. A tab
     /// that has an address but no page behind it keeps the placeholder glyph

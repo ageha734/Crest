@@ -12,6 +12,7 @@ final class BrowserPageScriptletSession {
     /// The scriptlets for a URL, or an empty script for none.
     private let scriptlets: @MainActor (URL) -> String
     private var installed: WKUserScript?
+    private var installedSource = ""
 
     // MARK: - Initializers
 
@@ -33,15 +34,17 @@ final class BrowserPageScriptletSession {
     /// the page loads it.
     func navigating(to url: URL, in controller: WKUserContentController) {
         let source = scriptlets(url)
-        guard installed != nil || !source.isEmpty else { return }
+        guard source != installedSource else { return }
         // WebKit removes user scripts only all at once, so the others go back.
         let others = controller.userScripts.filter { $0 !== installed }
         controller.removeAllUserScripts()
         others.forEach(controller.addUserScript)
         installed = nil
+        installedSource = ""
         guard !source.isEmpty else { return }
         let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
         controller.addUserScript(script)
         installed = script
+        installedSource = source
     }
 }

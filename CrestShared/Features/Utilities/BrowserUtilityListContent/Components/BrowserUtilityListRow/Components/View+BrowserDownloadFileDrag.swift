@@ -23,28 +23,42 @@ extension View {
     private struct BrowserDownloadFileDragSource: ViewModifier {
         let download: DownloadState
 
-        @ViewBuilder
-        func body(content: Content) -> some View {
-            if let fileURL, let provider = NSItemProvider(contentsOf: fileURL) {
-                content
-                    .onDrag {
-                        provider
-                    } preview: {
-                        BrowserDownloadFileDragPreview(fileURL: fileURL)
-                    }
-            } else {
-                content
-            }
-        }
+        @State private var draggableFileURL: URL?
 
-        /// The finished file, where it still stands at its destination.
-        private var fileURL: URL? {
+        private var candidateFileURL: URL? {
             guard download.phase.isComplete,
                 let destinationURL = download.destinationURL,
-                destinationURL.isFileURL,
-                FileManager.default.fileExists(atPath: destinationURL.path)
+                destinationURL.isFileURL
             else { return nil }
             return destinationURL
+        }
+
+        @ViewBuilder
+        func body(content: Content) -> some View {
+            Group {
+                if let fileURL = draggableFileURL {
+                    content
+                        .onDrag {
+                            NSItemProvider(contentsOf: fileURL) ?? NSItemProvider()
+                        } preview: {
+                            BrowserDownloadFileDragPreview(fileURL: fileURL)
+                        }
+                } else {
+                    content
+                }
+            }
+            .task(id: candidateFileURL) {
+                guard let url = candidateFileURL else {
+                    draggableFileURL = nil
+                    return
+                }
+                let path = url.path
+                let exists = await Task.detached(priority: .utility) {
+                    FileManager.default.fileExists(atPath: path)
+                }.value
+                guard !Task.isCancelled else { return }
+                draggableFileURL = exists ? url : nil
+            }
         }
     }
 

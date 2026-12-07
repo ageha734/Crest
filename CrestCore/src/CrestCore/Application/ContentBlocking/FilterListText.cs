@@ -34,20 +34,36 @@ internal sealed partial class FilterListText {
 
     #region Actions - Header
 
-    /// The list's lines as the engine reads them: split at line feeds alone,
-    /// with a carriage return before one dropped, so no other line separator
+    /// Advances `remaining` past the next line feed, yielding the line without
+    /// a trailing carriage return. Splits on `\n` alone so no other separator
     /// can start a rule the engine does not see as one.
-    private IEnumerable<string> Lines() {
-        foreach (var line in Text.Split('\n'))
-            yield return line.EndsWith('\r') ? line[..^1] : line;
+    private static bool NextLine(ref ReadOnlySpan<char> remaining, ref bool done, out ReadOnlySpan<char> line) {
+        if (done) {
+            line = default;
+            return false;
+        }
+        int newline = remaining.IndexOf('\n');
+        if (newline < 0) {
+            line = remaining;
+            remaining = default;
+            done = true;
+        } else {
+            line = remaining[..newline];
+            remaining = remaining[(newline + 1)..];
+        }
+        if (line.EndsWith('\r')) line = line[..^1];
+        return true;
     }
 
     /// How long the list says a copy stays current, from its `! Expires:`
     /// header, or null when it says nothing the convention allows.
     public TimeSpan? Expiry() {
-        foreach (var line in Lines()) {
+        var remaining = Text.AsSpan();
+        bool done = false;
+        while (NextLine(ref remaining, ref done, out var line)) {
             if (line.Length == 0 || line[0] == '[') continue;
             if (line[0] != '!') break;
+            if (line.IndexOf("expires:", StringComparison.OrdinalIgnoreCase) < 0) continue;
             var match = ExpiresHeader().Match(line.ToString());
             if (!match.Success) continue;
             if (!int.TryParse(match.Groups["amount"].Value, System.Globalization.NumberStyles.None,
@@ -66,7 +82,9 @@ internal sealed partial class FilterListText {
     /// comment, nor a section header.
     public int RuleCount() {
         int count = 0;
-        foreach (var line in Lines()) {
+        var remaining = Text.AsSpan();
+        bool done = false;
+        while (NextLine(ref remaining, ref done, out var line)) {
             var rule = line.Trim();
             if (rule.Length > 0 && rule[0] != '!' && rule[0] != '[') count++;
         }
@@ -75,9 +93,12 @@ internal sealed partial class FilterListText {
 
     /// What the list calls itself, from its `! Title:` header, or null.
     public string? Title() {
-        foreach (var line in Lines()) {
+        var remaining = Text.AsSpan();
+        bool done = false;
+        while (NextLine(ref remaining, ref done, out var line)) {
             if (line.Length == 0 || line[0] == '[') continue;
             if (line[0] != '!') break;
+            if (line.IndexOf("title:", StringComparison.OrdinalIgnoreCase) < 0) continue;
             var match = TitleHeader().Match(line.ToString());
             if (match.Success) return match.Groups["title"].Value.Trim() is { Length: > 0 and <= 200 } title ? title : null;
         }
@@ -98,27 +119,36 @@ internal sealed partial class FilterListText {
     /// the lists Crest downloads arrive with their parts inlined.
     public string Resolved(IReadOnlySet<string> conditions) {
         ArgumentNullException.ThrowIfNull(conditions);
-        var resolved = new StringBuilder(Text.Length);
+        var resolved = new StringBuilder(Text.Length + 1);
         // Whether each open block's current half applies, and whether every
         // block around it does.
         var blocks = new Stack<(bool Holds, bool Enclosed)>();
         bool applies = true;
-        foreach (var line in Lines()) {
+        var remaining = Text.AsSpan();
+        bool done = false;
+        while (NextLine(ref remaining, ref done, out var line)) {
             var trimmed = line.Trim();
-            if (trimmed.StartsWith("!#if", StringComparison.Ordinal)) {
-                bool holds = Condition.Holds(trimmed[4..].ToString(), conditions);
-                blocks.Push((holds, applies));
-                applies = applies && holds;
-            } else if (trimmed.StartsWith("!#else", StringComparison.Ordinal)) {
-                if (blocks.TryPop(out var block)) {
-                    blocks.Push((!block.Holds, block.Enclosed));
-                    applies = block.Enclosed && !block.Holds;
+            if (trimmed.Length >= 2 && trimmed[0] == '!' && trimmed[1] == '#') {
+                if (trimmed.StartsWith("!#if", StringComparison.Ordinal)) {
+                    bool holds = Condition.Holds(trimmed[4..], conditions);
+                    blocks.Push((holds, applies));
+                    applies = applies && holds;
+                    continue;
                 }
-            } else if (trimmed.StartsWith("!#endif", StringComparison.Ordinal)) {
-                if (blocks.TryPop(out var block)) applies = block.Enclosed;
-            } else if (applies && !trimmed.StartsWith("!#include", StringComparison.Ordinal)) {
-                resolved.Append(line).Append('\n');
+                if (trimmed.StartsWith("!#else", StringComparison.Ordinal)) {
+                    if (blocks.TryPop(out var block)) {
+                        blocks.Push((!block.Holds, block.Enclosed));
+                        applies = block.Enclosed && !block.Holds;
+                    }
+                    continue;
+                }
+                if (trimmed.StartsWith("!#endif", StringComparison.Ordinal)) {
+                    if (blocks.TryPop(out var block)) applies = block.Enclosed;
+                    continue;
+                }
+                if (trimmed.StartsWith("!#include", StringComparison.Ordinal)) continue;
             }
+            if (applies) resolved.Append(line).Append('\n');
         }
         return resolved.ToString();
     }
@@ -137,8 +167,8 @@ internal sealed partial class FilterListText {
         }
 
         /// Whether `expression` holds; one that does not read never holds.
-        public static bool Holds(string expression, IReadOnlySet<string> conditions) {
-            var condition = new Condition(expression.AsSpan(), conditions);
+        public static bool Holds(ReadOnlySpan<char> expression, IReadOnlySet<string> conditions) {
+            var condition = new Condition(expression, conditions);
             bool holds = condition.Either(out bool valid);
             condition.SkipSpace();
             return valid && condition.position == condition.text.Length && holds;

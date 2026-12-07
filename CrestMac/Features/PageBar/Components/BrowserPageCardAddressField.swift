@@ -24,9 +24,8 @@ struct BrowserPageCardAddressField: View {
     let fieldFrames: BrowserPageBarFieldFrames
     let activate: () -> Void
 
-    /// The field's width, which decides whether Copy URL fits beside Site
-    /// Controls.
-    @State private var fieldWidth: CGFloat = .infinity
+    /// Whether the field is wide enough to show Copy URL beside Site Controls.
+    @State private var hasRoomForCopyURLButton = true
     /// Whether the pointer is over the field, which brings Copy URL back in a
     /// field too narrow to keep it.
     @State private var isHovering = false
@@ -75,7 +74,8 @@ struct BrowserPageCardAddressField: View {
         }
         .browserAddressFieldSurface(
             metrics: Self.metrics,
-            progress: page?.estimatedProgress ?? 0,
+            progress: 0,
+            progressProvider: { [page] in page?.estimatedProgress ?? 0 },
             isLoading: page?.live.isLoading == true,
             isEditing: false,
             branding: space?.settings.look,
@@ -87,7 +87,13 @@ struct BrowserPageCardAddressField: View {
             $0.opacity(isUnderPalette ? 0 : 1)
         }
         .allowsHitTesting(!isUnderPalette)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { fieldWidth = $0 }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width >= BrowserSidebarAddressFieldMetrics.copyURLButtonMinimumWidth
+        } action: { hasRoom in
+            if hasRoomForCopyURLButton != hasRoom {
+                hasRoomForCopyURLButton = hasRoom
+            }
+        }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { frame in
@@ -126,7 +132,7 @@ struct BrowserPageCardAddressField: View {
     /// the page has an address to copy.
     private var copyURLPage: BrowserPage? {
         guard BrowserDeviceAppearanceStore.shared.address.showsCopyURLButton,
-            isHovering || fieldWidth >= BrowserSidebarAddressFieldMetrics.copyURLButtonMinimumWidth,
+            isHovering || hasRoomForCopyURLButton,
             let page, page.live.documentURL != nil
         else { return nil }
         return page

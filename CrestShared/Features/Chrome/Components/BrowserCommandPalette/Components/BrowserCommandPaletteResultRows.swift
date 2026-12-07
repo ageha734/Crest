@@ -7,13 +7,27 @@ struct BrowserCommandPaletteResultRows: View {
     var listsUpward = false
 
     var body: some View {
+        let selectedIndex = model.selectedResultIndex
+        let selectedOpening = model.selectedOpening
         ForEach(listsUpward ? group.items.reversed() : group.items) { item in
+            let isSelected = selectedIndex == item.index
+            let opening = isSelected ? selectedOpening : .here
             if item.ranked.isProminent {
-                BrowserCommandPaletteIntentRow(model: model, item: item)
-                    .id(item.id)
+                BrowserCommandPaletteIntentRow(
+                    model: model, item: item, isSelected: isSelected, selectedOpening: opening
+                )
+                .equatable()
+                .id(item.id)
             } else {
-                BrowserCommandPaletteResultRow(model: model, item: item, namesKind: item.ranked.showsCategory)
-                    .id(item.id)
+                BrowserCommandPaletteResultRow(
+                    model: model,
+                    item: item,
+                    isSelected: isSelected,
+                    selectedOpening: opening,
+                    namesKind: item.ranked.showsCategory
+                )
+                .equatable()
+                .id(item.id)
             }
         }
     }

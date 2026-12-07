@@ -13,6 +13,9 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
     var metrics = BrowserSidebarAddressFieldMetrics.pointer
     var leadingPadding: CGFloat? = nil
     let progress: Double
+    /// Optional live progress reader evaluated inside a dedicated leaf view so
+    /// high-frequency load progress ticks do not rebuild the address bar.
+    var progressProvider: (@MainActor () -> Double)? = nil
     let isLoading: Bool
     let isEditing: Bool
     var branding: SpaceBranding? = nil
@@ -25,13 +28,6 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @Environment(\.spaceChromeAccent) private var spaceAccent
-
-    private var loadingProgress: CGFloat {
-        BrowserPageSurfacePresentation.loadingProgress(
-            estimatedProgress: progress,
-            isNavigating: isLoading
-        )
-    }
 
     private var appearance: BrowserAddressAppearance { BrowserDeviceAppearanceStore.shared.address }
     private var accent: Color {
@@ -76,14 +72,14 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
             if !reduceTransparency {
                 fieldShape.fill(accent.opacity(BrowserTabAppearance.intensity(appearance.fill) * 0.4))
             }
-            fieldShape
-                .fill(accent.opacity(isLoading ? BrowserSidebarAddressFieldMetrics.loadingFillOpacity : 0))
-                .scaleEffect(x: loadingProgress, anchor: .leading)
-                .mask(fieldShape)
-                .animation(
-                    CrestMotion.loadingProgress.unlessReducingMotion(reduceMotion),
-                    value: loadingProgress
-                )
+            BrowserAddressFieldLoadingFill(
+                shape: fieldShape,
+                accent: accent,
+                progress: progress,
+                progressProvider: progressProvider,
+                isLoading: isLoading,
+                reduceMotion: reduceMotion
+            )
         }
     }
 
@@ -112,11 +108,44 @@ struct BrowserSidebarAddressFieldSurface: ViewModifier {
     }
 }
 
+/// Isolates high-frequency `estimatedProgress` updates into a single-shape
+/// leaf so the address bar and its accessory controls stay idle while a page
+/// loads.
+private struct BrowserAddressFieldLoadingFill: View {
+    let shape: RoundedRectangle
+    let accent: Color
+    let progress: Double
+    let progressProvider: (@MainActor () -> Double)?
+    let isLoading: Bool
+    let reduceMotion: Bool
+
+    private var loadingProgress: CGFloat {
+        let value = progressProvider?() ?? progress
+        return BrowserPageSurfacePresentation.loadingProgress(
+            estimatedProgress: value,
+            isNavigating: isLoading
+        )
+    }
+
+    var body: some View {
+        let currentProgress = loadingProgress
+        shape
+            .fill(accent.opacity(isLoading ? BrowserSidebarAddressFieldMetrics.loadingFillOpacity : 0))
+            .scaleEffect(x: currentProgress, anchor: .leading)
+            .mask(shape)
+            .animation(
+                CrestMotion.loadingProgress.unlessReducingMotion(reduceMotion),
+                value: currentProgress
+            )
+    }
+}
+
 extension View {
     func browserAddressFieldSurface(
         metrics: BrowserSidebarAddressFieldMetrics = .pointer,
         leadingPadding: CGFloat? = nil,
         progress: Double,
+        progressProvider: (@MainActor () -> Double)? = nil,
         isLoading: Bool,
         isEditing: Bool,
         branding: SpaceBranding? = nil,
@@ -127,6 +156,7 @@ extension View {
                 metrics: metrics,
                 leadingPadding: leadingPadding,
                 progress: progress,
+                progressProvider: progressProvider,
                 isLoading: isLoading,
                 isEditing: isEditing,
                 branding: branding,

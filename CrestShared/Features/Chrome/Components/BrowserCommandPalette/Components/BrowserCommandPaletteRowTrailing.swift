@@ -7,12 +7,13 @@ struct BrowserCommandPaletteRowTrailing: View {
     let model: BrowserCommandPaletteModel
     let row: PaletteRow
     var isSelected = false
+    var selectedOpening: PaletteOpening = .here
     var namesKind = false
 
     @ViewBuilder
     var body: some View {
         Group {
-            if isSelected, let title = model.selectedOpening.title {
+            if isSelected, let title = selectedOpening.title {
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -47,7 +48,7 @@ struct BrowserCommandPaletteRowTrailing: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .animation(.snappy(duration: CrestMotion.hoverTransition), value: model.selectedOpening)
+        .animation(.snappy(duration: CrestMotion.hoverTransition), value: selectedOpening)
     }
 }
 

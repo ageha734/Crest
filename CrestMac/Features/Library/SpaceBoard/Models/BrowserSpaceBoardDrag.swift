@@ -61,8 +61,9 @@ final class BrowserSpaceBoardDrag {
     /// window's sidebar: a lift reorders within its card or lands in
     /// another's.
     let rows = BrowserSidebarInteractionState.detached()
-    /// Where the pointer is in the window.
-    private(set) var location = CGPoint.zero
+    /// Where the pointer is in the window, read by the edge-scroll loop rather
+    /// than SwiftUI `body` so pointer motion does not invalidate every card.
+    @ObservationIgnored private(set) var location = CGPoint.zero
     /// The order the Spaces would take, while a card is carried.
     private(set) var spaceOrder: [UUID]?
     /// The card carried along the board.
@@ -176,6 +177,7 @@ final class BrowserSpaceBoardDrag {
         let wanted = CGFloat(carry.startIndex) + travel / carry.stride
         var shown = wanted
         let own = Self.places(for: carry)
+        var nextStrain: CGFloat = 0
         if carry.group != nil, !carry.isOut, let first = own.first.map(CGFloat.init),
             let last = own.last.map(CGFloat.init)
         {
@@ -183,15 +185,17 @@ final class BrowserSpaceBoardDrag {
             if past > BrowserSpaceBoardMetrics.groupBreakaway {
                 carry.isOut = true
             } else {
-                groupStrain = past / BrowserSpaceBoardMetrics.groupBreakaway
+                nextStrain = past / BrowserSpaceBoardMetrics.groupBreakaway
                 shown =
                     min(max(wanted, first), last) + (wanted < first ? -1 : 1) * past
                     * BrowserSpaceBoardMetrics.groupGive
             }
         }
-        if carry.isOut { groupStrain = 0 }
-        self.carry = carry
-        carriedTravel = (shown - CGFloat(carry.startIndex)) * carry.stride
+        if carry.isOut { nextStrain = 0 }
+        if groupStrain != nextStrain { groupStrain = nextStrain }
+        if self.carry != carry { self.carry = carry }
+        let nextTravel = (shown - CGFloat(carry.startIndex)) * carry.stride
+        if carriedTravel != nextTravel { carriedTravel = nextTravel }
         let places = Self.places(for: carry)
         let index = places.min { abs(CGFloat($0) - shown) < abs(CGFloat($1) - shown) } ?? carry.startIndex
         let others = carry.others.flatMap { $0 }

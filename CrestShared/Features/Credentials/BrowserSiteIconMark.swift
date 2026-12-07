@@ -32,10 +32,22 @@ struct BrowserSiteIconMark: View {
         BrowserSiteIconMarkKey(origins: origins, knownIconData: knownIconData)
     }
 
+    private var resolvedImage: Image? {
+        if let shown, shown.key == key {
+            return shown.image
+        }
+        guard let knownIconData,
+            let cached = BrowserFaviconImageCache.shared.cachedImage(
+                for: BrowserFaviconPayloadIdentity(hashing: knownIconData),
+                maximumPixelSize: Self.maximumPixelSize)
+        else { return nil }
+        return Image(decorative: cached, scale: 2)
+    }
+
     var body: some View {
         Group {
-            if let shown, shown.key == key {
-                shown.image
+            if let image = resolvedImage {
+                image
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
@@ -56,12 +68,22 @@ struct BrowserSiteIconMark: View {
         let requested = key
         let data: Data?
         if let knownIconData {
+            let identity = BrowserFaviconPayloadIdentity(hashing: knownIconData)
+            if let cached = BrowserFaviconImageCache.shared.cachedImage(
+                for: identity, maximumPixelSize: Self.maximumPixelSize)
+            {
+                shown = (requested, Image(decorative: cached, scale: 2))
+                return
+            }
             data = knownIconData
         } else {
             data = await BrowserSiteIconStore.shared.icon(forFirstOf: origins)
         }
-        guard !Task.isCancelled, let data,
-            let decoded = await BrowserFaviconImageDecoder.decode(data, maximumPixelSize: Self.maximumPixelSize),
+        guard !Task.isCancelled, let data else { return }
+        let identity = BrowserFaviconPayloadIdentity(hashing: data)
+        guard
+            let decoded = await BrowserFaviconImageDecoder.decode(
+                data, payloadIdentity: identity, maximumPixelSize: Self.maximumPixelSize),
             !Task.isCancelled
         else { return }
         shown = (requested, Image(decorative: decoded, scale: 2))

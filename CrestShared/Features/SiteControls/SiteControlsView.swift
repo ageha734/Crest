@@ -53,9 +53,7 @@ struct SiteControlsView<ExtensionTiles: View, ExtensionsPage: View>: View {
         // everything Site Controls show.
         .coordinateSpace(SiteControlsModel.space)
         .overlay(alignment: .topLeading) {
-            if let drag = model.drag {
-                SiteControlsDragPreview(model: model, drag: drag)
-            }
+            SiteControlsDragOverlay(model: model)
         }
         .animation(CrestMotion.navigation.unlessReducingMotion(reduceMotion), value: model.path)
         .accessibilityElement(children: .contain)
@@ -76,6 +74,18 @@ struct SiteControlsView<ExtensionTiles: View, ExtensionsPage: View>: View {
     /// the leading one; with Reduce Motion they fade.
     private func transition(edge: Edge) -> AnyTransition {
         reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
+}
+
+/// Isolates high-frequency `model.drag` pointer updates from `SiteControlsView`
+/// so dragging an action tile does not re-evaluate the entire panel.
+private struct SiteControlsDragOverlay: View {
+    let model: SiteControlsModel
+
+    var body: some View {
+        if let drag = model.drag {
+            SiteControlsDragPreview(model: model, drag: drag)
+        }
     }
 }
 

@@ -99,9 +99,7 @@ struct BrowserSidebarSpacePage: View {
             utilitySurface: utilityPresentation.surface,
             utilitySearchText: utilitySearchText,
             utilityFilter: utilityFilter,
-            utilityDownloads: downloadCenter.items(
-                for: space.profileID
-            ),
+            downloadCenter: downloadCenter,
             utilityActions: utilityActions,
             dismissUtilityOnBlankSpace: dismissUtilityOnBlankSpace,
             clearHistory: { confirmClear(pageSpace) },

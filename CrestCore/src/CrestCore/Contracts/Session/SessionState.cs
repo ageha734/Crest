@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+
 using CrestCore.Domain;
 
 namespace CrestCore.Contracts;
@@ -17,6 +20,11 @@ public sealed record SessionState(
 
     /// The most Spaces a session holds.
     internal const int MaximumSpaces = 64;
+
+    /// Caches merged group histories per immutable session snapshot so repeated
+    /// command palette queries over a grouped Space reuse the same list and its
+    /// `AddressIndex` cache.
+    private static readonly ConditionalWeakTable<SessionState, ConcurrentDictionary<Guid, IReadOnlyList<HistoryEntryState>>> MergedGroupHistories = new();
 
     #endregion
 
@@ -206,13 +214,19 @@ public sealed record SessionState(
     /// joined. A Space on its own holds its own.
     internal IReadOnlyList<HistoryEntryState> GroupHistory(SpaceState space) {
         if (GroupOf(space.Id) is not { SubSpaces.Count: > 0 } group) return space.History;
-        return [.. group.Members.Where(member => PendingDeletion(member.Id) is null).SelectMany(member => member.History)
-            .OrderByDescending(entry => entry.LastVisitedAt)];
+        var cache = MergedGroupHistories.GetOrCreateValue(this);
+        return cache.GetOrAdd(group.Primary.Id, _ => SpaceState.Adopt(
+            [.. group.Members.Where(member => PendingDeletion(member.Id) is null).SelectMany(member => member.History)
+                .OrderByDescending(entry => entry.LastVisitedAt)]));
     }
 
     /// `space` as a search over it reads it: as its sidebar shows it, with the
     /// history of its whole group. Never stored.
-    internal SpaceState Searched(SpaceState space) => Viewed(space) with { History = GroupHistory(space) };
+    internal SpaceState Searched(SpaceState space) {
+        var viewed = Viewed(space);
+        var history = GroupHistory(space);
+        return ReferenceEquals(viewed.History, history) ? viewed : viewed with { History = history };
+    }
 
     /// The Spaces an import may join: none over a first launch's disposable
     /// Spaces, and never one going away.

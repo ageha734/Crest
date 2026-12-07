@@ -62,6 +62,9 @@ final class BrowserTabPictures {
     @ObservationIgnored private var isLocked: (@MainActor (SpaceModel) -> Bool)?
     /// When each tab was last pictured, and at which address.
     @ObservationIgnored private var lastCaptures: [UUID: (date: Date, url: String?)] = [:]
+    /// Decoded platform images keyed by tab ID and capture timestamp so views
+    /// do not re-decode compressed JPEGs on every render pass.
+    @ObservationIgnored private var decodedImages: [UUID: (takenAt: Date, image: AnyObject)] = [:]
     @ObservationIgnored private var settling: Task<Void, Never>?
 
     /// Whether a feature that draws pictures is on.
@@ -188,6 +191,7 @@ final class BrowserTabPictures {
                 Task { @MainActor [weak self] in
                     guard let picture = await Self.compressed(png, takenAt: now), let self, isWanted else { return }
                     pictures[tabID] = picture
+                    decodedImages[tabID] = nil
                     prune()
                 }
             }
@@ -220,6 +224,26 @@ final class BrowserTabPictures {
 
     // MARK: - Actions - Keeping
 
+    /// Returns the cached decoded image for `tabID` matching its current
+    /// picture timestamp, decoding and storing it once on a miss.
+    func cachedImage<ImageObject: AnyObject>(
+        of tabID: UUID,
+        decode: (Data) -> ImageObject?
+    ) -> ImageObject? {
+        guard let picture = pictures[tabID] else {
+            decodedImages[tabID] = nil
+            return nil
+        }
+        if let cached = decodedImages[tabID], cached.takenAt == picture.takenAt,
+            let typed = cached.image as? ImageObject
+        {
+            return typed
+        }
+        guard let image = decode(picture.data) else { return nil }
+        decodedImages[tabID] = (picture.takenAt, image)
+        return image
+    }
+
     /// Lets go of the pictures of tabs that closed, and of the least recently
     /// pictured past `capacity`.
     private func prune() {
@@ -227,20 +251,32 @@ final class BrowserTabPictures {
         let open = Set(pages.browser.workspaceModel?.spaces.models.flatMap { $0.tabs.models.map(\.id) } ?? [])
         var kept = pictures.filter { open.contains($0.key) }
         if kept.count > Self.capacity {
-            let newest = kept.sorted { $0.value.takenAt > $1.value.takenAt }.prefix(Self.capacity).map(\.key)
-            kept = kept.filter { Set(newest).contains($0.key) }
+            let newest = Set(kept.sorted { $0.value.takenAt > $1.value.takenAt }.prefix(Self.capacity).map(\.key))
+            kept = kept.filter { newest.contains($0.key) }
         }
         guard kept.count != pictures.count else { return }
         pictures = kept
         lastCaptures = lastCaptures.filter { kept.keys.contains($0.key) }
+        decodedImages = decodedImages.filter { kept.keys.contains($0.key) }
+    }
+
+    /// Releases decoded bitmaps on warning pressure and drops every kept
+    /// picture on critical pressure.
+    func relieveMemoryPressure(_ level: MemoryPressureLevel) {
+        if level == .critical {
+            removeAll()
+        } else {
+            decodedImages.removeAll()
+        }
     }
 
     /// Lets go of every picture, as when nothing draws them or a private
     /// window closes.
     func removeAll() {
         settling?.cancel()
-        guard !pictures.isEmpty || !lastCaptures.isEmpty else { return }
+        guard !pictures.isEmpty || !lastCaptures.isEmpty || !decodedImages.isEmpty else { return }
         pictures = [:]
         lastCaptures = [:]
+        decodedImages = [:]
     }
 }

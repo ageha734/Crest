@@ -21,13 +21,21 @@ internal sealed class SavedTabFinder : PaletteFinder {
     internal override IEnumerable<PaletteCandidate> Find(PaletteContext context, PaletteSource source, PaletteQuery query,
         PaletteRankingInput question, bool narrowed) {
         if (context.Space is not { } space) yield break;
-        var tree = new FolderTree(space.Folders);
-        foreach (var tab in space.Tabs.Where(tab => tab.Placement.IsDurable)) {
+        var tabs = context.Tabs;
+        FolderTree? tree = null;
+        for (int i = 0; i < space.Tabs.Count; i++) {
+            var tab = space.Tabs[i];
+            if (!tab.Placement.IsDurable) continue;
             string? address = tab.SavedAddress ?? tab.Url;
-            var row = PaletteRow.Of(tab.Placement.PaletteRow, tab.DisplayTitle, Subtitle(tab, tree), tab: tab.Id);
-            if (context.Evidence(query, row, tab.DisplayTitle, address, tab.LastActivatedAt, isKept: true,
-                pageTitle: tab.DisplayTitle == tab.Title ? null : tab.Title) is not { } evidence) continue;
-            yield return Scored(context, source, row, evidence, address is null ? null : PaletteMemory.Place(address), Matching(evidence));
+            string? pageTitle = tab.DisplayTitle == tab.Title ? null : tab.Title;
+            if (context.MatchPlace(query, tab.DisplayTitle, address, pageTitle,
+                precomputedPlace: tabs?.SavedOrUrlPlace(i), hasPrecomputedPlace: tabs is not null) is not { } matched)
+                continue;
+            var row = PaletteRow.Of(tab.Placement.PaletteRow, tab.DisplayTitle, Subtitle(tab, tree ??= new FolderTree(space.Folders)),
+                tab: tab.Id);
+            var evidence = context.Evidence(query, row, tab.DisplayTitle, address, matched, tab.LastActivatedAt, isKept: true,
+                pageTitle: pageTitle);
+            yield return Scored(context, source, row, evidence, matched.Place, Matching(evidence));
         }
     }
 

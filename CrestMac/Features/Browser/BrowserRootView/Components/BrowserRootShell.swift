@@ -137,9 +137,7 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
         }
         .ignoresSafeArea(.container, edges: .top)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .onChange(of: revealsSidebarOverFullscreenPage, initial: true) { _, reveals in
-            model.fullscreenSidebarRevealChanged(reveals)
-        }
+        .modifier(BrowserRootFullscreenSidebarObserver(model: model, revealsInFullscreen: revealsSidebarInFullscreen))
         .onChange(of: model.chrome.spaceShortcutSidebarRequest) {
             model.revealSidebarForSpaceShortcut(reduceMotion: reduceMotion)
         }
@@ -200,10 +198,6 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
                 reduceMotion: reduceMotion
             )
         }
-    }
-
-    private var revealsSidebarOverFullscreenPage: Bool {
-        revealsSidebarInFullscreen && model.pages.activePage?.isContentFullscreen == true
     }
 
     private var sidebarSurface: some View {
@@ -381,6 +375,23 @@ private struct BrowserRootNoticeOverlayHost: View {
             insets.top += BrowserPageBarMetrics.topSectionHeight
         }
         return insets
+    }
+}
+
+/// Observes `activePage?.isContentFullscreen` in a leaf modifier so switching
+/// pages or toggling fullscreen never invalidates `BrowserRootShell.body`.
+private struct BrowserRootFullscreenSidebarObserver: ViewModifier {
+    let model: BrowserRootModel
+    let revealsInFullscreen: Bool
+
+    private var revealsOverFullscreenPage: Bool {
+        revealsInFullscreen && model.pages.activePage?.isContentFullscreen == true
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: revealsOverFullscreenPage, initial: true) { _, reveals in
+            model.fullscreenSidebarRevealChanged(reveals)
+        }
     }
 }
 

@@ -137,12 +137,11 @@ internal sealed partial class FilterLibrary {
         else ReclaimCompilationMemory();
     }
 
-    /// Reclaims large ephemeral buffers allocated while converting or compiling
-    /// filter lists so NativeAOT compacts the LOH and returns peak segments to
-    /// the OS from the background worker thread.
+    /// Schedules background Gen-2 collection after filter compilation without
+    /// blocking main-thread FFI queries behind a stop-the-world pause.
     private static void ReclaimCompilationMemory() {
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: false);
     }
 
     /// Whether a converted rule hides elements rather than blocking a load.
@@ -155,9 +154,15 @@ internal sealed partial class FilterLibrary {
         int room = RulesPerList - rules.Exceptions.Count;
         if (room <= 0) throw new InvalidOperationException("The lists hold more exceptions than one compiled list can.");
         string exceptions = string.Join(',', rules.Exceptions);
-        for (int start = 0; start < rules.Rules.Count; start += room) {
-            var source = new StringBuilder("[");
-            source.AppendJoin(',', rules.Rules.Skip(start).Take(room));
+        int total = rules.Rules.Count;
+        for (int start = 0; start < total; start += room) {
+            int end = Math.Min(start + room, total);
+            int estimated = exceptions.Length + (end - start) * 96 + 4;
+            var source = new StringBuilder(estimated).Append('[');
+            for (int index = start; index < end; index++) {
+                if (index > start) source.Append(',');
+                source.Append(rules.Rules[index]);
+            }
             if (exceptions.Length > 0) source.Append(',').Append(exceptions);
             yield return source.Append(']').ToString();
         }

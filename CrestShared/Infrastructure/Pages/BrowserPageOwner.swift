@@ -38,6 +38,8 @@ protocol BrowserPageOwner: AnyObject, BrowserTabCopying, BrowserTabLinkProviding
     func deactivatePagePresentation()
     /// Platform-specific cleanup run on a Space's live pages before relocking it.
     func prepareRelock(of space: SpaceModel)
+    /// Releases platform-owned caches under memory pressure.
+    func relievePlatformMemoryPressure(_ level: MemoryPressureLevel)
 
     /// A lease on a page the core opens in `space` for a transient request,
     /// on `opener`'s engine when another page opened it.
@@ -294,9 +296,12 @@ extension BrowserPageOwner {
         host.unloadPages(in: spaceID)
     }
 
+    func relievePlatformMemoryPressure(_ level: MemoryPressureLevel) {}
+
     /// Releases what memory pressure takes back that the core does not
     /// decide; see `BrowserPageHost.relieveMemoryPressure`.
     func relieveMemoryPressure(_ level: MemoryPressureLevel) {
+        relievePlatformMemoryPressure(level)
         host.relieveMemoryPressure(level, presenting: Array(presentedTabIDsAcrossWindows))
     }
 

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 using CrestCore.Application;
 using CrestCore.Domain;
 
@@ -28,6 +30,10 @@ public sealed record SpaceState(
             ReferenceEquals(tabs, currentTabs) && ReferenceEquals(folders, currentFolders) ? outline : null;
     }
 
+    /// An immutable array-backed list owned by `SpaceState`, so copying a Space
+    /// or deriving a history list keeps the same identity without re-copying.
+    private sealed class OwnedList<T>(T[] items) : ReadOnlyCollection<T>(items);
+
     #endregion
 
     #region Variables
@@ -35,28 +41,28 @@ public sealed record SpaceState(
     /// Collections are owned when constructed or replaced on a copy.
     public IReadOnlyList<FolderState> Folders {
         get;
-        init => field = [.. value];
-    } = [.. Folders];
+        init => field = Own(value);
+    } = Own(Folders);
 
     public IReadOnlyList<TabState> Tabs {
         get;
-        init => field = [.. value];
-    } = [.. Tabs];
+        init => field = Own(value);
+    } = Own(Tabs);
 
     public IReadOnlyList<SplitGroupState> SplitGroups {
         get;
-        init => field = [.. value];
-    } = [.. SplitGroups];
+        init => field = Own(value);
+    } = Own(SplitGroups);
 
     public IReadOnlyList<ArchivedTabState> ArchivedTabs {
         get;
-        init => field = [.. value];
-    } = [.. ArchivedTabs];
+        init => field = Own(value);
+    } = Own(ArchivedTabs);
 
     public IReadOnlyList<HistoryEntryState> History {
         get;
-        init => field = [.. value];
-    } = [.. History];
+        init => field = Own(value);
+    } = Own(History);
 
     /// The profile the Space browses with: the session it shares as a
     /// Sub-Space, or took over as a primary, otherwise its own.
@@ -345,16 +351,25 @@ public sealed record SpaceState(
 
     #region Actions - Equality
 
+    /// Returns `value` as an immutable list owned by `SpaceState`, reusing it
+    /// directly when it is already owned.
+    internal static IReadOnlyList<T> Own<T>(IReadOnlyList<T> value) =>
+        value is OwnedList<T> owned ? owned : new OwnedList<T>([.. value]);
+
+    /// Adopts a freshly allocated array that nothing else holds into an
+    /// immutable list owned by `SpaceState`.
+    internal static IReadOnlyList<T> Adopt<T>(T[] ownedItems) => new OwnedList<T>(ownedItems);
+
     public bool Equals(SpaceState? other) => ReferenceEquals(this, other) || other is not null
         && Id == other.Id
         && OwnProfileId == other.OwnProfileId
         && Membership == other.Membership
         && Settings == other.Settings
-        && Folders.SequenceEqual(other.Folders)
-        && Tabs.SequenceEqual(other.Tabs)
-        && SplitGroups.SequenceEqual(other.SplitGroups)
-        && ArchivedTabs.SequenceEqual(other.ArchivedTabs)
-        && History.SequenceEqual(other.History);
+        && (ReferenceEquals(Folders, other.Folders) || Folders.SequenceEqual(other.Folders))
+        && (ReferenceEquals(Tabs, other.Tabs) || Tabs.SequenceEqual(other.Tabs))
+        && (ReferenceEquals(SplitGroups, other.SplitGroups) || SplitGroups.SequenceEqual(other.SplitGroups))
+        && (ReferenceEquals(ArchivedTabs, other.ArchivedTabs) || ArchivedTabs.SequenceEqual(other.ArchivedTabs))
+        && (ReferenceEquals(History, other.History) || History.SequenceEqual(other.History));
 
     public override int GetHashCode() => HashCode.Combine(Id, OwnProfileId, Settings.Name, Tabs.Count, Settings.AccessPolicy);
 

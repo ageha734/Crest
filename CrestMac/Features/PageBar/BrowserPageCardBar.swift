@@ -60,9 +60,8 @@ struct BrowserPageCardBar: View {
     /// A full-screen window has no corners and shows no buttons over its pages.
     @Environment(\.browserWindowCornerRadius) private var windowCornerRadius
     @Environment(\.layoutDirection) private var layoutDirection
-    /// How wide this card's bar stands, which decides whether the leading
-    /// card has room for the sidebar's toggle.
-    @State private var barWidth = CGFloat.infinity
+    /// Whether this card's bar is wide enough to show the sidebar toggle.
+    @State private var hasRoomForSidebarToggle = true
 
     var body: some View {
         BrowserPageBar(
@@ -116,7 +115,13 @@ struct BrowserPageCardBar: View {
             BrowserWindowTitleBarSurface()
         }
         .background(barColor)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { barWidth = $0 }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width >= widthForSidebarToggle
+        } action: { hasRoom in
+            if hasRoomForSidebarToggle != hasRoom {
+                hasRoomForSidebarToggle = hasRoom
+            }
+        }
         .accessibilityElement(children: .contain)
         // Each card's bar is named by its page, so VoiceOver tells them apart.
         .accessibilityLabel(Text("Page bar for \(spokenPageName)"))
@@ -148,7 +153,7 @@ struct BrowserPageCardBar: View {
     /// field at its narrowest. A narrower card leaves the sidebar to the View
     /// menu and the window's edge.
     private var showsSidebarToggle: Bool {
-        isLeadingCard && !context.isSidebarDocked && barWidth >= widthForSidebarToggle
+        isLeadingCard && !context.isSidebarDocked && hasRoomForSidebarToggle
     }
 
     private var widthForSidebarToggle: CGFloat {

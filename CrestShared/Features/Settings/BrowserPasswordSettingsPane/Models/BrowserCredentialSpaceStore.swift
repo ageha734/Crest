@@ -129,7 +129,9 @@ final class BrowserCredentialSpaceStore {
                     id: descriptor.id, origin: descriptor.origin, username: descriptor.username,
                     password: credential.password))
         }
-        let report = try? browser.core.query(PasswordHealth(credentials: checked))
+        let core = browser.core
+        let query = PasswordHealth(credentials: checked)
+        let report = await Task.detached(priority: .utility) { try? core.query(query) }.value
         // A list cleared or reloaded meanwhile keeps its own answer.
         guard !Task.isCancelled, unlockedSpace(spaceID, accessController: accessController) != nil,
             Set(descriptors.map(\.id)).isSuperset(of: checked.map(\.id))

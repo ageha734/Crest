@@ -1,5 +1,6 @@
+using System.Buffers;
 using System.Collections.Concurrent;
-using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 using CrestCore.Contracts;
@@ -43,10 +44,15 @@ internal sealed class NativeSessionCheckpoint {
     internal byte[] History(Guid spaceId) => Read(spaceId.ToString());
 
     private byte[] Encode(string part) {
-        JsonNode value = part == CorePart
-            ? StoredSessionCodec.Encode(session with { Spaces = session.Spaces.Select(space => space with { History = [] }).ToArray() })
-            : StoredSessionCodec.EncodeHistory(session.Spaces.Single(space => space.Id == Guid.Parse(part)).History);
-        return Encoding.UTF8.GetBytes(value.ToJsonString());
+        if (part != CorePart) {
+            var spaceId = Guid.Parse(part);
+            return StoredSessionCodec.EncodeHistoryUtf8(session.Spaces.Single(space => space.Id == spaceId).History);
+        }
+        JsonNode value = StoredSessionCodec.Encode(
+            session with { Spaces = session.Spaces.Select(space => space with { History = [] }).ToArray() });
+        var buffer = new ArrayBufferWriter<byte>(4096);
+        using (var writer = new Utf8JsonWriter(buffer)) value.WriteTo(writer);
+        return buffer.WrittenSpan.ToArray();
     }
 
     #endregion

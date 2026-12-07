@@ -14,26 +14,6 @@ final class BrowserCosmeticFilterSession {
     typealias Evaluate =
         @MainActor (_ body: String, _ arguments: [String: Any], _ frame: BrowserContentFrame) async throws -> Any?
 
-    private struct WireResource: Decodable {
-        let kind: String?
-        let url: String?
-
-        var pageResource: PageResource? {
-            guard let kind = PageResourceKind.named(kind), let url else { return nil }
-            return PageResource(kind: kind, url: url)
-        }
-    }
-
-    private struct WireMessage: Decodable {
-        let url: String
-        let first: Bool?
-        let picker: BrowserElementPicker.Report?
-        let block: String?
-        let classes: [String]?
-        let ids: [String]?
-        let resources: [WireResource]?
-    }
-
     // MARK: - Variables
 
     private let core: CrestCore
@@ -69,41 +49,63 @@ final class BrowserCosmeticFilterSession {
 
     /// Answers one message from the bridge in `frame`'s document.
     func receive(_ body: Any, from frame: BrowserContentFrame) {
-        guard JSONSerialization.isValidJSONObject(body),
-            let data = try? JSONSerialization.data(withJSONObject: body),
-            let message = try? JSONDecoder().decode(WireMessage.self, from: data),
+        guard let payload = body as? [String: Any],
+            let documentURL = payload["url"] as? String,
             let site = siteURL(), site.webScheme != nil
         else { return }
-        let isFirst = message.first ?? false
+        let isFirst = (payload["first"] as? Bool) ?? false
         if frame.isMainFrame {
             mainFrame = frame
             // A new top document has no picker running.
             if isFirst { picker.end() }
-            if let report = message.picker { return picker.apply(report) }
-            if let selector = message.block {
+            if let pickerObject = payload["picker"],
+                JSONSerialization.isValidJSONObject(pickerObject),
+                let data = try? JSONSerialization.data(withJSONObject: pickerObject),
+                let report = try? JSONDecoder().decode(BrowserElementPicker.Report.self, from: data)
+            {
+                return picker.apply(report)
+            }
+            if let selector = payload["block"] as? String {
                 // Only what the running picker holds, as the bar shows it.
                 guard picker.isActive, selector == picker.selector else { return }
                 _ = try? core.send(BlockElement(pageURL: site.absoluteString, selector: selector))
                 return
             }
         }
-        let resources = (message.resources ?? []).compactMap(\.pageResource)
-        let query = DocumentCosmetics(
-            spaceID: spaceID, siteURL: site.absoluteString, documentURL: message.url,
-            first: isFirst,
-            classes: message.classes ?? [], ids: message.ids ?? [],
-            resources: resources)
-        guard let answer = try? core.query(query) else { return }
-        // A blocking document with nothing new to hide needs no answer.
-        if answer.blocks, answer.style.isEmpty, answer.procedural.isEmpty, answer.collapse.isEmpty, !isFirst {
-            return
+        let classes = (payload["classes"] as? [String]) ?? []
+        let ids = (payload["ids"] as? [String]) ?? []
+        let resources: [PageResource] = ((payload["resources"] as? [[String: Any]]) ?? []).compactMap { entry in
+            guard let kind = PageResourceKind.named(entry["kind"] as? String),
+                let url = entry["url"] as? String
+            else { return nil }
+            return PageResource(kind: kind, url: url)
         }
-        let reply: [String: Any] = [
-            "blocks": answer.blocks, "style": answer.style,
-            "procedural": answer.procedural, "collapse": answer.collapse,
-        ]
+        let query = DocumentCosmetics(
+            spaceID: spaceID, siteURL: site.absoluteString, documentURL: documentURL,
+            first: isFirst,
+            classes: classes, ids: ids,
+            resources: resources)
+        let core = core
         let evaluate = evaluate
-        Task { _ = try? await evaluate(BrowserCosmeticFilterContentBridge.applyBody, ["answer": reply], frame) }
+        Task {
+            guard
+                let answer = await Task.detached(
+                    priority: .userInitiated,
+                    operation: {
+                        try? core.query(query)
+                    }
+                ).value
+            else { return }
+            // A blocking document with nothing new to hide needs no answer.
+            if answer.blocks, answer.style.isEmpty, answer.procedural.isEmpty, answer.collapse.isEmpty, !isFirst {
+                return
+            }
+            let reply: [String: Any] = [
+                "blocks": answer.blocks, "style": answer.style,
+                "procedural": answer.procedural, "collapse": answer.collapse,
+            ]
+            _ = try? await evaluate(BrowserCosmeticFilterContentBridge.applyBody, ["answer": reply], frame)
+        }
     }
 
     // MARK: - Actions - Picker

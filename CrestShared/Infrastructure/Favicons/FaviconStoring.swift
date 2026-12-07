@@ -26,5 +26,24 @@ protocol BrowserFaviconStoring: AnyObject, Sendable {
     /// Drops favicons, saved pages' included, for tabs the live session no
     /// longer has.
     func pruneFavicons(keeping tabIDs: Set<UUID>)
+    /// Loads favicons and saved-page favicons for a batch of tab IDs in one
+    /// pass so launch hydration avoids N serial queue hops and failed opens.
+    func loadFavicons(tabIDs: [UUID], savedTabIDs: [UUID]) -> (images: [UUID: Data], saved: [UUID: BrowserSavedFavicon])
     func flushPendingWrites() async
+}
+
+extension BrowserFaviconStoring {
+    func loadFavicons(
+        tabIDs: [UUID], savedTabIDs: [UUID]
+    ) -> (images: [UUID: Data], saved: [UUID: BrowserSavedFavicon]) {
+        var images: [UUID: Data] = [:]
+        var saved: [UUID: BrowserSavedFavicon] = [:]
+        for tabID in tabIDs {
+            if let data = favicon(tabID: tabID) { images[tabID] = data }
+        }
+        for tabID in savedTabIDs {
+            if let item = savedFavicon(tabID: tabID) { saved[tabID] = item }
+        }
+        return (images, saved)
+    }
 }

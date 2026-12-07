@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -58,25 +60,49 @@ internal static class PaletteMemoryDocument {
 
     #region Actions - Writing
 
-    /// `memory` as its one document.
+    /// `memory` as its one document, streamed directly with `Utf8JsonWriter` to
+    /// avoid allocating thousands of `JsonObject` / `JsonValue` DOM nodes.
     public static string Write(PaletteMemory memory) {
         ArgumentNullException.ThrowIfNull(memory);
-        var value = new JsonObject {
-            [SinceKey] = Spelled(memory.Since),
-            [PlacesKey] = new JsonArray([.. memory.Places.OrderBy(place => place.Key, StringComparer.Ordinal).Select(place => (JsonNode)new JsonObject {
-                [PlaceKey] = place.Key,
-                [DecayDayKey] = place.Value.DecayDay,
-                [TypedAtKey] = place.Value.TypedAt is { } typed ? Spelled(typed) : null
-            })]),
-            [ChoicesKey] = new JsonArray([.. memory.Choices.Select(choice => (JsonNode)new JsonObject {
-                [TextKey] = choice.Text,
-                [KindKey] = choice.Destination.Kind.Name,
-                [ValueKey] = choice.Destination.Value,
-                [UsesKey] = choice.Uses,
-                [UsedAtKey] = Spelled(choice.LastUsedAt)
-            })])
-        };
-        return value.ToJsonString();
+        var sortedPlaces = memory.Places.ToArray();
+        Array.Sort(sortedPlaces, static (left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
+        var buffer = new ArrayBufferWriter<byte>(Math.Max(512, sortedPlaces.Length * 128 + memory.Choices.Count * 160));
+        Span<char> dateChars = stackalloc char[33];
+        using (var writer = new Utf8JsonWriter(buffer)) {
+            writer.WriteStartObject();
+            WriteDate(writer, SinceKey, memory.Since, dateChars);
+            writer.WriteStartArray(PlacesKey);
+            for (int index = 0; index < sortedPlaces.Length; index++) {
+                var (placeKey, use) = sortedPlaces[index];
+                writer.WriteStartObject();
+                writer.WriteString(PlaceKey, placeKey);
+                writer.WriteNumber(DecayDayKey, use.DecayDay);
+                if (use.TypedAt is { } typed) WriteDate(writer, TypedAtKey, typed, dateChars);
+                else writer.WriteNull(TypedAtKey);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteStartArray(ChoicesKey);
+            foreach (var choice in memory.Choices) {
+                writer.WriteStartObject();
+                writer.WriteString(TextKey, choice.Text);
+                writer.WriteString(KindKey, choice.Destination.Kind.Name);
+                writer.WriteString(ValueKey, choice.Destination.Value);
+                writer.WriteNumber(UsesKey, choice.Uses);
+                WriteDate(writer, UsedAtKey, choice.LastUsedAt, dateChars);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static void WriteDate(Utf8JsonWriter writer, string propertyName, DateTimeOffset date, Span<char> buffer) {
+        if (date.ToUniversalTime().TryFormat(buffer, out int written, "O", CultureInfo.InvariantCulture))
+            writer.WriteString(propertyName, buffer[..written]);
+        else
+            writer.WriteString(propertyName, Spelled(date));
     }
 
     #endregion

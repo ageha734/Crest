@@ -25,6 +25,11 @@ public sealed class AddressIndex {
     /// Each entry taken apart for completion, by its identity; null until
     /// completion first reads it.
     private ImmutableDictionary<Guid, AddressCandidate>? candidates;
+    /// Flat snapshot of `candidates` for zero-allocation iteration across keystrokes.
+    private AddressCandidate[]? candidateList;
+    /// Cached `PaletteMemory.Place(url)` for the newest history entries scanned
+    /// by the palette; null until first read.
+    private string?[]? scanPlaces;
     private readonly IReadOnlyList<HistoryEntryState>? history;
 
     #endregion
@@ -53,11 +58,30 @@ public sealed class AddressIndex {
 
     /// Every entry taken apart for completing addresses.
     public IEnumerable<AddressCandidate> Candidates() {
-        if (candidates is { } made) return made.Values;
-        var built = ImmutableDictionary.CreateBuilder<Guid, AddressCandidate>();
-        foreach (var entry in history ?? []) Add(built, entry);
-        candidates = built.ToImmutable();
-        return candidates.Values;
+        if (candidateList is { } flat) return flat;
+        if (candidates is null) {
+            var built = ImmutableDictionary.CreateBuilder<Guid, AddressCandidate>();
+            foreach (var entry in history ?? []) Add(built, entry);
+            candidates = built.ToImmutable();
+        }
+        var array = new AddressCandidate[candidates.Count];
+        int index = 0;
+        foreach (var entry in candidates) array[index++] = entry.Value;
+        candidateList = array;
+        return array;
+    }
+
+    /// Cached `PaletteMemory.Place` strings for the first `limit` entries of
+    /// `history`, built once per index so repeated palette keystrokes avoid
+    /// re-parsing every history URL.
+    internal IReadOnlyList<string?> ScanPlaces(int limit) {
+        if (scanPlaces is { } cached && cached.Length >= Math.Min(limit, history?.Count ?? 0)) return cached;
+        if (history is not { Count: > 0 } entries) return [];
+        int count = Math.Min(limit, entries.Count);
+        var built = new string?[count];
+        for (int index = 0; index < count; index++) built[index] = PaletteMemory.Place(entries[index].Url);
+        scanPlaces = built;
+        return built;
     }
 
     private static AddressIndex Made(IReadOnlyList<HistoryEntryState> history) {

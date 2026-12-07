@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 /// The Space manager: its own place, where every Space is managed, apart
-/// from every Space and tab and from the sidebar. The window crossfades into
-/// it: the window's own view shrinks away onto Settings' ground as the Space
-/// manager's ground grows in over it and fades in with its bar, while every
-/// Space's card slides in from the window's trailing edge at its own size.
+/// from every Space and tab and from the sidebar. The window crossfades cleanly
+/// into it without resizing or reflowing the live web page: the Space
+/// manager's ground fades in over the window with its bar while every Space's
+/// card slides in from the window's trailing edge at its own size.
 /// Its bar holds
 /// its options, a new Space and Done. Closing runs back, uncovering the
 /// window as it stood. Escape closes a Space's settings beside its card, and
@@ -13,22 +13,17 @@ import SwiftUI
 /// do. Its cards slide in at the pace the person chose in its options, or lie
 /// in place from the start where they chose none.
 struct BrowserSpaceManager: View {
-    // MARK: - Static Variables
-
-    /// How far past the window the board lies while the Space manager is
-    /// closed: beyond the edge of any window.
-    private static let awayDistance: CGFloat = 100_000
-
     // MARK: - Variables
 
     let model: BrowserRootModel
 
     /// What the board carries, kept from one opening to the next.
     @State private var drag = BrowserSpaceBoardDrag()
-    /// Whether the board was built, which it stays from its first opening
-    /// on, out of sight and reach while the Space manager is closed, so the
-    /// Space manager opens without building every card again.
+    /// Whether the board stays mounted through the dismiss animation before
+    /// tearing down its offscreen Space cards once closed.
     @State private var keepsBoard = false
+    /// Deferred opening animation task cancelled if dismissed mid-frame.
+    @State private var openTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var browser: BrowserStore { model.browser }
@@ -36,61 +31,24 @@ struct BrowserSpaceManager: View {
 
     var body: some View {
         let shows = browser.showsSpaceManager
-        let covers = state.covers
         let isPresented = state.isPresented
         ZStack {
             if isPresented || keepsBoard {
-                ZStack {
-                    ground
-                        .scaleEffect(covers || reduceMotion ? 1 : CrestMotion.entranceScale)
-                        .opacity(covers ? 1 : 0)
-                    BrowserSpaceBoard(model: model, drag: drag)
-                        .padding(.top, BrowserChromeLayout.sidebarTitlebarHeight)
-                        .opacity(state.showsBoard ? 1 : 0)
-                }
-                // Closed, it lies far past the window's edge as well as out of
-                // sight, so nothing of a card, the platform views of its
-                // rows included, takes the pointer, a scroll or a hover.
-                .offset(y: isPresented ? 0 : Self.awayDistance)
-                .opacity(isPresented ? 1 : 0)
-                // It takes the pointer once it covers the window, so nothing
-                // under the pointer is hit-tested again on every frame of
-                // the crossfade.
-                .allowsHitTesting(state.hidesWindow)
-                .accessibilityHidden(!isPresented)
+                BrowserSpaceManagerBoardOverlay(model: model, drag: drag, state: state, isPresented: isPresented)
             }
             if isPresented {
-                // Wherever no card covers the ground, it moves the window, as
-                // the window's ground does.
-                BrowserWindowTitleBarSurface()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(covers)
-                    .accessibilityHidden(true)
-                    .zIndex(-1)
-                BrowserSpaceManagerBar(
-                    model: model, addSpace: BrowserSpaceBoardActions(model: model).addSpace,
-                    done: { browser.presentSpaceManager(false) }
+                BrowserSpaceManagerChromeOverlay(
+                    model: model, state: state,
+                    addSpace: BrowserSpaceBoardActions(model: model).addSpace,
+                    done: { browser.presentSpaceManager(false) },
+                    close: close
                 )
-                .opacity(covers ? 1 : 0)
-                .frame(maxHeight: .infinity, alignment: .top)
-                BrowserSpaceManagerKeys(close: close)
-                    .frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
             }
         }
         .onChange(of: shows, initial: true) { _, shows in
             if shows { open() } else { dismiss() }
         }
-    }
-
-    /// The Space manager's own ground over the whole window, Settings' ground
-    /// in the window's appearance.
-    private var ground: some View {
-        CrestBrandTheme.canvas
-            .modifier(BrowserSpaceBoardWindowScheme())
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .onDisappear { openTask?.cancel() }
     }
 
     // MARK: - Actions - Presenting
@@ -98,12 +56,22 @@ struct BrowserSpaceManager: View {
     /// Crossfades the window into the Space manager, as its cards slide in.
     private func open() {
         guard !state.isPresented || !state.covers else { return }
+        openTask?.cancel()
         keepsBoard = true
         state.beginPresenting()
-        // The Space manager stands clear over the window for a frame first,
-        // so it has somewhere to fade in from.
-        DispatchQueue.main.async {
-            guard browser.showsSpaceManager else { return }
+        let pace = BrowserSpaceManagerPace.chosen(reducesMotion: reduceMotion)
+        if pace.isInstant {
+            state.cover(true)
+            state.finishCovering()
+            return
+        }
+        // Let the newly mounted Space cards complete their initial layout and
+        // GPU texture commit on frame 0 before starting the spring animation,
+        // avoiding dropped frames at the start of the slide-in.
+        openTask = Task { @MainActor in
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled, browser.showsSpaceManager else { return }
             withAnimation(crossfade) {
                 state.cover(true)
             } completion: {
@@ -115,6 +83,8 @@ struct BrowserSpaceManager: View {
 
     /// Crossfades the Space manager back into the window.
     private func dismiss() {
+        openTask?.cancel()
+        openTask = nil
         guard state.isPresented else { return }
         state.revealWindow()
         withAnimation(crossfade) {
@@ -122,6 +92,7 @@ struct BrowserSpaceManager: View {
         } completion: {
             guard !state.covers else { return }
             state.finishDismissing()
+            keepsBoard = false
         }
     }
 
@@ -142,43 +113,95 @@ struct BrowserSpaceManager: View {
     }
 }
 
-/// The window's own view while the Space manager comes and goes: it shrinks
-/// away as the Space manager's ground fades in over it, out of reach while
-/// the Space manager stands over it and out of sight once covered, and grows
-/// back as the Space manager goes. The window itself keeps its size. The
-/// shrinking is drawn alone, so nothing in the view measures itself again
-/// as it shrinks.
-///
-/// The view shrinks as one group. Without it, SwiftUI moves the platform
-/// views under each clip in the view, such as the sidebar's card and the
-/// page area, into a new container each time the shrinking starts or ends.
-/// That takes every Space page out of the window and puts it back, and a
-/// platform list put back in the window can free one of its own rows'
-/// constraints while it sizes its columns, then use it.
+/// Hosts the Space manager's canvas ground and Space board while reading
+/// `covers`, `showsBoard`, and `hidesWindow` inside this layer alone so
+/// `BrowserSpaceManager` and `BrowserSpaceBoard` do not re-evaluate as the
+/// crossfade progresses.
+private struct BrowserSpaceManagerBoardOverlay: View {
+    private static let awayDistance: CGFloat = 100_000
+
+    let model: BrowserRootModel
+    let drag: BrowserSpaceBoardDrag
+    let state: BrowserSpaceManagerState
+    let isPresented: Bool
+
+    var body: some View {
+        ZStack {
+            CrestBrandTheme.canvas
+                .modifier(BrowserSpaceBoardWindowScheme())
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .opacity(state.covers ? 1 : 0)
+            BrowserSpaceBoard(model: model, drag: drag)
+                .equatable()
+                .padding(.top, BrowserChromeLayout.sidebarTitlebarHeight)
+                .opacity(state.showsBoard ? 1 : 0)
+        }
+        // Closed, it lies far past the window's edge as well as out of
+        // sight, so nothing of a card, the platform views of its
+        // rows included, takes the pointer, a scroll or a hover.
+        .offset(y: isPresented ? 0 : Self.awayDistance)
+        .opacity(isPresented ? 1 : 0)
+        // It takes the pointer once it covers the window, so nothing
+        // under the pointer is hit-tested again on every frame of
+        // the crossfade.
+        .allowsHitTesting(state.hidesWindow)
+        .accessibilityHidden(!isPresented)
+    }
+}
+
+/// Hosts the Space manager's title bar chrome and Escape handler while isolating
+/// `state.covers` observation from the board below.
+private struct BrowserSpaceManagerChromeOverlay: View {
+    let model: BrowserRootModel
+    let state: BrowserSpaceManagerState
+    let addSpace: () -> Void
+    let done: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        let covers = state.covers
+        ZStack {
+            // Wherever no card covers the ground, it moves the window, as
+            // the window's ground does.
+            BrowserWindowTitleBarSurface()
+                .ignoresSafeArea()
+                .allowsHitTesting(covers)
+                .accessibilityHidden(true)
+                .zIndex(-1)
+            BrowserSpaceManagerBar(model: model, addSpace: addSpace, done: done)
+                .opacity(covers ? 1 : 0)
+                .frame(maxHeight: .infinity, alignment: .top)
+            BrowserSpaceManagerKeys(close: close)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The window's own view while the Space manager comes and goes: it stays at
+/// its exact 1:1 size and geometry so the live Chromium or WebKit page never
+/// resizes, reflows, or reparents during the crossfade, goes out of reach while
+/// the Space manager stands over it, and hides once the opaque canvas covers it.
 struct BrowserSpaceManagerRecede: ViewModifier {
     let state: BrowserSpaceManagerState
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func body(content: Content) -> some View {
-        let scale = state.covers && !reduceMotion ? CrestMotion.entranceScale : 1
         content
-            .geometryGroup()
-            .visualEffect { effect, _ in effect.scaleEffect(scale) }
             .opacity(state.hidesWindow ? 0 : 1)
             .allowsHitTesting(!state.isPresented)
             .accessibilityHidden(state.isPresented)
     }
 }
 
-/// Settings' ground behind the window's own view while the Space manager
-/// stands over the window, so the window's view shrinks away onto it and the
-/// window's Space shows nowhere around it.
+/// Settings' ground behind the window's own view once the Space manager hides
+/// the window underneath, ensuring the window keeps an opaque canvas backing.
 struct BrowserSpaceManagerBackdrop: View {
     let state: BrowserSpaceManagerState
 
     var body: some View {
-        if state.isPresented {
+        if state.hidesWindow {
             CrestBrandTheme.canvas
                 .modifier(BrowserSpaceBoardWindowScheme())
                 .ignoresSafeArea()

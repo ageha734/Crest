@@ -49,6 +49,12 @@ actor BrowserSiteIconStore {
 
     // MARK: - Actions - Icons
 
+    /// Drops the in-memory icon data cache under memory pressure; cached icons
+    /// stay on disk and reload on demand.
+    func clearMemoryCache() {
+        icons.removeAll()
+    }
+
     /// The icon of `origin`'s site, or nil when it has none Crest can show or
     /// may not ask for.
     func icon(for origin: CredentialOrigin) async -> Data? {

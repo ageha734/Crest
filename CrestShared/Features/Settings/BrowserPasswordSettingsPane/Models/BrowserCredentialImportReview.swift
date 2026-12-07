@@ -128,6 +128,7 @@ struct BrowserCredentialImportReview:
     let plan: CredentialImportPlan
     let destination: BrowserSpaceRuntimeAssignment
     private let existingCredentials: [BrowserCredential]
+    private let existingPasswordsByID: [UUID: String]
     private let synchronizesWithICloud: Bool
     private var selections: [BrowserCredentialImportGroupID: BrowserCredentialImportSelection]
 
@@ -163,6 +164,9 @@ struct BrowserCredentialImportReview:
     ) {
         self.plan = plan
         self.existingCredentials = existingCredentials
+        existingPasswordsByID = Dictionary(
+            existingCredentials.map { ($0.descriptor.id, $0.password) },
+            uniquingKeysWith: { first, _ in first })
         self.destination = destination
         self.synchronizesWithICloud = synchronizesWithICloud
         selections = Dictionary(
@@ -191,7 +195,26 @@ struct BrowserCredentialImportReview:
 
     /// The saved password the account would change, for the person to compare.
     func existingPassword(for group: CredentialImportGroup) -> String? {
-        existingCredentials.first { $0.descriptor.id == group.existingID }?.password
+        group.existingID.flatMap { existingPasswordsByID[$0] }
+    }
+
+    /// Lightweight summary of the person's current choices without building a
+    /// full resolved credential inventory.
+    var summary: BrowserCredentialImportSummary {
+        var acceptedCount = 0
+        for group in plan.groups {
+            guard case .imported(let rowNumber) = selection(for: group),
+                let candidate = group.candidates.first(where: { $0.rowNumber == rowNumber }),
+                candidate.effect.changesPasswords
+            else { continue }
+            acceptedCount += 1
+        }
+        return BrowserCredentialImportSummary(
+            acceptedCount: acceptedCount,
+            skippedCount: plan.validRowCount - acceptedCount,
+            warningCount: plan.warnings.count,
+            rejectedCount: plan.rejections.count
+        )
     }
 
     /// The accounts whose site, username or row names match `query`.
@@ -220,6 +243,9 @@ struct BrowserCredentialImportReview:
     /// with how many rows that accepts, skips, warns about and rejects.
     func resolvedInventory(now: Date = .now) throws -> BrowserCredentialImportResolution {
         var resolved = existingCredentials
+        let indexByID = Dictionary(
+            resolved.enumerated().map { ($0.element.descriptor.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first })
         var details: [UUID: BrowserCredentialImportDetails] = [:]
         var acceptedCount = 0
         for group in plan.groups {
@@ -228,7 +254,7 @@ struct BrowserCredentialImportReview:
                 candidate.effect.changesPasswords
             else { continue }
             if let existingID = group.existingID {
-                guard let index = resolved.firstIndex(where: { $0.descriptor.id == existingID }) else {
+                guard let index = indexByID[existingID] else {
                     throw BrowserCredentialSensitiveAccessError.malformedCredentialInventory
                 }
                 var descriptor = resolved[index].descriptor

@@ -88,7 +88,11 @@ public static class NativeSyncEvaluator {
 
     /// `records` with each tab that also stands archived kept on the side that
     /// wins: the open tab, or its archive record.
-    internal static JsonArray Reconcile(IEnumerable<JsonObject> records) {
+    internal static JsonArray Reconcile(IEnumerable<JsonObject> records) =>
+        new([.. ReconcileRecords(records).Select(record => record.DeepClone())]);
+
+    /// `records` reconciled without cloning, for read-only materialization.
+    internal static IReadOnlyList<JsonObject> ReconcileRecords(IEnumerable<JsonObject> records) {
         var byId = new Dictionary<string, SyncJournalRecord>(StringComparer.Ordinal);
         foreach (var node in records) {
             var record = new SyncJournalRecord(node);
@@ -105,7 +109,7 @@ public static class NativeSyncEvaluator {
                 Date(archive, StoredSessionCodec.Key.ArchivedAt)!.Value, archiveRecord.Version);
             byId.Remove(active ? archiveName : tab.Name);
         }
-        return new JsonArray(byId.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.Json.DeepClone()).ToArray());
+        return [.. byId.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.Json)];
     }
 
     #endregion

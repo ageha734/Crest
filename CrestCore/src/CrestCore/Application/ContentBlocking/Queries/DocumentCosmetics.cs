@@ -13,6 +13,10 @@ public sealed record DocumentCosmetics(Guid SpaceId, string SiteUrl, string Docu
     IReadOnlyList<string> Classes, IReadOnlyList<string> Ids, IReadOnlyList<PageResource> Resources) : Query<CosmeticFilters> {
     #region Variables
 
+    /// Only the Space blocking check holds the app lock; cosmetic matching runs
+    /// against `FilterLibrary`'s own ref-counted engine outside `app.Gate`.
+    internal override bool AnsweredUnderLock => false;
+
     public IReadOnlyList<string> Classes {
         get;
         init => field = [.. value];
@@ -32,10 +36,11 @@ public sealed record DocumentCosmetics(Guid SpaceId, string SiteUrl, string Docu
 
     #region Actions - Answering
 
-    internal override CosmeticFilters Answer(CrestApp app) =>
-        app.Device.Blocks(SpaceId, new WebAddress(SiteUrl).Origin)
-            ? app.Filters.Cosmetics(DocumentUrl, First, Classes, Ids, Resources)
-            : CosmeticFilters.None;
+    internal override CosmeticFilters Answer(CrestApp app) {
+        bool blocks;
+        lock (app.Gate) blocks = app.Device.Blocks(SpaceId, new WebAddress(SiteUrl).Origin);
+        return blocks ? app.Filters.Cosmetics(DocumentUrl, First, Classes, Ids, Resources) : CosmeticFilters.None;
+    }
 
     #endregion
 

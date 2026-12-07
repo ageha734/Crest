@@ -11,14 +11,19 @@ import SwiftUI
 /// board's first place, the others drop away below the board, and the
 /// Space's page of Settings appears beside it until it closes. The board
 /// drags with `drag`, which it lends the window while it shows.
-struct BrowserSpaceBoard: View {
+struct BrowserSpaceBoard: View, Equatable {
     // MARK: - Variables
 
     let model: BrowserRootModel
     let drag: BrowserSpaceBoardDrag
 
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model && lhs.drag === rhs.drag
+    }
+
     var body: some View {
         BrowserSpaceBoardCards(model: model, drag: drag)
+            .equatable()
             .onChange(of: model.spaceManager.isPresented, initial: true) { _, isPresented in
                 if isPresented { model.spaceBoardDrag = drag } else { stopDragging() }
             }
@@ -78,7 +83,7 @@ private struct BrowserSpaceBoardCards: View, Equatable {
         let trays = BrowserSpaceBoardTrays(
             groups: groups, carry: drag.carry, joining: drag.joiningGroup, order: ordered.map(\.id))
         let pace = BrowserSpaceManagerPace.chosen(reducesMotion: reduceMotion)
-        let isDealt = model.spaceManager.covers
+        let spaceManager = model.spaceManager
         return GeometryReader { proxy in
             let cardSize = CGSize(
                 width: sidebarWidth, height: max(0, proxy.size.height - 2 * BrowserSpaceBoardMetrics.margin))
@@ -107,7 +112,7 @@ private struct BrowserSpaceBoardCards: View, Equatable {
                             .modifier(
                                 BrowserSpaceBoardDeal(
                                     index: index, distance: deal.distance(forCardAt: index), pace: pace,
-                                    isDealt: isDealt)
+                                    state: spaceManager)
                             )
                             .modifier(focus.focus(forCardAt: index))
                             .modifier(
@@ -119,7 +124,7 @@ private struct BrowserSpaceBoardCards: View, Equatable {
                         .modifier(
                             BrowserSpaceBoardDeal(
                                 index: ordered.count, distance: deal.distance(forCardAt: ordered.count), pace: pace,
-                                isDealt: isDealt)
+                                state: spaceManager)
                         )
                         .modifier(focus.focus(forCardAt: ordered.count))
                         .zIndex(-Double(ordered.count))
@@ -140,7 +145,7 @@ private struct BrowserSpaceBoardCards: View, Equatable {
                     0,
                     CGFloat(ordered.count + 1) * context.stride - BrowserSpaceBoardMetrics.gap
                         + 2 * BrowserSpaceBoardMetrics.margin - proxy.size.width)
-                BrowserSpaceBoardWheel(isEnabled: edited == nil && model.spaceManager.isPresented) { distance in
+                BrowserSpaceBoardWheelLayer(state: spaceManager, isEditing: edited != nil) { distance in
                     scrollPosition.scrollTo(x: min(end, max(0, drag.scroll + distance)))
                 }
             }
@@ -430,29 +435,47 @@ private struct BrowserSpaceBoardDealPath {
 /// Space manager comes in, a moment after the card before it, and back out
 /// as it goes, all at once. The first card lies on top of the stack. Where
 /// the cards lie in place from the start, it stays in its place.
+///
+/// Observes `state.covers` directly inside the modifier so toggling the deal
+/// animation never re-evaluates `BrowserSpaceBoardCards` or any card's sidebar
+/// contents, and groups the card's geometry so CoreAnimation transforms it as
+/// one layer.
 private struct BrowserSpaceBoardDeal: ViewModifier {
     let index: Int
     let distance: CGFloat
     let pace: BrowserSpaceManagerPace
-    /// Whether the cards lie in their places, which the Space manager's
-    /// crossfade moves them toward.
-    let isDealt: Bool
+    let state: BrowserSpaceManagerState
 
     func body(content: Content) -> some View {
+        let isDealt = state.covers
         let offset = isDealt || pace.isInstant || pace.reducesMotion ? 0 : distance
         content
+            .geometryGroup()
             // Drawn alone, so no row of the card measures itself again as
             // the card slides.
             .visualEffect { effect, _ in effect.offset(x: offset) }
             .opacity(isDealt || !pace.reducesMotion ? 1 : 0)
-            .animation(animation, value: isDealt)
+            .animation(animation(isDealt: isDealt), value: isDealt)
     }
 
     /// The card's slide in, after the card before it's, at the person's pace,
     /// or its slide out with the crossfade.
-    private var animation: Animation? {
+    private func animation(isDealt: Bool) -> Animation? {
         guard isDealt else { return pace.crossfade }
+        let staggerIndex = min(index, 8)
         return pace.animation(
-            CrestMotion.spaceBoardDeal.delay(Double(index) * CrestMotion.spaceBoardDealStagger))
+            CrestMotion.spaceBoardDeal.delay(Double(staggerIndex) * CrestMotion.spaceBoardDealStagger))
+    }
+}
+
+/// Isolates `state.isPresented` observation for the wheel scroll handler so
+/// opening and closing the Space manager never re-evaluates the board's cards.
+private struct BrowserSpaceBoardWheelLayer: View {
+    let state: BrowserSpaceManagerState
+    let isEditing: Bool
+    let scroll: @MainActor @Sendable (CGFloat) -> Void
+
+    var body: some View {
+        BrowserSpaceBoardWheel(isEnabled: !isEditing && state.isPresented, scroll: scroll)
     }
 }

@@ -40,7 +40,7 @@ struct BrowserCredentialImportReviewView: View {
                                         ContentUnavailableView.search(text: searchText)
                                             .frame(maxWidth: .infinity)
                                     } else {
-                                        ForEach(matchingGroups, id: \.reviewID) { group in
+                                        CrestFormRows(matchingGroups, id: \.reviewID, lazilyAbove: 20) { group in
                                             BrowserCredentialImportAccountRow(
                                                 group: group,
                                                 selection: review.selection(for: group),
@@ -147,9 +147,7 @@ struct BrowserCredentialImportReviewView: View {
     }
 
     private func importSummary(_ review: BrowserCredentialImportReview) -> String {
-        guard let summary = try? review.resolvedInventory().summary else {
-            return "Review the file before importing."
-        }
+        let summary = review.summary
         return
             "\(summary.acceptedCount) to import, \(summary.skippedCount) to keep or skip, \(warningLabel(summary.warningCount)), \(summary.rejectedCount) rejected."
     }

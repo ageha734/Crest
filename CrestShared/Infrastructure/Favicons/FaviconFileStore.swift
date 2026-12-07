@@ -151,6 +151,48 @@ final class BrowserFaviconFileStore: BrowserFaviconStoring, @unchecked Sendable 
         }
     }
 
+    /// Reads a batch of tab favicons and saved-page favicons in a single queue
+    /// hop after scanning the directory once, skipping `open()` calls for tabs
+    /// that have no file on disk.
+    func loadFavicons(
+        tabIDs: [UUID], savedTabIDs: [UUID]
+    ) -> (images: [UUID: Data], saved: [UUID: BrowserSavedFavicon]) {
+        writeQueue.sync {
+            let existingFiles = Set(
+                ((try? fileManager.contentsOfDirectory(
+                    at: rootDirectory,
+                    includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles]
+                )) ?? []).map(\.lastPathComponent)
+            )
+            guard !existingFiles.isEmpty else { return ([:], [:]) }
+            var images: [UUID: Data] = [:]
+            images.reserveCapacity(min(tabIDs.count, existingFiles.count))
+            for tabID in tabIDs {
+                let name = "\(tabID.uuidString).\(Self.fileExtension)"
+                guard existingFiles.contains(name) else { continue }
+                let url = rootDirectory.appendingPathComponent(name)
+                if let data = try? Data(contentsOf: url), !data.isEmpty {
+                    images[tabID] = data
+                }
+            }
+            var saved: [UUID: BrowserSavedFavicon] = [:]
+            let decoder = PropertyListDecoder()
+            for tabID in savedTabIDs {
+                let name = "\(tabID.uuidString).\(Self.savedFileExtension)"
+                guard existingFiles.contains(name) else { continue }
+                let url = rootDirectory.appendingPathComponent(name)
+                if let data = try? Data(contentsOf: url),
+                    let favicon = try? decoder.decode(BrowserSavedFavicon.self, from: data),
+                    !favicon.data.isEmpty
+                {
+                    saved[tabID] = favicon
+                }
+            }
+            return (images, saved)
+        }
+    }
+
     func flushPendingWrites() async {
         await withCheckedContinuation { continuation in
             writeQueue.async {

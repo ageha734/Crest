@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Downloads the filter lists the core says are due, the catalog's and the ones
 /// the person added, and hands each one back to the core, which keeps it,
@@ -13,9 +14,67 @@ import Foundation
 final class BrowserFilterListUpdater {
     // MARK: - Types
 
-    /// Follows a redirect only to another https address, so no one on the
-    /// network can change a list on its way.
-    private final class SecureRedirects: NSObject, URLSessionTaskDelegate {
+    /// Receives response chunks directly via `URLSessionDataDelegate` instead
+    /// of iterating `AsyncBytes` one byte at a time, while enforcing HTTPS-only
+    /// redirects and stopping immediately when a body grows past `maximumBytes`.
+    private final class BoundedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        enum Outcome: Sendable {
+            case fetched(Data, entityTag: String?, lastModified: String?)
+            case notModified
+            case tooLarge
+            case failed
+        }
+
+        private struct State {
+            var response: HTTPURLResponse?
+            var data = Data()
+            var finished = false
+            var continuation: CheckedContinuation<Outcome, Never>?
+        }
+
+        private let maximumBytes: Int
+        private let state = Mutex(State())
+
+        init(maximumBytes: Int) {
+            self.maximumBytes = maximumBytes
+        }
+
+        func run(_ request: URLRequest, in session: URLSession) async -> Outcome {
+            let task = session.dataTask(with: request)
+            task.delegate = self
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    let shouldStart = state.withLock { current -> Bool in
+                        if current.finished { return false }
+                        current.continuation = continuation
+                        return true
+                    }
+                    if shouldStart {
+                        task.resume()
+                    } else {
+                        continuation.resume(returning: .failed)
+                    }
+                }
+            } onCancel: {
+                task.cancel()
+            }
+        }
+
+        private func finish(_ outcome: Outcome, task: URLSessionTask? = nil) {
+            let continuation = state.withLock { current -> CheckedContinuation<Outcome, Never>? in
+                guard !current.finished else { return nil }
+                current.finished = true
+                current.data = Data()
+                let pending = current.continuation
+                current.continuation = nil
+                return pending
+            }
+            if continuation != nil {
+                task?.cancel()
+                continuation?.resume(returning: outcome)
+            }
+        }
+
         func urlSession(
             _ session: URLSession,
             task: URLSessionTask,
@@ -24,6 +83,73 @@ final class BrowserFilterListUpdater {
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             completionHandler(request.url?.webScheme?.isSecure == true ? request : nil)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            guard let http = response as? HTTPURLResponse else {
+                completionHandler(.cancel)
+                finish(.failed)
+                return
+            }
+            if http.statusCode == 304 {
+                completionHandler(.cancel)
+                finish(.notModified)
+                return
+            }
+            guard http.statusCode == 200 else {
+                completionHandler(.cancel)
+                finish(.failed)
+                return
+            }
+            if http.expectedContentLength > maximumBytes {
+                completionHandler(.cancel)
+                finish(.tooLarge)
+                return
+            }
+            let capacity = Int(min(max(http.expectedContentLength, 64 * 1024), Int64(maximumBytes)))
+            state.withLock { current in
+                current.response = http
+                current.data.reserveCapacity(capacity)
+            }
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+            let exceeded = state.withLock { current -> Bool in
+                guard !current.finished else { return false }
+                if current.data.count + chunk.count > maximumBytes {
+                    return true
+                }
+                current.data.append(chunk)
+                return false
+            }
+            if exceeded {
+                finish(.tooLarge, task: dataTask)
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+            if error != nil {
+                finish(.failed)
+                return
+            }
+            let result = state.withLock { current -> (Outcome, CheckedContinuation<Outcome, Never>?)? in
+                guard !current.finished else { return nil }
+                current.finished = true
+                let continuation = current.continuation
+                current.continuation = nil
+                let payload = current.data
+                current.data = Data()
+                let entityTag = current.response?.value(forHTTPHeaderField: "ETag")
+                let lastModified = current.response?.value(forHTTPHeaderField: "Last-Modified")
+                return (.fetched(payload, entityTag: entityTag, lastModified: lastModified), continuation)
+            }
+            result?.1?.resume(returning: result!.0)
         }
     }
 
@@ -114,8 +240,8 @@ final class BrowserFilterListUpdater {
     }
 
     /// What the download of `fetch` brought, as the intent that tells the
-    /// core. The body is read as it arrives, off the main actor, and given up
-    /// once it grows past `maximumBytes`.
+    /// core. The body is accumulated in chunks off the main actor and stopped
+    /// immediately if it grows past `maximumBytes`.
     nonisolated private static func outcome(of fetch: FilterDownload, in session: URLSession) async -> any Intent {
         guard let url = URL(string: fetch.url) else { return FilterDownloadFailed(id: fetch.id) }
         var request = URLRequest(url: url)
@@ -123,25 +249,20 @@ final class BrowserFilterListUpdater {
         if let lastModified = fetch.lastModified {
             request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
         }
-        do {
-            let (bytes, response) = try await session.bytes(for: request, delegate: SecureRedirects())
-            guard let response = response as? HTTPURLResponse else { return FilterDownloadFailed(id: fetch.id) }
-            if response.statusCode == 304 { return FilterDownloadNotModified(id: fetch.id) }
-            guard response.statusCode == 200 else { return FilterDownloadFailed(id: fetch.id) }
-            if response.expectedContentLength > maximumBytes { return FilterDownloadTooLarge(id: fetch.id) }
-            var data = Data()
-            data.reserveCapacity(Int(min(max(response.expectedContentLength, 64 * 1024), Int64(maximumBytes))))
-            for try await byte in bytes {
-                guard data.count < maximumBytes else { return FilterDownloadTooLarge(id: fetch.id) }
-                data.append(byte)
-            }
+        let download = BoundedDownload(maximumBytes: maximumBytes)
+        switch await download.run(request, in: session) {
+        case .notModified:
+            return FilterDownloadNotModified(id: fetch.id)
+        case .tooLarge:
+            return FilterDownloadTooLarge(id: fetch.id)
+        case .failed:
+            return FilterDownloadFailed(id: fetch.id)
+        case .fetched(let data, let entityTag, let lastModified):
             guard let text = String(data: data, encoding: .utf8) else { return FilterDownloadFailed(id: fetch.id) }
             return FilterDownloadFetched(
                 id: fetch.id, text: text,
-                entityTag: response.value(forHTTPHeaderField: "ETag"),
-                lastModified: response.value(forHTTPHeaderField: "Last-Modified"))
-        } catch {
-            return FilterDownloadFailed(id: fetch.id)
+                entityTag: entityTag,
+                lastModified: lastModified)
         }
     }
 }

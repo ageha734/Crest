@@ -35,7 +35,6 @@ final class BrowserExtensionTileLiftState {
         let grabOffset: CGSize
         /// The strip's tiles as the lift began, in order.
         let order: [String]
-        var pointer: CGPoint
         /// The slot among the strip's tiles the gap holds open.
         var gapIndex: Int
         /// Where the tile lands, once it was let go.
@@ -48,8 +47,8 @@ final class BrowserExtensionTileLiftState {
             return order
         }
 
-        /// The preview's top left: under the pointer, where it took hold.
-        var origin: CGPoint {
+        /// The preview's top left for `pointer`: under the pointer, where it took hold.
+        func origin(for pointer: CGPoint) -> CGPoint {
             CGPoint(x: pointer.x - grabOffset.width, y: pointer.y - grabOffset.height)
         }
     }
@@ -75,6 +74,9 @@ final class BrowserExtensionTileLiftState {
     // MARK: - Variables
 
     private(set) var lift: Lift?
+    /// Where the pointer holds the carried tile, tracked separately from `lift`
+    /// so pointer motion only updates the floating preview and not the strip.
+    private(set) var pointer: CGPoint = .zero
     /// The profile whose strips show the order a release made, and that order,
     /// until the engine reports it.
     private(set) var pendingOrder: (profileID: UUID, order: [String])?
@@ -143,10 +145,11 @@ final class BrowserExtensionTileLiftState {
     ) {
         guard lift == nil, let index = order.firstIndex(of: extensionID) else { return }
         landingTask?.cancel()
+        self.pointer = pointer
         lift = Lift(
             extensionID: extensionID, spaceID: spaceID, profileID: profileID, icon: icon, originFrame: frame,
             grabOffset: CGSize(width: pointer.x - frame.minX, height: pointer.y - frame.minY), order: order,
-            pointer: pointer, gapIndex: index)
+            gapIndex: index)
         watch(NSApp.keyWindow)
     }
 
@@ -154,7 +157,7 @@ final class BrowserExtensionTileLiftState {
     /// open for it.
     func update(pointer: CGPoint, gapIndex: Int) {
         guard var lift, lift.landing == nil else { return }
-        lift.pointer = pointer
+        if self.pointer != pointer { self.pointer = pointer }
         lift.gapIndex = min(max(gapIndex, 0), lift.order.count - 1)
         guard lift != self.lift else { return }
         self.lift = lift

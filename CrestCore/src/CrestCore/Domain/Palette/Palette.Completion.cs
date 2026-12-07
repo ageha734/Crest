@@ -46,11 +46,22 @@ public sealed partial class Palette {
     /// typed one, so a typed `http://` never opens a known `https://` page.
     private string? Known(string url, string? scheme) {
         if (context.Space is not { } space || PaletteMemory.Place(url) is not { } place) return null;
-        bool Same(string known) => PaletteMemory.Place(known) == place
+        bool Same(string known, string? knownPlace) => knownPlace == place
             && (scheme is null || Uri.TryCreate(known, UriKind.Absolute, out var parsed) && parsed.Scheme == scheme);
-        foreach (var tab in space.Tabs)
-            if ((tab.SavedAddress ?? tab.Url) is { } known && Same(known)) return known;
-        return space.History.Take(HistoryFinder.Scan).FirstOrDefault(entry => Same(entry.Url))?.Url;
+        var tabs = context.Tabs;
+        for (int i = 0; i < space.Tabs.Count; i++) {
+            var tab = space.Tabs[i];
+            if ((tab.SavedAddress ?? tab.Url) is { } known && Same(known, tabs is not null ? tabs.SavedOrUrlPlace(i) : PaletteMemory.Place(known)))
+                return known;
+        }
+        var places = context.History?.ScanPlaces(HistoryFinder.Scan);
+        int count = Math.Min(HistoryFinder.Scan, space.History.Count);
+        for (int i = 0; i < count; i++) {
+            var entry = space.History[i];
+            string? entryPlace = places is not null && i < places.Count ? places[i] : PaletteMemory.Place(entry.Url);
+            if (Same(entry.Url, entryPlace)) return entry.Url;
+        }
+        return null;
     }
 
     /// `known`, the Space's spelling of the page the person typed as `typed`,
@@ -142,7 +153,7 @@ public sealed partial class Palette {
                 : candidate.Visits * Math.Pow(2, -(context.Now - candidate.Date).TotalDays / PaletteMemory.HalfLifeDays);
         }
         foreach (var candidate in CompletionCandidates()) {
-            if (!Completes(candidate) || candidate.Completing(typed) is not { } match) continue;
+            if (candidate.Completing(typed) is not { } match || !Completes(candidate)) continue;
             if (string.Equals(match.Text, typed.Text, StringComparison.OrdinalIgnoreCase)) return null;
             if (best is null || match.Outranks(best, Use)) best = match;
         }
@@ -159,18 +170,13 @@ public sealed partial class Palette {
     /// a history address the person typed or used heavily before memory began.
     private bool Completes(AddressCandidate candidate) {
         if (candidate.Source != AddressCandidate.HistorySource) return true;
-        if (context.Memory.WasTyped(candidate.Authority, context.Now)) return true;
+        if (context.Memory.WasTypedFolded(candidate.FoldedAuthority, context.Now)) return true;
         return candidate.Visits >= 4 && candidate.FirstVisited is { } first && first < context.Memory.Since;
     }
 
     private IEnumerable<AddressCandidate> CompletionCandidates() {
-        foreach (var tab in context.Space!.Tabs.Where(tab => !tab.IsStartPage)) {
-            int source = tab.Placement.IsDurable ? AddressCandidate.SavedTabSource : AddressCandidate.OpenTabSource;
-            if (tab.Url is { } url && AddressCandidate.Of(url, source, tab.LastActivatedAt, visits: 0) is { } shown) yield return shown;
-            if (tab.SavedAddress is { } saved
-                && AddressCandidate.Of(saved, AddressCandidate.SavedTabSource, tab.LastActivatedAt, visits: 0) is { } kept)
-                yield return kept;
-        }
+        if (context.Tabs is { } tabs)
+            foreach (var candidate in tabs.CompletionCandidates()) yield return candidate;
         foreach (var candidate in context.History!.Candidates()) yield return candidate;
     }
 

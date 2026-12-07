@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {
+      "id": "faster-command-palette-and-history",
+      "category": "improved",
+      "message": "Searching in the Command Palette and recording browsing history are faster and use less memory."
+    },
+    {
+      "id": "faster-browsing-and-ad-blocking",
+      "category": "improved",
+      "message": "Web pages and heavy web apps run faster with lighter built-in page scripts and quicker ad-blocking filter updates."
+    },
+    {
+      "id": "lower-memory-usage-and-faster-sync",
+      "category": "improved",
+      "message": "Reduced memory usage across open sessions, downloads, and memory-pressure relief, with faster session saves and sync."
+    },
+    {
+      "id": "smoother-mac-space-manager-and-chrome",
+      "category": "improved",
+      "platforms": ["mac"],
+      "message": "Opening and closing the Space manager now crossfades cleanly without resizing live pages, with smoother card animations and less background work."
+    },
+    {
+      "id": "faster-site-controls-previews-and-passwords",
+      "category": "improved",
+      "platforms": ["mac", "ios"],
+      "message": "Opening Site Controls, QR codes, tab previews, downloads, and Passwords settings is faster and more responsive."
+    }
+  ]
+}

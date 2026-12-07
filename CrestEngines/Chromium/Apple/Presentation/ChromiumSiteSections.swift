@@ -70,7 +70,11 @@
 
         var body: some View {
             if browser.core.state.defaultEngineSupports(.extensions) || pinnedActionPage != nil {
-                BrowserPinnedExtensionStrip(page: pinnedActionPage, space: space)
+                BrowserPinnedExtensionStrip(
+                    page: pinnedActionPage,
+                    space: space,
+                    preparesProfile: browser.selectedSpaceID == space.id || pinnedActionPage != nil
+                )
             }
         }
 

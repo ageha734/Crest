@@ -89,18 +89,26 @@ final class BrowserCoreSessionAuthority {
     {
         let changes = try core.send(OpenWorkspace(kind: .persistent, seed: nil))
         let opened = Self.opened(by: changes)
-        var images: [UUID: Data] = [:]
-        var saved: [UUID: BrowserSavedFavicon] = [:]
-        var repaired: Set<UUID> = []
+        var tabIDs: [UUID] = []
+        var savedTabIDs: [UUID] = []
         for space in opened.session.spaces {
             for tab in space.tabs {
-                images[tab.id] = favicons.favicon(tabID: tab.id)
-                if tab.savedURL != nil { saved[tab.id] = favicons.savedFavicon(tabID: tab.id) }
+                tabIDs.append(tab.id)
+                if tab.savedURL != nil { savedTabIDs.append(tab.id) }
             }
         }
-        for copied in changes.compactMap(\.tabCopied) where copied.workspaceID == opened.workspaceID {
-            images[copied.copyTabID] = favicons.favicon(tabID: copied.sourceTabID)
-            saved[copied.copyTabID] = favicons.savedFavicon(tabID: copied.sourceTabID)
+        let copiedTabs = changes.compactMap(\.tabCopied).filter { $0.workspaceID == opened.workspaceID }
+        for copied in copiedTabs {
+            tabIDs.append(copied.sourceTabID)
+            savedTabIDs.append(copied.sourceTabID)
+        }
+        let loaded = favicons.loadFavicons(tabIDs: tabIDs, savedTabIDs: savedTabIDs)
+        var images = loaded.images
+        var saved = loaded.saved
+        var repaired: Set<UUID> = []
+        for copied in copiedTabs {
+            images[copied.copyTabID] = loaded.images[copied.sourceTabID]
+            saved[copied.copyTabID] = loaded.saved[copied.sourceTabID]
             repaired.insert(copied.copyTabID)
         }
         core.state.adoptImages(images, saved: saved, unkept: repaired, in: opened.workspaceID)

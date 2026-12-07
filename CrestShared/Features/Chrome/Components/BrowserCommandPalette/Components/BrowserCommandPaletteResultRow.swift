@@ -1,12 +1,20 @@
 import SwiftUI
 
-struct BrowserCommandPaletteResultRow: View {
+struct BrowserCommandPaletteResultRow: View, Equatable {
     let model: BrowserCommandPaletteModel
     let item: BrowserCommandPaletteItem
+    var isSelected = false
+    var selectedOpening: PaletteOpening = .here
     /// The row names its kind at its end, as the blended layout shows it.
     var namesKind = false
 
-    private var isSelected: Bool { model.selectedResultIndex == item.index }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model
+            && lhs.item == rhs.item
+            && lhs.isSelected == rhs.isSelected
+            && lhs.selectedOpening == rhs.selectedOpening
+            && lhs.namesKind == rhs.namesKind
+    }
 
     var body: some View {
         Button {
@@ -28,9 +36,14 @@ struct BrowserCommandPaletteResultRow: View {
                 Spacer(minLength: CrestSpacing.medium)
 
                 BrowserCommandPaletteRowTrailing(
-                    model: model, row: item.row, isSelected: isSelected, namesKind: namesKind)
+                    model: model,
+                    row: item.row,
+                    isSelected: isSelected,
+                    selectedOpening: selectedOpening,
+                    namesKind: namesKind
+                )
 
-                Image(systemName: isSelected ? model.selectedOpening.symbol : "arrow.right")
+                Image(systemName: isSelected ? selectedOpening.symbol : "arrow.right")
                     .foregroundStyle(.secondary)
                     .contentTransition(.symbolEffect(.replace))
             }

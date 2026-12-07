@@ -284,13 +284,14 @@ struct BrowserPasswordSettingsPane<Header: View>: View {
                 }
 
                 if layout.showsSavedPasswords {
+                    let descriptors = filteredDescriptors
                     Section {
                         listBar(space: space)
                         healthChips
                         if isSelectingCredentials {
-                            selectionActions
+                            selectionActions(descriptors: descriptors)
                         }
-                        savedPasswords
+                        savedPasswords(descriptors: descriptors)
                         if credentials.unreadableCount > 0 {
                             unreadablePasswords
                         }
@@ -457,12 +458,12 @@ struct BrowserPasswordSettingsPane<Header: View>: View {
     }
 
     /// What the person can do with the passwords they selected.
-    private var selectionActions: some View {
+    private func selectionActions(descriptors: [CredentialDescriptor]) -> some View {
         HStack {
             Button("Select All") {
-                selectedCredentialIDs = Set(filteredDescriptors.map(\.id))
+                selectedCredentialIDs = Set(descriptors.map(\.id))
             }
-            .disabled(filteredDescriptors.isEmpty)
+            .disabled(descriptors.isEmpty)
             Spacer()
             Menu("Move to Space") {
                 Group {
@@ -540,9 +541,7 @@ struct BrowserPasswordSettingsPane<Header: View>: View {
     }
 
     @ViewBuilder
-    private var savedPasswords: some View {
-        let descriptors = filteredDescriptors
-
+    private func savedPasswords(descriptors: [CredentialDescriptor]) -> some View {
         if credentials.isLoading {
             ProgressView("Reading this Space’s Keychain…")
                 .frame(maxWidth: .infinity)

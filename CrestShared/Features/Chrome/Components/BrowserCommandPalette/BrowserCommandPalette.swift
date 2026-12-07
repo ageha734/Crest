@@ -4,6 +4,21 @@ import SwiftUI
 /// grown out of an address field.
 @MainActor
 struct BrowserCommandPalette: View {
+    /// Holds the palette model lazily inside `@State` so parent `body`
+    /// re-evaluations never allocate a throwaway model, read the pasteboard, or
+    /// run synchronous FFI ranking queries in `init`.
+    @MainActor
+    private final class ModelHolder {
+        var model: BrowserCommandPaletteModel?
+
+        func resolve(_ make: () -> BrowserCommandPaletteModel) -> BrowserCommandPaletteModel {
+            if let model { return model }
+            let created = make()
+            model = created
+            return created
+        }
+    }
+
     let presentation: BrowserCommandPalettePresentation
     /// The window's command-surface namespace, in which an overlay palette
     /// grows out of its Space's address field. Absent where the palette
@@ -15,7 +30,8 @@ struct BrowserCommandPalette: View {
     /// the palette is laid out in.
     let fieldFrame: CGRect?
 
-    @State private var model: BrowserCommandPaletteModel
+    private let makeModel: () -> BrowserCommandPaletteModel
+    @State private var holder = ModelHolder()
 
     init(
         browser: BrowserStore,
@@ -36,15 +52,15 @@ struct BrowserCommandPalette: View {
         overlayContentInsets: EdgeInsets? = nil,
         fieldFrame: CGRect? = nil,
         destination: (any BrowserPaletteDestination)? = nil,
-        readPasteboard: () -> String? = { nil }
+        readPasteboard: @escaping () -> String? = { nil }
     ) {
         self.presentation = presentation
         self.morphNamespace = morphNamespace
         self.overlayContentLeadingInset = overlayContentLeadingInset
         self.overlayContentInsets = overlayContentInsets
         self.fieldFrame = fieldFrame
-        _model = State(
-            initialValue: BrowserCommandPaletteModel(
+        self.makeModel = {
+            BrowserCommandPaletteModel(
                 browser: browser,
                 space: space,
                 selectedTabID: selectedTabID,
@@ -59,10 +75,12 @@ struct BrowserCommandPalette: View {
                 dismiss: dismiss,
                 destination: destination,
                 readPasteboard: readPasteboard
-            ))
+            )
+        }
     }
 
     var body: some View {
+        let model = holder.resolve(makeModel)
         BrowserCommandPaletteContent(
             model: model,
             presentation: presentation,

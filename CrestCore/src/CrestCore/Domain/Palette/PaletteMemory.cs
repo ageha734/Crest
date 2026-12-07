@@ -89,34 +89,63 @@ public sealed class PaletteMemory {
     /// The frecency of `url` at `now`: its remembered use, or for a place
     /// used only before the Space began remembering, its history's visits as
     /// if each happened on its last visit.
-    public double Frecency(string url, HistoryEntryState? entry, DateTimeOffset now) {
-        if (Place(url) is { } key && Places.TryGetValue(key, out var use)) return Score(use.DecayDay, Day(now));
+    public double Frecency(string url, HistoryEntryState? entry, DateTimeOffset now) =>
+        FrecencyForPlace(Place(url), entry, now);
+
+    /// Like <see cref="Frecency"/>, reusing an already-computed place key.
+    internal double FrecencyForPlace(string? place, HistoryEntryState? entry, DateTimeOffset now) {
+        if (place is not null && Places.TryGetValue(place, out var use)) return Score(use.DecayDay, Day(now));
         if (entry is null) return 0;
         return Math.Max(1, entry.VisitCount) * Math.Pow(2, -(Day(now) - Day(entry.LastVisitedAt)) / HalfLifeDays);
     }
 
     /// Whether a person typed or picked a page on `host` within the lifetime.
-    public bool WasTyped(string host, DateTimeOffset now) {
+    public bool WasTyped(string host, DateTimeOffset now) =>
+        WasTypedFolded(host.ToLowerInvariant(), now);
+
+    /// Whether a person typed or picked a page on `foldedHost` (already
+    /// lower-case) within the lifetime.
+    internal bool WasTypedFolded(string foldedHost, DateTimeOffset now) {
         typedHosts ??= TypedHosts();
-        return typedHosts.TryGetValue(WithoutWww(host.ToLowerInvariant()), out var typed) && now - typed <= Lifetime;
+        return typedHosts.TryGetValue(WithoutWww(foldedHost), out var typed) && now - typed <= Lifetime;
     }
+
+    private Dictionary<PaletteDestination, List<PaletteChoice>>? choicesByDestination;
 
     /// The boost the palette gives `destination` for `typed`: the strongest of
     /// the picks whose text starts with what was typed, by how often it was
     /// picked and how much of its text was typed, doubled when it was exactly
     /// this text. Zero when nothing learned matches.
-    public double Learned(string typed, PaletteDestination destination, DateTimeOffset now) {
-        string text = Folded(typed);
-        if (text.Length == 0) return 0;
+    public double Learned(string typed, PaletteDestination destination, DateTimeOffset now) =>
+        LearnedFolded(Folded(typed), destination, now);
+
+    /// Like <see cref="Learned"/>, reusing an already-folded query string and
+    /// indexing remembered choices by destination.
+    internal double LearnedFolded(string text, PaletteDestination destination, DateTimeOffset now) {
+        if (text.Length == 0 || Choices.Count == 0) return 0;
+        choicesByDestination ??= ChoicesByDestination();
+        if (!choicesByDestination.TryGetValue(destination, out var matching)) return 0;
         double best = 0;
-        foreach (var choice in Choices) {
-            if (choice.Destination != destination || !choice.Text.StartsWith(text, StringComparison.Ordinal)) continue;
+        foreach (var choice in matching) {
+            if (!choice.Text.StartsWith(text, StringComparison.Ordinal)) continue;
             double uses = Current(choice, now);
             double coverage = (double)text.Length / choice.Text.Length;
             double boost = 500 * uses / (uses + 1) * coverage * (choice.Text.Length == text.Length ? 2 : 1);
             best = Math.Max(best, boost);
         }
         return best;
+    }
+
+    private Dictionary<PaletteDestination, List<PaletteChoice>> ChoicesByDestination() {
+        var map = new Dictionary<PaletteDestination, List<PaletteChoice>>();
+        foreach (var choice in Choices) {
+            if (!map.TryGetValue(choice.Destination, out var list)) {
+                list = [];
+                map[choice.Destination] = list;
+            }
+            list.Add(choice);
+        }
+        return map;
     }
 
     /// The destination a person picked at least twice for exactly `typed`,

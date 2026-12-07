@@ -32,12 +32,24 @@ struct SiteControlsQRCodePage: View {
         .padding(.top, CrestSpacing.small)
     }
 
+    // MARK: - Static Variables
+
+    private static let ciContext = CIContext(options: [.cacheIntermediates: false])
+    @MainActor private static var cachedCode: (text: String, image: CGImage)?
+
     /// `text` drawn as a QR code, one pixel a module, for the view to scale.
+    @MainActor
     private static func code(for text: String) -> CGImage? {
+        if let cached = cachedCode, cached.text == text {
+            return cached.image
+        }
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
+        guard let output = filter.outputImage,
+            let image = ciContext.createCGImage(output, from: output.extent)
+        else { return nil }
+        cachedCode = (text, image)
+        return image
     }
 }

@@ -63,23 +63,28 @@ struct BrowserDownloadThumbnail: View {
         let showsContents: Bool
     }
 
-    /// The finished file as it stands at its destination: where, and when
-    /// its contents last changed, so a file edited or replaced in place is
-    /// drawn anew.
-    private struct File: Hashable {
-        let url: URL
+    /// A cached thumbnail paired with the file modification date it was drawn
+    /// from so a file replaced in place refreshes asynchronously.
+    private struct CachedEntry {
         let modified: Date?
+        let picture: Picture
     }
 
     // MARK: - Static Variables
 
-    /// The pictures already drawn, by file and its last change, size and
-    /// scale, so a list shown again shows them at once rather than drawing
-    /// them anew.
-    @MainActor private static var drawn: [String: Picture] = [:]
+    /// The pictures already drawn, by destination path, size and scale, so a
+    /// list shown again shows them at once without running synchronous
+    /// `FileManager` queries during `body`.
+    @MainActor private static var drawn: [String: CachedEntry] = [:]
     private static let drawnLimit = 200
     /// A page's width against its height, as a letter sheet's.
     private static let pageProportions: CGFloat = 8.5 / 11
+
+    /// Clears the in-memory thumbnail cache under memory pressure; thumbnails
+    /// regenerate lazily from disk when Downloads is viewed again.
+    @MainActor static func clearCache() {
+        drawn.removeAll()
+    }
 
     // MARK: - Variables
 
@@ -93,7 +98,7 @@ struct BrowserDownloadThumbnail: View {
         content
             .frame(width: style.frame?.width, height: style.frame?.height)
             .frame(maxWidth: style.frame == nil ? .infinity : nil, maxHeight: style.frame == nil ? .infinity : nil)
-            .task(id: file) {
+            .task(id: destinationFileURL) {
                 await draw()
             }
     }
@@ -102,7 +107,7 @@ struct BrowserDownloadThumbnail: View {
 
     @ViewBuilder
     private var content: some View {
-        let picture = picture ?? file.flatMap { Self.drawn[drawnKey(for: $0)] }
+        let picture = picture ?? destinationFileURL.flatMap { Self.drawn[drawnKey(for: $0)]?.picture }
         if let picture, picture.showsContents, style.keepsProportions {
             let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
             Image(decorative: picture.image, scale: displayScale)
@@ -142,44 +147,55 @@ struct BrowserDownloadThumbnail: View {
         }
     }
 
-    /// The finished file, where it still stands at its destination.
-    private var file: File? {
+    /// The finished file's destination URL, read without disk I/O in `body`.
+    private var destinationFileURL: URL? {
         guard download.phase.isComplete,
             let destinationURL = download.destinationURL,
-            destinationURL.isFileURL,
-            let attributes = try? FileManager.default.attributesOfItem(atPath: destinationURL.path)
+            destinationURL.isFileURL
         else { return nil }
-        return File(url: destinationURL, modified: attributes[.modificationDate] as? Date)
+        return destinationURL
     }
 
-    private func drawnKey(for file: File) -> String {
-        let modified = file.modified?.timeIntervalSinceReferenceDate ?? 0
+    private func drawnKey(for url: URL) -> String {
         let size = "\(style.requestSize.width)x\(style.requestSize.height)@\(displayScale)"
-        return "\(file.url.path)|\(modified)|\(size)|\(style.keepsProportions)"
+        return "\(url.path)|\(size)|\(style.keepsProportions)"
     }
 
     private func draw() async {
-        guard let file else {
+        guard let url = destinationFileURL else {
             picture = nil
             return
         }
-        let key = drawnKey(for: file)
-        if let drawn = Self.drawn[key] {
-            picture = drawn
+        let path = url.path
+        let fileInfo: (exists: Bool, modified: Date?) = await Task.detached(priority: .utility) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else {
+                return (false, nil)
+            }
+            return (true, attributes[.modificationDate] as? Date)
+        }.value
+        guard !Task.isCancelled else { return }
+        let key = drawnKey(for: url)
+        guard fileInfo.exists else {
+            Self.drawn[key] = nil
+            picture = nil
+            return
+        }
+        if let cached = Self.drawn[key], cached.modified == fileInfo.modified {
+            picture = cached.picture
             return
         }
         let request = QLThumbnailGenerator.Request(
-            fileAt: file.url, size: style.requestSize, scale: displayScale, representationTypes: .all)
+            fileAt: url, size: style.requestSize, scale: displayScale, representationTypes: .all)
         guard let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request),
             !Task.isCancelled
         else { return }
         let showsContents = representation.type == .thumbnail
         let image =
-            showsContents && style.keepsProportions && Self.isText(file.url)
+            showsContents && style.keepsProportions && Self.isText(url)
             ? Self.page(of: representation.cgImage) : representation.cgImage
         let drawn = Picture(image: image, showsContents: showsContents)
         if Self.drawn.count >= Self.drawnLimit { Self.drawn.removeAll() }
-        Self.drawn[key] = drawn
+        Self.drawn[key] = CachedEntry(modified: fileInfo.modified, picture: drawn)
         withAnimation(CrestMotion.contentState) {
             picture = drawn
         }

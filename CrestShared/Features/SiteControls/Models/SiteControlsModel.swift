@@ -10,6 +10,19 @@ import SwiftUI
 final class SiteControlsModel {
     // MARK: - Types
 
+    /// Holds the cached `PageSiteControls` answer and refreshes it only when a
+    /// relevant core batch lands, so repeated getters in one render pass reuse
+    /// the same FFI result.
+    @MainActor
+    @Observable
+    fileprivate final class PreparedAnswer {
+        var content: SiteControlsContent?
+
+        init(_ content: SiteControlsContent?) {
+            self.content = content
+        }
+    }
+
     /// One action as a tile, a row or the editor shows it now.
     struct ActionItem: Identifiable {
         let action: SiteControlAction
@@ -87,6 +100,7 @@ final class SiteControlsModel {
     /// Whether a drag just ended, so the click it ends with runs nothing.
     private(set) var suppressesActivation = false
     @ObservationIgnored private var activationSuppressionTask: Task<Void, Never>?
+    @ObservationIgnored private var preparedState: (question: PageSiteControls, answer: PreparedAnswer)?
 
     var page: BrowserPlatformPage { platform.page }
     var core: CrestCore { platform.core }
@@ -135,7 +149,19 @@ final class SiteControlsModel {
 
     /// The current document and the core's panel for the window that hosts it.
     var prepared: SiteControlsContent? {
-        try? core.query(PageSiteControls(pageID: page.corePage.id, hasCertificate: platform.certificateReview != nil))
+        let question = PageSiteControls(pageID: page.corePage.id, hasCertificate: platform.certificateReview != nil)
+        if let state = preparedState, state.question == question {
+            return state.answer.content
+        }
+        let answer = PreparedAnswer(try? core.query(question))
+        let trigger = SiteControls(
+            windowID: UUID(), pageID: question.pageID, hasCertificate: question.hasCertificate, pageFacts: nil)
+        core.follow(trigger, owner: answer) { [weak core, weak answer] in
+            guard let core, let answer else { return }
+            answer.content = try? core.query(question)
+        }
+        preparedState = (question, answer)
+        return answer.content
     }
 
     /// The page's title, or its host while it has none.

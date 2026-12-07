@@ -21,8 +21,9 @@ internal sealed class ArchiveFinder : PaletteFinder {
         foreach (var archived in space.ArchivedTabs.OrderByDescending(archived => archived.ArchivedAt)) {
             var tab = archived.Tab;
             string? address = tab.SavedAddress ?? tab.Url;
+            if (context.MatchPlace(query, tab.DisplayTitle, address) is not { } matched) continue;
             var row = PaletteRow.Of(PaletteRowKind.ArchivedTab, tab.DisplayTitle, PaletteContext.Host(address) ?? "", subject: tab.Id);
-            if (context.Evidence(query, row, tab.DisplayTitle, address) is not { } evidence) continue;
+            var evidence = context.Evidence(query, row, tab.DisplayTitle, address, matched);
             yield return Scored(context, source, row, evidence, place: null, Matching(evidence));
         }
     }

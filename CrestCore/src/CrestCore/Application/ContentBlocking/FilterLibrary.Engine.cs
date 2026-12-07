@@ -185,19 +185,26 @@ internal sealed partial class FilterLibrary {
     /// The engine filter an earlier compile saved for `key`, with `resources`,
     /// or null. A filter this library cannot read, such as one a previous
     /// version saved, is compiled again.
-    private ContentFilter? SavedEngine(string key, string? resources) {
+    private ContentFilter? SavedEngine(string key, string? resources, string prefix = "") {
         if (folder is null) return null;
-        string path = Path.Combine(folder, "engine", key[..16] + ".dat");
+        string path = Path.Combine(folder, "engine", prefix + key[..16] + ".dat");
         return File.Exists(path) ? ContentFilter.Load(File.ReadAllBytes(path), resources) : null;
     }
 
-    /// Saves the engine filter for `key`, the only one kept.
-    private void SaveEngine(string key, ContentFilter filter) {
+    /// Saves the engine filter for `key`, keeping only the newest file for its
+    /// `prefix` namespace (main engine vs protected scriptlets).
+    private void SaveEngine(string key, ContentFilter filter, string prefix = "") {
         if (folder is null) return;
         string directory = Path.Combine(folder, "engine");
-        WriteAtomically(Path.Combine(directory, key[..16] + ".dat"), filter.Save());
-        foreach (var stale in Directory.EnumerateFiles(directory, "*.dat"))
-            if (Path.GetFileNameWithoutExtension(stale) != key[..16]) File.Delete(stale);
+        string fileStem = prefix + key[..16];
+        WriteAtomically(Path.Combine(directory, fileStem + ".dat"), filter.Save());
+        foreach (var stale in Directory.EnumerateFiles(directory, "*.dat")) {
+            string stem = Path.GetFileNameWithoutExtension(stale);
+            bool sameNamespace = prefix.Length == 0
+                ? !stem.StartsWith("protected-", StringComparison.Ordinal)
+                : stem.StartsWith(prefix, StringComparison.Ordinal);
+            if (sameNamespace && stem != fileStem) File.Delete(stale);
+        }
     }
 
     #endregion

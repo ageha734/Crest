@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using CrestCore.Contracts;
 
 namespace CrestCore.Application;
@@ -80,8 +82,12 @@ internal sealed partial class SessionStorage : IDisposable {
     private readonly object queue = new();
     /// One writer at a time, and the only owner of the connection.
     private readonly Lock writing = new();
-    /// The bytes of every part the file holds, as last committed.
-    private readonly Dictionary<string, byte[]> written;
+    /// The SHA-256 digest of every part the file holds, as last committed,
+    /// avoiding permanent retention of multi-megabyte session and journal BLOBs.
+    private readonly Dictionary<string, byte[]> writtenHashes;
+    /// The raw bytes of any active login-vault deletion receipts, which stay
+    /// small and are verified against SQLite before replay or completion.
+    private readonly Dictionary<string, byte[]> writtenReceipts;
     private SessionState? writtenSession;
     private NativeSyncJournal? writtenJournal;
     /// The newest accepted session revision not yet written.
@@ -123,7 +129,7 @@ internal sealed partial class SessionStorage : IDisposable {
     /// Whether the file holds a session.
     public bool HoldsSession {
         get {
-            lock (writing) return written.ContainsKey(StoragePart.Core.Name);
+            lock (writing) return writtenHashes.ContainsKey(StoragePart.Core.Name);
         }
     }
 
@@ -139,7 +145,9 @@ internal sealed partial class SessionStorage : IDisposable {
         NativeSyncJournal? journal, DeviceRecords? device, CloudTransportRecord? cloudTransport, Action<Change> announce) {
         Directory = directory;
         this.connection = connection;
-        written = parts;
+        writtenHashes = new(parts.Count, StringComparer.Ordinal);
+        writtenReceipts = new(StringComparer.Ordinal);
+        foreach (var (part, data) in parts) RecordWritten(part, data);
         writtenSession = session;
         Device = device;
         CloudTransport = cloudTransport;
@@ -162,19 +170,34 @@ internal sealed partial class SessionStorage : IDisposable {
         if (File.Exists(path + RestoreMarkerSuffix)) throw new Rejected(new StorageRestoreInterrupted());
         try {
             CreateDirectory(directory);
+            var beforeValidate = SnapshotFiles(path);
             var validated = File.Exists(path) ? Validate(path) : null;
             var connection = SqliteConnection.Open(path, Sqlite.OpenReadWrite | Sqlite.OpenCreate);
             try {
-                RequireVersion(connection.ReadUserVersion());
-                connection.Execute("PRAGMA journal_mode=WAL");
+                int version = connection.ReadUserVersion();
+                RequireVersion(version);
+                bool migrated = false;
+                if (!string.Equals(connection.ReadJournalMode(), "wal", StringComparison.OrdinalIgnoreCase)) {
+                    connection.Execute("PRAGMA journal_mode=WAL");
+                    migrated = true;
+                }
                 connection.Execute("PRAGMA synchronous=FULL");
-                connection.InTransaction(() => {
-                    connection.Execute("CREATE TABLE IF NOT EXISTS checkpoint (part TEXT PRIMARY KEY, data BLOB NOT NULL)");
-                    connection.CreateDeviceTables();
-                    connection.Execute($"PRAGMA user_version={StorageVersion}");
-                });
-                var parts = ReadAll(connection);
-                loaded = validated is { } earlier && SameParts(earlier.Parts, parts) ? earlier.Session : StoredSession.Decode(parts);
+                if (version != StorageVersion || !connection.HasExpectedSchema()) {
+                    connection.InTransaction(() => {
+                        connection.Execute("CREATE TABLE IF NOT EXISTS checkpoint (part TEXT PRIMARY KEY, data BLOB NOT NULL)");
+                        connection.CreateDeviceTables();
+                        if (version != StorageVersion) connection.Execute($"PRAGMA user_version={StorageVersion}");
+                    });
+                    migrated = true;
+                }
+                Dictionary<string, byte[]> parts;
+                if (validated is { } earlier && !migrated && SnapshotFiles(path) == beforeValidate) {
+                    parts = earlier.Parts;
+                    loaded = earlier.Session;
+                } else {
+                    parts = ReadAll(connection);
+                    loaded = validated is { } prior && SameParts(prior.Parts, parts) ? prior.Session : StoredSession.Decode(parts);
+                }
                 return new(directory, connection, parts, loaded.Session, loaded.Journal, ReadDevice(connection), ReadCloudTransport(connection),
                     announce);
             } catch {
@@ -200,6 +223,14 @@ internal sealed partial class SessionStorage : IDisposable {
     }
 
     private static string[] WithSidecars(string path) => [path, .. SidecarSuffixes.Select(suffix => path + suffix)];
+
+    private static (bool Exists, long Length, long MtimeTicks, long WalLength, long WalMtimeTicks) SnapshotFiles(string path) {
+        var main = new FileInfo(path);
+        var wal = new FileInfo(path + SidecarSuffixes[0]);
+        long walLength = wal.Exists ? wal.Length : 0;
+        return (main.Exists, main.Exists ? main.Length : 0, main.Exists ? main.LastWriteTimeUtc.Ticks : 0,
+            walLength, walLength > 0 ? wal.LastWriteTimeUtc.Ticks : 0);
+    }
 
     /// Reads and decodes an existing file through a read-only connection. A
     /// cleanly closed WAL database has no sidecar, and a read-only connection
@@ -287,7 +318,7 @@ internal sealed partial class SessionStorage : IDisposable {
         ArgumentNullException.ThrowIfNull(session);
         lock (writing) {
             RequireOpen();
-            if (written.ContainsKey(StoragePart.Core.Name)) throw new InvalidOperationException("The file already holds a session.");
+            if (writtenHashes.ContainsKey(StoragePart.Core.Name)) throw new InvalidOperationException("The file already holds a session.");
             WriteParts(session, journal);
         }
     }
@@ -371,41 +402,36 @@ internal sealed partial class SessionStorage : IDisposable {
                 pendingIsNew = false;
                 expedited = false;
             }
-            Announce(WriteBehind());
-            Announce(WriteDeviceBehind());
+            Announce(WriteBehindBatch());
         }
     }
 
-    /// Saves the newest pending device records, answering `Saved` when the
-    /// file now holds a newer file revision. What is owed is read under the
-    /// writer lock, so records a durable save superseded are never written over
-    /// it. A failure is published, and the records stay pending for the next
-    /// attempt.
-    private Change? WriteDeviceBehind() {
+    /// Saves the newest pending session revision and device records together in
+    /// one SQLite transaction so a navigation pays one `F_FULLFSYNC` instead of
+    /// two. A failure is published, and both stay pending for the next attempt.
+    private Change? WriteBehindBatch() {
         try {
             lock (writing) {
-                Unwritten<DeviceRecords>? owed;
-                lock (queue) owed = pendingDevice;
-                if (owed is null) return null;
-                var records = owed.Value;
                 RequireOpen();
-                if (!records.Equals(writtenDevice)) connection.InTransaction(() => connection.WriteDevice(records, writtenDevice));
-                writtenDevice = records;
+                Unwritten<(SessionState Session, ulong Revision)>? owedSession = null;
+                Unwritten<DeviceRecords>? owedDevice = null;
                 lock (queue) {
-                    pendingDevice = pendingDevice?.After(owed.Revision);
+                    if (pending is { } next && next.Value.Revision > writtenRevision) owedSession = next;
+                    owedDevice = pendingDevice;
+                }
+                if (owedSession is null && owedDevice is null) return null;
+                SessionState? session = owedSession?.Value.Session;
+                DeviceRecords? records = owedDevice?.Value;
+                bool writesDevice = records is not null && !records.Equals(writtenDevice);
+                WriteParts(session, journal: null, encoded: null, device: writesDevice ? records : null);
+                if (owedSession is not null) writtenRevision = owedSession.Value.Revision;
+                if (records is not null) writtenDevice = records;
+                lock (queue) {
+                    if (owedSession is not null) pending = pending?.After(owedSession.Revision);
+                    if (owedDevice is not null) pendingDevice = pendingDevice?.After(owedDevice.Revision);
                     return Advance();
                 }
             }
-        } catch (Exception error) {
-            return new StorageFailed(error is StorageException storage ? storage.Reason : StorageFailure.Unavailable);
-        }
-    }
-
-    /// Saves the newest pending revision. A failure is published, and the
-    /// revision stays pending for the next attempt.
-    private Change? WriteBehind() {
-        try {
-            return Write(null, 0, null);
         } catch (Exception error) {
             return new StorageFailed(error is StorageException storage ? storage.Reason : StorageFailure.Unavailable);
         }
@@ -456,9 +482,10 @@ internal sealed partial class SessionStorage : IDisposable {
         return new Saved(checked((long)through));
     }
 
-    /// Writes every part of `session` and `journal` whose bytes changed, in
-    /// one transaction. The caller holds the writer lock.
-    private void WriteParts(SessionState? session, NativeSyncJournal? journal, NativeSessionCheckpoint? encoded = null) {
+    /// Writes every part of `session`, `journal`, and optional `device` records
+    /// whose bytes changed, in one transaction. The caller holds the writer lock.
+    private void WriteParts(SessionState? session, NativeSyncJournal? journal, NativeSessionCheckpoint? encoded = null,
+        DeviceRecords? device = null) {
         var puts = new List<(string Part, byte[] Data)>();
         var removals = new List<string>();
         if (session is not null) {
@@ -470,21 +497,22 @@ internal sealed partial class SessionStorage : IDisposable {
                 var part = StoragePart.History(space.Id);
                 retained.Add(part.Name);
                 // History that is the same list the file already holds needs no encoding.
-                if (written.ContainsKey(part.Name) && previous.TryGetValue(space.Id, out var earlier)
+                if (writtenHashes.ContainsKey(part.Name) && previous.TryGetValue(space.Id, out var earlier)
                     && ReferenceEquals(earlier.History, space.History)) continue;
                 AddIfChanged(puts, part, checkpoint.History(space.Id));
             }
-            removals.AddRange(written.Keys.Where(name => new StoragePart(name).IsHistory && !retained.Contains(name)));
+            removals.AddRange(writtenHashes.Keys.Where(name => new StoragePart(name).IsHistory && !retained.Contains(name)));
             WriteVaultDeletionReceipts(session, puts, removals);
         }
         if (journal is not null && !ReferenceEquals(journal, writtenJournal)) AddIfChanged(puts, StoragePart.Journal, journal.Read());
-        if (puts.Count > 0 || removals.Count > 0) {
+        if (puts.Count > 0 || removals.Count > 0 || device is not null) {
             connection.InTransaction(() => {
                 foreach (var (part, data) in puts) connection.Write(part, data);
                 foreach (var part in removals) connection.Remove(part);
+                if (device is not null) connection.WriteDevice(device, writtenDevice);
             });
-            foreach (var (part, data) in puts) written[part] = data;
-            foreach (var part in removals) written.Remove(part);
+            foreach (var (part, data) in puts) RecordWritten(part, data);
+            foreach (var part in removals) RemoveWritten(part);
         }
         if (session is not null) {
             ForgetCompletedVaultDeletions(session);
@@ -494,7 +522,19 @@ internal sealed partial class SessionStorage : IDisposable {
     }
 
     private void AddIfChanged(List<(string Part, byte[] Data)> puts, StoragePart part, byte[] data) {
-        if (!written.TryGetValue(part.Name, out var current) || !current.AsSpan().SequenceEqual(data)) puts.Add((part.Name, data));
+        var digest = SHA256.HashData(data);
+        if (!writtenHashes.TryGetValue(part.Name, out var current) || !current.AsSpan().SequenceEqual(digest)) puts.Add((part.Name, data));
+    }
+
+    private void RecordWritten(string part, byte[] data) {
+        writtenHashes[part] = SHA256.HashData(data);
+        if (VaultDeletionReceipt.Decode(part, data) is not null) writtenReceipts[part] = data;
+        else writtenReceipts.Remove(part);
+    }
+
+    private void RemoveWritten(string part) {
+        writtenHashes.Remove(part);
+        writtenReceipts.Remove(part);
     }
 
     private void RequireOpen() {
@@ -515,10 +555,16 @@ internal sealed partial class SessionStorage : IDisposable {
     public void SaveRecoveryCheckpoint() {
         lock (writing) {
             RequireOpen();
-            if (!written.ContainsKey(StoragePart.Core.Name) || !written.ContainsKey(StoragePart.Journal.Name)) return;
+            if (!writtenHashes.ContainsKey(StoragePart.Core.Name) || !writtenHashes.ContainsKey(StoragePart.Journal.Name)) return;
             string temporary = Path.Combine(Directory, Guid.NewGuid().ToString("D").ToUpperInvariant() + TemporaryExtension);
+            string sourcePath = Path.Combine(Directory, FileName);
+            var wal = new FileInfo(sourcePath + SidecarSuffixes[0]);
             try {
-                connection.Backup(temporary);
+                // When the database has no uncheckpointed WAL frames (the normal
+                // cleanly-closed launch state), a direct file copy avoids
+                // SQLite's page-by-page backup and its extra fsync.
+                if (!wal.Exists || wal.Length == 0) File.Copy(sourcePath, temporary, overwrite: true);
+                else connection.Backup(temporary);
                 File.Move(temporary, Path.Combine(Directory, RecoveryFileName), overwrite: true);
             } finally {
                 foreach (var file in SidecarSuffixes.Select(suffix => temporary + suffix).Prepend(temporary)) File.Delete(file);
@@ -606,8 +652,7 @@ internal sealed partial class SessionStorage : IDisposable {
             Monitor.Pulse(queue);
         }
         worker.Join();
-        Announce(WriteBehind() is Saved saved ? saved : null);
-        Announce(WriteDeviceBehind());
+        Announce(WriteBehindBatch());
         lock (writing) {
             closed = true;
             connection.Dispose();

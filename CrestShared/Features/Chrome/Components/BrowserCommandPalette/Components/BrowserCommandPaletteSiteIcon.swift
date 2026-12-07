@@ -27,10 +27,25 @@ struct BrowserCommandPaletteSiteIcon<Placeholder: View>: View {
     /// badge follows so it keeps its proportion to the icon.
     private var scale: CGFloat { size / TabFaviconMetrics.defaultSize }
 
+    private var maximumDecodedPixelSize: Int {
+        TabFaviconMetrics.maximumDecodedPixelSize(for: size)
+    }
+
+    private var resolvedImage: Image? {
+        if let decoded, decoded.identity == icon.identity {
+            return decoded.image
+        }
+        guard
+            let cgImage = BrowserFaviconImageCache.shared.cachedImage(
+                for: icon.identity, maximumPixelSize: maximumDecodedPixelSize)
+        else { return nil }
+        return Image(decorative: cgImage, scale: TabFaviconMetrics.renderedImageScale)
+    }
+
     var body: some View {
         Group {
-            if let decoded, decoded.identity == icon.identity {
-                decoded.image
+            if let image = resolvedImage {
+                image
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
@@ -65,9 +80,15 @@ struct BrowserCommandPaletteSiteIcon<Placeholder: View>: View {
     // MARK: - Actions - Decoding
 
     private func decode(_ icon: FaviconAssets.Image) async {
+        let pixelSize = maximumDecodedPixelSize
+        if let cached = BrowserFaviconImageCache.shared.cachedImage(for: icon.identity, maximumPixelSize: pixelSize) {
+            decoded = Decoded(
+                identity: icon.identity, image: Image(decorative: cached, scale: TabFaviconMetrics.renderedImageScale))
+            return
+        }
         guard
             let image = await BrowserFaviconImageDecoder.decode(
-                icon.data, maximumPixelSize: TabFaviconMetrics.maximumDecodedPixelSize(for: size)),
+                icon.data, payloadIdentity: icon.identity, maximumPixelSize: pixelSize),
             !Task.isCancelled
         else { return }
         decoded = Decoded(

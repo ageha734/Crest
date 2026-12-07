@@ -44,12 +44,18 @@ internal sealed partial class FilterLibrary {
         ContentFilter? built = null;
         try {
             if (VerifiedText(ResourcesName, resourcesDigest) is { } resources) {
-                // An editable rule or a custom URL can be set by the
-                // interface. Neither may contribute code in a protected page.
-                var catalog = inputs.Where(input => input.Name != ResourcesName)
-                    .Select(input => VerifiedText(input.Name, input.Digest)).OfType<string>()
-                    .Select(text => new FilterListText(text).Resolved(engineConditions)).ToList();
-                if (catalog.Count > 0) built = ContentFilter.Compile(catalog, [], resources);
+                built = SavedEngine(key, resources, prefix: "protected-");
+                if (built is null) {
+                    // An editable rule or a custom URL can be set by the
+                    // interface. Neither may contribute code in a protected page.
+                    var catalog = inputs.Where(input => input.Name != ResourcesName)
+                        .Select(input => VerifiedText(input.Name, input.Digest)).OfType<string>()
+                        .Select(text => new FilterListText(text).Resolved(engineConditions)).ToList();
+                    if (catalog.Count > 0) {
+                        built = ContentFilter.Compile(catalog, [], resources);
+                        SaveEngine(key, built, prefix: "protected-");
+                    }
+                }
             }
         } catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException
             or DllNotFoundException or EntryPointNotFoundException) {
