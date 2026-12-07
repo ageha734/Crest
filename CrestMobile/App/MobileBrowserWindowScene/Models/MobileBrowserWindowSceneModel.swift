@@ -4,6 +4,21 @@ import Observation
 @Observable
 @MainActor
 final class MobileBrowserWindowSceneModel {
+    // MARK: - Static Variables
+
+    /// A link from another app opened on another Space because the one it
+    /// routes to is locked.
+    private static let linkOpenedBesideLockedSpace = BrowserNotice(
+        message: String(localized: "This link’s Space is locked, so it opened here"),
+        systemImage: "lock.fill"
+    )
+
+    /// A link from another app opened nowhere because every Space is locked.
+    private static let linkRefusedByLockedSpaces = BrowserNotice(
+        message: String(localized: "Couldn’t open this link because every Space is locked"),
+        systemImage: "lock.fill"
+    )
+
     // MARK: - Types
 
     /// A window's private browsing: a private workspace of its own and what
@@ -178,25 +193,34 @@ final class MobileBrowserWindowSceneModel {
     }
 
     /// Opens a link another app handed this window where the core routes it,
-    /// which is never a locked Space.
+    /// which is never a locked Space. The window's notice says so when a
+    /// locked Space sent the link elsewhere or kept it from opening at all;
+    /// no Space is unlocked for it.
     @discardableResult
     func routeExternalURL(_ url: URL) async -> Bool {
         guard ExternalWebLink.accepts(url),
             let placement = try? browser.core.query(
-                RouteExternalLink(windowIDs: [browser.windowID], url: url.absoluteString)),
-            let spaceID = placement.spaceID,
-            let space = browser.spaceModel(spaceID),
-            await spaceAccess.unlock(space)
+                RouteExternalLink(windowIDs: [browser.windowID], url: url.absoluteString))
         else { return false }
+        guard let spaceID = placement.spaceID else {
+            if browser.spaceModels.contains(where: { spaceAccess.isLocked($0) }) {
+                pages.notices.show(Self.linkRefusedByLockedSpaces)
+            }
+            return false
+        }
+        guard let space = browser.spaceModel(spaceID), await spaceAccess.unlock(space) else { return false }
         let assignment = BrowserSpaceRuntimeAssignment(space: space)
         guard browser.spaceModel(matching: assignment) != nil else { return false }
         if placement.opensQuickWindow {
             transientBrowsing.presentQuickWindow(BrowserQuickWindowRequest(url: url, spaceAssignment: assignment))
-            return true
+        } else {
+            guard browser.openNewTab(url: url, matching: assignment) != nil else { return false }
+            pages.selectAndNavigate(to: url.absoluteString)
+            navigation.selectTab()
         }
-        guard browser.openNewTab(url: url, matching: assignment) != nil else { return false }
-        pages.selectAndNavigate(to: url.absoluteString)
-        navigation.selectTab()
+        if placement.substitutesForLockedSpace {
+            pages.notices.show(Self.linkOpenedBesideLockedSpace)
+        }
         return true
     }
 

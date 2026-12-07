@@ -4726,6 +4726,9 @@
     "Couldn’t open that" : {
 
     },
+    "Couldn’t open this link because every Space is locked" : {
+
+    },
     "Couldn’t Tidy" : {
 
     },
@@ -15318,6 +15321,9 @@
       }
     },
     "This isn’t a setup key." : {
+
+    },
+    "This link’s Space is locked, so it opened here" : {
 
     },
     "This media file couldn’t be played." : {

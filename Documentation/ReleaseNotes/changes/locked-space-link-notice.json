@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "locked-space-link-notice",
+      "category": "improved",
+      "message": "On iPhone and iPad, a link from another app that belongs to a locked Space now says why it opened on another Space, or why it couldn’t open when every Space is locked.",
+      "platforms": ["ios"]
+    }
+  ]
+}
