@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "chromium-agent-utf8",
+      "category": "fixed",
+      "message": "Agents can read long console messages and other Chromium diagnostics even when Crest shortens the text.",
+      "platforms": ["mac"]
+    }
+  ]
+}

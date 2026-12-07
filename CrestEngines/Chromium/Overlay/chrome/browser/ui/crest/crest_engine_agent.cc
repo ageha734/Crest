@@ -7,6 +7,7 @@
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "chrome/browser/ui/crest/crest_chrome_hooks.h"
@@ -74,7 +75,8 @@ std::string ResourceTypeOf(network::mojom::RequestDestination destination) {
 
 std::string Clipped(std::string text) {
   if (text.size() > PageAgent::kMaximumText) {
-    text.resize(PageAgent::kMaximumText);
+    text.resize(
+        base::TruncateUTF8ToByteSize(text, PageAgent::kMaximumText).size());
   }
   return text;
 }
