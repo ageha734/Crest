@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "visible-tab-after-closing",
+      "category": "fixed",
+      "message": "Closing a tab skips recently viewed tabs inside collapsed folders or a collapsed Saved section."
+    }
+  ]
+}

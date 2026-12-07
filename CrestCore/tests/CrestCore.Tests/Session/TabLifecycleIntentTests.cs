@@ -417,6 +417,27 @@ public sealed partial class BrowserContractsTests {
         Assert.Null(device.Tab(device.Open(fixture.Space), fixture.Space));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingTheStartPageSkipsARecentlyShownTabInACollapsedFolder(bool showedVisibleTab) {
+        var fixture = new CollapsedFoldersSpace();
+        using var device = new TestDevice(fixture.Session);
+        var window = device.Open(fixture.Space, (fixture.Space, showedVisibleTab ? fixture.LooseSaved : fixture.OpenInFolder));
+        if (showedVisibleTab) Load(device, window, fixture.Space, fixture.LooseSaved);
+        device.Send(new ShowTab(window, fixture.Space, fixture.OpenInFolder));
+        Load(device, window, fixture.Space, fixture.OpenInFolder);
+        var start = Guid.NewGuid();
+        device.Send(new ShowStartPage(device.Workspace, window, fixture.Space, start, OutsideSplits: true));
+
+        device.Send(new PerformCommand(ShortcutCommand.CloseTabOrWindow, ContextFor(window)));
+
+        Assert.Equal(showedVisibleTab ? fixture.LooseSaved : (Guid?)null, device.Tab(window, fixture.Space));
+        var space = device.Authority.Current.KnownSpace(fixture.Space);
+        Assert.DoesNotContain(space.Tabs, tab => tab.Id == start);
+        Assert.DoesNotContain(space.Stops(), row => row.Members.Contains(fixture.OpenInFolder));
+    }
+
     [Fact]
     public void TakingBackAClearReopensItsTabsWhereTheyStoodInTheirFolderAndSplit() {
         var fixture = new BatchSpace();
