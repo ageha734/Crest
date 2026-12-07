@@ -141,6 +141,13 @@ final class BrowserPictureInPictureWindow: NSPanel {
     /// The least room between the playback controls and the groups above and
     /// below them.
     private static let controlGap: CGFloat = CrestSpacing.extraSmall
+    /// The events whose position the controls and the drag act on.
+    private static let pointerEvents: Set<NSEvent.EventType> = [
+        .leftMouseDown, .leftMouseUp, .leftMouseDragged,
+        .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+        .otherMouseDown, .otherMouseUp, .otherMouseDragged,
+        .mouseMoved, .scrollWheel,
+    ]
 
     // MARK: - Variables
 
@@ -175,7 +182,11 @@ final class BrowserPictureInPictureWindow: NSPanel {
 
     var restingFrame: CGRect { isPresenting || frameAnimation != nil ? destination : frame }
 
-    override var canBecomeKey: Bool { true }
+    /// The player takes the keyboard only from someone already in Crest, as
+    /// through the Window menu. Pressing its controls from another app, or a
+    /// window manager that focuses the window under the pointer, leaves the
+    /// keyboard with the app in use.
+    override var canBecomeKey: Bool { NSApp.isActive }
     override var canBecomeMain: Bool { false }
 
     // MARK: - Initializers
@@ -571,6 +582,18 @@ final class BrowserPictureInPictureWindow: NSPanel {
     }
 
     // MARK: - Actions - Pointer
+
+    /// Drops pointer events that carry no position. A window manager that
+    /// focuses the window under the pointer posts a press and release without
+    /// one; delivered, they cancel a control's press, end a drag or resize a
+    /// few points in, and send the next click to the wrong view.
+    override func sendEvent(_ event: NSEvent) {
+        if Self.pointerEvents.contains(event.type) {
+            let location = event.locationInWindow
+            guard location.x.isFinite, location.y.isFinite else { return }
+        }
+        super.sendEvent(event)
+    }
 
     private func isResizePoint(_ point: CGPoint) -> Bool {
         let edges = resizeEdges(at: point)

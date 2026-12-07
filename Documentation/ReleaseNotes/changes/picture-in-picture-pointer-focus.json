@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "picture-in-picture-window-manager-presses",
+      "category": "fixed",
+      "message": "Picture in Picture's controls, dragging and resizing keep working with window managers that focus the window under the pointer.",
+      "platforms": ["mac"]
+    },
+    {
+      "id": "picture-in-picture-keeps-keyboard-with-app",
+      "category": "fixed",
+      "message": "Using Picture in Picture's controls from another app leaves the keyboard with that app.",
+      "platforms": ["mac"]
+    }
+  ]
+}
