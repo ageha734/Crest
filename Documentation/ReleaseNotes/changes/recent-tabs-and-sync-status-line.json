@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "sync-settings-status-separator",
+      "category": "fixed",
+      "message": "In Settings › Sync on iPhone and iPad, the line under Status runs the full width of the row.",
+      "platforms": ["ios"]
+    },
+    {
+      "id": "palette-recent-tabs-stay-current",
+      "category": "fixed",
+      "message": "An open palette's Recent Tabs now update when a tab is closed, opened or renamed in another window or on another device, instead of offering to switch to a tab that's gone.",
+      "platforms": ["mac", "ios"]
+    }
+  ]
+}

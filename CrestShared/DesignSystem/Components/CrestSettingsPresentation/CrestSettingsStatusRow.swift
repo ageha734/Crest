@@ -23,6 +23,9 @@ struct CrestSettingsStatusRow<Status: View>: View {
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // A status shown as a label would otherwise start the row's separator
+        // at its own title, partway across the row.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
 
