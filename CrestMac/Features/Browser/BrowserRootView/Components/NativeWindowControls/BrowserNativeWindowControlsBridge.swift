@@ -4,11 +4,13 @@ struct BrowserNativeWindowControlsBridge: NSViewRepresentable {
     let isVisible: Bool
     var sidebarOnRight = false
     var sidebarWidth: CGFloat = BrowserChromeLayout.sidebarIdealWidth
+    var sidebarInset: CGFloat = 0
 
     func makeNSView(context: Context) -> BrowserNativeWindowControlsHostView {
         let view = BrowserNativeWindowControlsHostView()
         view.sidebarOnRight = sidebarOnRight
         view.sidebarWidth = sidebarWidth
+        view.sidebarInset = sidebarInset
         view.isVisible = isVisible
         return view
     }
@@ -18,6 +20,7 @@ struct BrowserNativeWindowControlsBridge: NSViewRepresentable {
         context: Context
     ) {
         nsView.sidebarWidth = sidebarWidth
+        nsView.sidebarInset = sidebarInset
         nsView.isVisible = isVisible
         guard nsView.sidebarOnRight != sidebarOnRight else {
             nsView.applyBrowserChrome()

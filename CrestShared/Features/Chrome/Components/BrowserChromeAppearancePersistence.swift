@@ -1,18 +1,22 @@
 import SwiftUI
 
-/// Supplies the window's own corner at the scene boundary. The device's border
-/// and sidebar side reach the views that draw them from
-/// ``BrowserDeviceAppearanceStore``, so changing them never changes a window's
-/// environment.
+/// Supplies the window's own corner, and where its own buttons are centred, at
+/// the scene boundary. The device's border and sidebar side reach the views
+/// that draw them from ``BrowserDeviceAppearanceStore``, so changing them never
+/// changes a window's environment.
 struct BrowserChromeAppearancePersistence: ViewModifier {
     /// The corner radius of the window this scene fills, which the page frame
     /// follows on Mac.
     @State private var windowCornerRadius: CGFloat?
+    /// How far below its top the window this scene fills centres its own
+    /// buttons, which the bars beside them follow on Mac.
+    @State private var windowControlsCenterY: CGFloat?
     @State private var isWindowFullScreen = false
 
     func body(content: Content) -> some View {
         content
             .environment(\.browserWindowCornerRadius, isWindowFullScreen ? nil : windowCornerRadius)
+            .environment(\.browserWindowControlsCenterY, isWindowFullScreen ? nil : windowControlsCenterY)
             #if os(macOS)
                 .readsWindowCornerRadius { radius in
                     windowCornerRadius = radius
@@ -21,6 +25,9 @@ struct BrowserChromeAppearancePersistence: ViewModifier {
                 // window, so whether it is full screen comes from AppKit.
                 .background {
                     BrowserWindowFullScreenBridge(isFullScreen: $isWindowFullScreen).accessibilityHidden(true)
+                }
+                .background {
+                    BrowserWindowControlsCenterBridge(centerY: $windowControlsCenterY).accessibilityHidden(true)
                 }
             #endif
     }

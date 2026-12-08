@@ -131,4 +131,10 @@ extension EnvironmentValues {
     /// framed page follows on Mac. A full-screen window has none, and only the
     /// Mac measures its window.
     @Entry var browserWindowCornerRadius: CGFloat? = nil
+
+    /// How far below the top of the window a view is in the window's own
+    /// buttons are centred, as AppKit lays them out, which the bars beside
+    /// them share. Nil where the window shows none: in full screen, until the
+    /// window has laid them out, and off the Mac.
+    @Entry var browserWindowControlsCenterY: CGFloat? = nil
 }

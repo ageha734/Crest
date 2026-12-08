@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "sidebar-controls-on-window-buttons-line",
+      "category": "fixed",
+      "message": "The sidebar button, back, forward and reload line up with the window's close, minimize and zoom buttons, in a floating sidebar too, and so do the Space manager's title and buttons. With the sidebar on the right, the sidebar button no longer covers the close button.",
+      "platforms": ["mac"]
+    }
+  ]
+}

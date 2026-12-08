@@ -57,6 +57,9 @@ final class BrowserNativeWindowControlsHostView: NSView {
     /// straight at their destination then would cut the move short.
     private var isMovingControls = false
     var sidebarWidth: CGFloat = BrowserChromeLayout.sidebarIdealWidth
+    /// How far the sidebar stands in from its side of the window: a floating
+    /// card's inset, or none while docked.
+    var sidebarInset: CGFloat = 0
     var isVisible = true {
         didSet {
             guard isVisible != oldValue else { return }
@@ -150,7 +153,8 @@ final class BrowserNativeWindowControlsHostView: NSView {
             (onRight ?? sidebarOnRight)
             ? window.styleMask.windowControlsSidebarOffset(
                 windowWidth: window.contentView?.bounds.width ?? bounds.width,
-                sidebarWidth: sidebarWidth
+                sidebarWidth: sidebarWidth,
+                sidebarInset: sidebarInset
             ) : 0
         for type in Self.buttonTypes {
             guard let button = window.standardWindowButton(type), let parent = button.superview else { continue }
