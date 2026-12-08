@@ -98,12 +98,14 @@ public sealed class PaletteOpening {
     internal PaletteKeyChoice Choice(CommitPalettePick pick, PaletteAddressTarget target) =>
         new(Modifiers, this, move(pick with { Opening = this }, target));
 
-    /// Runs the opening's operation inside the current turn.
+    /// Runs the opening's operation inside the current turn. Once the origin changed, the address opens in a new tab
+    /// of the origin's window and Space instead, behind the tab it shows when the opening opens behind.
     internal void Apply(CommitPalettePick pick, PaletteAddressTarget target, PaletteCommitContext context) {
         if (open is null || pick.Origin.Surface.OpensNatively
             || Modifiers != ShortcutModifiers.None && !IsAlternate(context.App.Device.Platform, pick.Origin))
             throw new Rejected(new PaletteOpeningUnavailable(this));
-        open(pick, target, context);
+        if (context.SourceChanged) pick.OpenInNewTab(target, context, shows: this != BackgroundTab);
+        else open(pick, target, context);
     }
 
     #endregion

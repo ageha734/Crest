@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "new-tab-typing-and-return",
+      "category": "fixed",
+      "message": "Keys typed on a keyboard right after opening a new tab on iPhone and iPad all reach the field in order, even straight after launch, and Return or a tapped result opens what you typed or says why it can’t.",
+      "platforms": ["ios"]
+    },
+    {
+      "id": "new-tab-own-start-page-per-window",
+      "category": "fixed",
+      "message": "A new tab in a second window opens a Start Page of its own, so what you type there opens in that window and the other window keeps its Start Page."
+    },
+    {
+      "id": "palette-pick-opens-after-window-changes",
+      "category": "fixed",
+      "message": "An address or search picked in the command palette after its window moved to another tab or page opens in a new tab of that window, instead of not opening."
+    }
+  ]
+}

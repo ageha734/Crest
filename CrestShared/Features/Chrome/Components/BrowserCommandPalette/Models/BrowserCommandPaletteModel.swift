@@ -60,6 +60,10 @@ final class BrowserCommandPaletteModel {
     private var sequence = 0
     private var shownSequence = 0
     private var isClosed = false
+    /// Whether the palette closed because its window stopped showing what it
+    /// speaks for, rather than being dismissed. A palette left in place, as a
+    /// Start Page's field is, opens again once its window shows that again.
+    @ObservationIgnored private var isClosedForSource = false
     private var installsRankedEntry = false
     @ObservationIgnored var applyCompletion: ((String, NSRange) -> Void)?
     /// Replaces the field's text, as entering or leaving a scope does.
@@ -69,6 +73,9 @@ final class BrowserCommandPaletteModel {
     /// A key pressed before the answer to what was typed arrived, and the
     /// wait after which the palette asks for that answer on the main thread.
     @ObservationIgnored private var waitingKey: (() -> Void)?
+    /// Whether the waiting key picks a row, as Return and a click do, so a
+    /// palette that cannot answer what was typed says so instead.
+    @ObservationIgnored private var waitingKeyPicks = false
     @ObservationIgnored private var keyWaitTask: Task<Void, Never>?
     /// Where the pointer last stood over the palette, in window coordinates,
     /// on a row or off them, or nil until the palette hears of it.
@@ -85,7 +92,7 @@ final class BrowserCommandPaletteModel {
     @ObservationIgnored private let pasteboard: String?
     /// What the field held when the palette opened: nothing for a new tab, or
     /// the address of the page the window shows.
-    @ObservationIgnored private let openedWith: String
+    @ObservationIgnored let openedWith: String
 
     private let suggestionDebounce: Duration
     private let fetchSuggestions: @Sendable (URL) async throws -> Data
@@ -265,7 +272,8 @@ final class BrowserCommandPaletteModel {
             selectedResultIndex = 0
             requestAnswer()
         } else if !installsRankedEntry, couldPropose != completionEditing.canPropose(for: query) {
-            dropWaitingKey()
+            // The text is the same, so a key waiting for its answer, such as
+            // Return, waits for this one instead.
             requestAnswer()
         }
     }
@@ -314,7 +322,7 @@ final class BrowserCommandPaletteModel {
     func pressReturn(modifiers: EventModifiers = []) {
         guard canAct else { return refuseUnavailable() }
         let mask = ShortcutModifiers(paletteModifiers: modifiers)
-        waitForAnswer { [weak self] in self?.activateSelectedResult(modifiers: mask) }
+        waitForAnswer(picks: true) { [weak self] in self?.activateSelectedResult(modifiers: mask) }
     }
 
     /// Down moves to the next row, once the answer to what was typed arrived.
@@ -332,15 +340,16 @@ final class BrowserCommandPaletteModel {
     /// The answer comes off the main thread; after a short wait the palette
     /// asks for it on the main thread instead, so a key never acts on rows
     /// that answer an earlier keystroke, such as the search for half a typed
-    /// address. A key whose text has no answer, or that the person typed past,
-    /// does nothing.
-    private func waitForAnswer(_ key: @escaping () -> Void) {
+    /// address. A key the person typed past does nothing; a pick whose text
+    /// has no answer says so.
+    private func waitForAnswer(picks: Bool = false, _ key: @escaping () -> Void) {
         guard !isClosed, isCompletionSourceAvailable else { return }
         guard shownSequence != sequence else {
             key()
             return
         }
         waitingKey = key
+        waitingKeyPicks = picks
         keyWaitTask?.cancel()
         keyWaitTask = Task { [weak self] in
             try? await Task.sleep(for: Self.keyWait)
@@ -352,6 +361,14 @@ final class BrowserCommandPaletteModel {
     private func dropWaitingKey() {
         keyWaitTask?.cancel()
         waitingKey = nil
+    }
+
+    /// Drops the waiting key because what was typed has no answer: a waiting
+    /// pick tells the person it did not open, for `reason`.
+    private func failWaitingKey(_ reason: String) {
+        let picks = waitingKey != nil && waitingKeyPicks
+        dropWaitingKey()
+        if picks { refuse(reason) }
     }
 
     private func runWaitingKey() {
@@ -477,7 +494,11 @@ final class BrowserCommandPaletteModel {
     }
 
     private func activateSelectedResult(modifiers: ShortcutModifiers) {
-        guard items.indices.contains(selectedResultIndex) else { return }
+        guard items.indices.contains(selectedResultIndex) else {
+            // Return on typed text with no row to run says so.
+            if !query.isEmpty { refuse("noRows") }
+            return
+        }
         activate(items[selectedResultIndex], modifiers: modifiers)
     }
 
@@ -485,13 +506,19 @@ final class BrowserCommandPaletteModel {
         activate(item, modifiers: heldModifiers)
     }
 
-    /// Runs `item` while its rows answer what was typed; a row from an
-    /// earlier answer, or one picked mid-composition, does nothing. A row the
-    /// palette can no longer act on says so.
+    /// Runs `item` once the rows answer what was typed: a row picked while
+    /// the answer to a newer keystroke is on its way runs as that answer has
+    /// it, and one that answer no longer has says so. A row picked
+    /// mid-composition does nothing, since the rows catch up once the text is
+    /// committed. A row the palette can no longer act on says so.
     private func activate(_ item: BrowserCommandPaletteItem, modifiers: ShortcutModifiers) {
         guard canAct else { return refuseUnavailable() }
-        guard isCurrent, items.indices.contains(item.index), items[item.index] == item else { return }
-        choice(for: item, modifiers: modifiers).move.perform(on: self)
+        guard !completionEditing.isComposing else { return }
+        waitForAnswer(picks: true) { [weak self] in
+            guard let self else { return }
+            guard let current = items.first(where: { $0.id == item.id }) else { return refuse("rowGone") }
+            choice(for: current, modifiers: modifiers).move.perform(on: self)
+        }
     }
 
     private func choice(for item: BrowserCommandPaletteItem, modifiers: ShortcutModifiers) -> PaletteKeyChoice {
@@ -501,15 +528,18 @@ final class BrowserCommandPaletteModel {
     func appear() {
         if isClosed {
             isClosed = false
+            isClosedForSource = false
             requestAnswer()
         } else if let frame {
             scheduleSuggestions(for: frame, revision: sequence)
         }
     }
 
+    /// Asks again for the rows of what was typed, as the preferences or
+    /// catalogs they rank by change. A key waiting for an answer waits for
+    /// this one, which answers the same text.
     func refreshRankedResults() {
         guard !isClosed, isCompletionSourceAvailable else { return }
-        dropWaitingKey()
         requestAnswer()
     }
 
@@ -528,11 +558,24 @@ final class BrowserCommandPaletteModel {
         items = []
         if let surface = origin?.surface, surface != .embedded, surface != .preview {
             dismissAction()
+        } else {
+            isClosedForSource = true
         }
+    }
+
+    /// Opens a palette left in place again once its window shows what it
+    /// speaks for again, as a Start Page's field kept behind a Space's lock
+    /// does once the Space unlocks.
+    func sourceBecameAvailable() {
+        guard isClosed, isClosedForSource else { return }
+        isClosed = false
+        isClosedForSource = false
+        requestAnswer()
     }
 
     func close() {
         isClosed = true
+        isClosedForSource = false
         answerTask?.cancel()
         dropWaitingKey()
         invalidateURLCompletion()
@@ -564,10 +607,10 @@ final class BrowserCommandPaletteModel {
 
     /// Refuses a pick the palette cannot act on now because it no longer
     /// speaks for what its window shows. One that arrives after the palette
-    /// closed, as a second Return after a pick does, is only logged: nothing
-    /// it offered is left to open.
+    /// was dismissed, as a second Return after a pick does, is only logged:
+    /// nothing it offered is left to open.
     private func refuseUnavailable() {
-        guard !isClosed else { return logRefusal("closed") }
+        guard !isClosed || isClosedForSource else { return logRefusal("closed") }
         refuse("sourceUnavailable")
     }
 
@@ -650,7 +693,7 @@ final class BrowserCommandPaletteModel {
 
     private func answerSynchronously() {
         guard let question = question(), isCompletionSourceAvailable else {
-            dropWaitingKey()
+            failWaitingKey("sourceUnavailable")
             return
         }
         answerTask?.cancel()
@@ -751,7 +794,7 @@ final class BrowserCommandPaletteModel {
     }
 
     private func answerRefused(_ rejection: Rejection) {
-        dropWaitingKey()
+        failWaitingKey(DiagnosticLog.describe(rejection))
         switch rejection {
         case .paletteProviderUnavailable where activeProvider != nil:
             leaveScope()
@@ -798,14 +841,14 @@ extension BrowserCommandPaletteModel: PaletteMovePerformer {
     }
 
     func paletteCommandMove(_ value: PaletteCommandMove) {
-        guard commands?.perform(value.command) == true else { return }
+        guard commands?.perform(value.command) == true else { return refuse("commandUnavailable") }
         finish(value.remember)
     }
 
     func paletteSettingsMove(_ value: PaletteSettingsMove) {
         guard let destination = BrowserSettingsDestination.all.first(where: { $0.name == value.destination.name }),
             commands?.openSettings(destination) == true
-        else { return }
+        else { return refuse("settingsUnavailable") }
         finish(value.remember)
     }
 
@@ -816,7 +859,9 @@ extension BrowserCommandPaletteModel: PaletteMovePerformer {
     }
 
     func paletteNativeOpenMove(_ value: PaletteNativeOpenMove) {
-        guard value.origin == origin, isCurrent, let url = URL(address: value.address) else { return }
+        guard value.origin == origin, isCurrent, let url = URL(address: value.address) else {
+            return refuse("stalePick")
+        }
         let fallbackInput = value.httpFallback == nil ? nil : query
         let opened: Bool
         if let source = availableSourceAssignment {
@@ -824,13 +869,13 @@ extension BrowserCommandPaletteModel: PaletteMovePerformer {
         } else {
             opened = availableDestination?.openURL(url, fallbackInput: fallbackInput) == true
         }
-        guard opened else { return }
+        guard opened else { return refuse("quickWindowUnavailable") }
         finish(value.remember)
     }
 
     func paletteSpaceMove(_ value: PaletteSpaceMove) {
         if origin?.surface == .detached {
-            guard commands?.switchSpace(value.spaceID) == true else { return }
+            guard commands?.switchSpace(value.spaceID) == true else { return refuse("spaceUnavailable") }
             finish(value.commit.remember)
         } else {
             paletteCommitMove(PaletteCommitMove(commit: value.commit))
@@ -840,9 +885,9 @@ extension BrowserCommandPaletteModel: PaletteMovePerformer {
     func paletteCommitMove(_ value: PaletteCommitMove) {
         let commit = value.commit
         guard canAct else { return refuseUnavailable() }
-        guard commit.origin == origin, isCurrent else { return }
+        guard commit.origin == origin, isCurrent else { return refuse("stalePick") }
         if origin?.surface == .detached {
-            guard takeDetachedPick(commit.target) else { return }
+            guard takeDetachedPick(commit.target) else { return refuse("detachedPickUnavailable") }
             finish(commit.remember)
             return
         }

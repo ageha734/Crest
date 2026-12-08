@@ -15,13 +15,31 @@ public sealed record CommitPalettePick(PaletteOrigin Origin, string Text, Palett
 
     /// Checks the live source, commits once, then learns in the original Space.
     internal override IReadOnlyList<Change> Route(CrestApp app) => app.Turn(changes => {
-        var (_, workspace, space) = app.Device.PaletteSource(Origin, app.Pages, followsWindow: true, allowsLocked: false);
-        var context = new PaletteCommitContext(app, changes, workspace, space);
+        var context = Source(app, changes);
         if (Remember is { } remember && (remember.Origin != Origin || remember.Text != Text || !Target.AllowsMemory(remember, context)))
             throw new Rejected(new PaletteSourceChanged(Origin.WindowId));
         Target.Apply(this, context);
         Remember?.Record(app.Device, app.Clock.Now);
+        app.Device.Committed(this);
     });
+
+    /// The live source. An address picked after its window changed the tab or page it ranked in still has its window
+    /// and Space while they stay open and unlocked, as a source that changed. A tab, Space or archived row, a pick
+    /// from a palette that opens natively or stands in for a remembered tab, and the pick this device just committed
+    /// stay refused, so a repeated Return never opens a second tab. So does an address for a tab that closed, unless
+    /// the palette opens a new tab, which never needed the tab it opened over.
+    private PaletteCommitContext Source(CrestApp app, ChangeFeed changes) {
+        try {
+            var (_, workspace, space) = app.Device.PaletteSource(Origin, app.Pages, followsWindow: true, allowsLocked: false);
+            return new(app, changes, workspace, space);
+        } catch (Rejected refused) when (refused.Rejection is PaletteSourceChanged && Target is PaletteAddressTarget
+            && !Origin.Surface.OpensNatively && !app.Device.JustCommitted(this)) {
+            var (_, workspace, space) = app.Device.PaletteSpace(Origin, allowsLocked: false);
+            if (!Origin.Surface.StartsNewTab && Origin.TabId is { } tab && !space.Tabs.Any(candidate => candidate.Id == tab))
+                throw new Rejected(new UnknownTab(tab));
+            return new(app, changes, workspace, space, SourceChanged: true);
+        }
+    }
 
     #endregion
 
@@ -76,8 +94,12 @@ public sealed record CommitPalettePick(PaletteOrigin Origin, string Text, Palett
             // the Start Page's card, as after closing a tab; its field loads there. The tab takes the address at
             // once, as a Start Page without a page does, so the window shows the page loading instead of keeping
             // the Start Page up until the engine reports where the load landed.
-            if (!Origin.Surface.RequiresStartPage || shown.WindowId != Origin.WindowId || shown.SpaceId != Origin.SpaceId)
-                throw new Rejected(new PaletteSourceChanged(Origin.WindowId));
+            // A page another window or Space shows stays there, so the address opens in a new tab of this window.
+            if (!Origin.Surface.RequiresStartPage || shown.WindowId != Origin.WindowId || shown.SpaceId != Origin.SpaceId) {
+                if (app.Device.JustCommitted(this)) throw new Rejected(new PaletteSourceChanged(Origin.WindowId));
+                OpenInNewTab(target, context, shows: true);
+                return;
+            }
             new NavigateTab(workspaceId, Origin.SpaceId, tabId, target.Address) { HoldsAddress = true }.Commit(app, context.Changes);
             LoadInPage(shown, target, context);
             return;
@@ -111,6 +133,21 @@ public sealed record CommitPalettePick(PaletteOrigin Origin, string Text, Palett
             .Commit(app, context.Changes);
         var opened = shown is { } tab && context.Space.Tabs.Any(candidate => candidate.Id == tab && candidate.IsStartPage) ? tab : fresh;
         ArmFallback(target, context, opened);
+    }
+
+    /// Opens the address in a new tab of the origin's window and Space, which the window shows when `shows`, for a
+    /// pick whose source no longer holds it. A Start Page the window shows stays as it is, since another window may
+    /// show it too.
+    internal void OpenInNewTab(PaletteAddressTarget target, PaletteCommitContext context, bool shows) {
+        if (OpenRouted(target, context, foreground: shows)) return;
+        var app = context.App;
+        var shown = app.Device.Opened(Origin.WindowId).Tab(Origin.SpaceId) is { } shownId
+            && context.Space.Tabs.Any(tab => tab.Id == shownId) ? shownId : (Guid?)null;
+        var tab = app.Ids.Next();
+        new OpenTab(context.Workspace.WorkspaceId, Origin.WindowId, Origin.SpaceId, tab,
+            new TabContent(target.Address, View: null, Title: null), TabPlacement.Current, AfterTabId: shown,
+            Shows: shows, PlacesAsNewTab: true, SavesInSavedFolder: true).Commit(app, context.Changes);
+        ArmFallback(target, context, tab);
     }
 
     /// Opens the address behind the currently shown tab.

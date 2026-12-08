@@ -225,6 +225,14 @@ internal sealed partial class Device {
         lock (gate) return open.TryGetValue(id, out var window) && window.WorkspaceId == workspaceId ? window.Snapshot() : null;
     }
 
+    /// The tabs the windows over `workspaceId` other than `windowId` show in
+    /// `spaceId`.
+    public IReadOnlySet<Guid> TabsShownElsewhere(Guid workspaceId, Guid windowId, Guid spaceId) {
+        lock (gate)
+            return open.Values.Where(window => window.WorkspaceId == workspaceId && window.Id != windowId)
+                .Select(window => window.Tab(spaceId)).OfType<Guid>().ToHashSet();
+    }
+
     /// The tabs the windows over `workspaceId` show, and those every saved
     /// window's record shows for the persistent session, which cleanup keeps.
     public IReadOnlySet<Guid> ShownTabs(Guid workspaceId) {

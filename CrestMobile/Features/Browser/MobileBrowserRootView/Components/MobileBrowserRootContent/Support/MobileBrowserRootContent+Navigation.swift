@@ -22,7 +22,10 @@ extension MobileBrowserRootContent {
         model.openURL(url)
     }
 
+    /// Opens a new tab's palette. A palette that appears holds what the
+    /// person types from now on until its field takes the keyboard.
     func beginNewTab() {
+        if commandPaletteMode != .newTab { BrowserCommandPaletteTypeahead.hold(in: paletteTypeaheadAnchor) }
         presentation.beginNewTab(in: self)
     }
 

@@ -4,9 +4,11 @@ using CrestCore.Domain;
 namespace CrestCore.Contracts;
 
 /// Shows a Start Page in a Space: the window that asked shows the Space's first
-/// open Start Page, or, when `OutsideSplits`, its first one in no split; when
-/// the Space has none, a new one, `TabId`, opens after the tab the window shows
-/// there. A window returning to a Space asks for one outside splits, so it
+/// open Start Page that no other window shows, or, when `OutsideSplits`, its
+/// first such one in no split; when the Space has none, a new one, `TabId`,
+/// opens after the tab the window shows there. A Start Page another window
+/// shows stays that window's, so what is typed in one window never loads in
+/// the other's page. A window returning to a Space asks for one outside splits, so it
 /// never lands on half of a split. When `PlacesAsNewTab`, as for a new tab the
 /// person asked for, a new Start Page goes where the app's preferences put a
 /// new tab, as `OpenTab` places one, and, while they open new tabs in their
@@ -17,18 +19,20 @@ public sealed record ShowStartPage(Guid WorkspaceId, Guid WindowId, Guid SpaceId
     bool PlacesAsNewTab = false) : SessionIntent(WorkspaceId) {
     #region Actions - Session
 
-    /// Shows the Space's first open Start Page, outside splits when asked, or
-    /// opens one after the tab the window shows there; for a new tab from a tab
-    /// in a folder, the Start Page of that folder. Showing the one it has
-    /// records its use, as showing a tab does.
+    /// Shows the Space's first open Start Page no other window shows, outside
+    /// splits when asked, or opens one after the tab the window shows there;
+    /// for a new tab from a tab in a folder, the Start Page of that folder.
+    /// Showing the one it has records its use, as showing a tab does.
     internal override SessionEdit? Edit(NativeSessionAuthority workspace, SessionTurn turn) {
         var space = workspace.Editable(turn.Basis, SpaceId);
         var followUp = new WindowFollowUp(workspace.IssuingWindow(WindowId));
         var edited = BrowserTabCollection.Restore(space);
         var shown = followUp.Window?.Tab(space.Id);
+        var elsewhere = workspace.TabsShownElsewhere(WindowId, space.Id);
         var folder = PlacesAsNewTab && shown is { } shownId && workspace.NewTabsJoinFolder(turn.Basis)
             ? space.Tabs.FirstOrDefault(tab => tab.Id == shownId)?.FolderId : null;
-        bool Reusable(TabState tab) => tab.IsStartPage && (!OutsideSplits || edited.SplitMembers(tab.Id).Count < SplitGroupState.MinimumMembers);
+        bool Reusable(TabState tab) => tab.IsStartPage && !elsewhere.Contains(tab.Id)
+            && (!OutsideSplits || edited.SplitMembers(tab.Id).Count < SplitGroupState.MinimumMembers);
         var draft = folder is { } joined ? space.Tabs.FirstOrDefault(tab => Reusable(tab) && tab.FolderId == joined)
             : space.Tabs.FirstOrDefault(tab => Reusable(tab) && !tab.Placement.IsDurable);
         if (draft is null)

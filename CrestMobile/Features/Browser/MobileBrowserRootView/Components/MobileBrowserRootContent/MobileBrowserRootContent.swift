@@ -28,6 +28,8 @@ struct MobileBrowserRootContent: View, BrowserChromeAnimating {
     @State private var siteControlsHoldSidebar = false
     @State var addressFocusRequest = 0
     @State var commandPaletteMode: BrowserCommandPaletteMode?
+    /// This browser's window, which holds keys typed for its new tabs.
+    @State var paletteTypeaheadAnchor = BrowserCommandPaletteTypeahead.Anchor()
     @State var presentedListSheet: MobileBrowserSidebarSpaceSheet?
     @State var storedRegularSidebarWidth: Double
     @State var availableRootSize = CGSize.zero
@@ -377,6 +379,7 @@ struct MobileBrowserRootContent: View, BrowserChromeAnimating {
             }
         )
         .environment(\.spacePagerPresentation, spacePagerPresentation)
+        .background { BrowserCommandPaletteTypeahead.Marker(anchor: paletteTypeaheadAnchor) }
         .focusedSceneValue(
             \.mobileBrowserCommandContext,
             commandContext

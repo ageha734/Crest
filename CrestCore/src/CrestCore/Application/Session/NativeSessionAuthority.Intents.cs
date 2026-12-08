@@ -177,6 +177,11 @@ public sealed partial class NativeSessionAuthority {
     /// open over this workspace.
     internal Window? IssuingWindow(Guid windowId) => device?.Snapshot(workspaceId, windowId);
 
+    /// The tabs the device's other windows over this workspace show in
+    /// `spaceId`, or none for a session no device shows.
+    internal IReadOnlySet<Guid> TabsShownElsewhere(Guid windowId, Guid spaceId) =>
+        device?.TabsShownElsewhere(workspaceId, windowId, spaceId) ?? new HashSet<Guid>();
+
     /// Whether the window that moves a tab to another Space follows it there,
     /// as the link preferences of the device that shows this session say, or
     /// as they start for a session no device shows.

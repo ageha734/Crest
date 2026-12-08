@@ -90,7 +90,7 @@ struct BrowserCommandPalette: View {
             fieldFrame: fieldFrame
         )
         .onChange(of: model.isCompletionSourceAvailable) { _, available in
-            if !available { model.sourceBecameUnavailable() }
+            if available { model.sourceBecameAvailable() } else { model.sourceBecameUnavailable() }
         }
         .onChange(of: model.preferences) { _, _ in model.refreshRankedResults() }
         .onChange(of: model.space?.settings.browsingPreferences) { _, _ in model.refreshRankedResults() }

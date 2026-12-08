@@ -73,10 +73,13 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
         field.refreshSuffix()
         if focused, !context.coordinator.didRequestFocus {
             context.coordinator.didRequestFocus = true
-            DispatchQueue.main.async { [weak field] in
+            DispatchQueue.main.async { [weak field, model] in
                 guard let field else { return }
-                field.becomeFirstResponder()
-                field.selectAll(nil)
+                // SwiftUI may have given the field the keyboard already, and
+                // what was typed since is the person's: only what the palette
+                // opened with is selected, so the first key replaces it.
+                if !field.isFirstResponder { field.becomeFirstResponder() }
+                if !model.openedWith.isEmpty, field.text == model.openedWith { field.selectAll(nil) }
             }
         }
     }
@@ -104,7 +107,20 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
         }
 
         func textFieldDidChangeSelection(_ textField: UITextField) { editingChanged() }
-        func textFieldDidBeginEditing(_ textField: UITextField) { editingChanged() }
+
+        /// What the person typed while the field was on its way comes first,
+        /// replacing only what the palette opened with, then their Return.
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            guard let typed = BrowserCommandPaletteTypeahead.handOver(in: textField.window) else {
+                editingChanged()
+                return
+            }
+            if !model.openedWith.isEmpty, textField.text == model.openedWith { textField.selectAll(nil) }
+            if !typed.text.isEmpty { textField.insertText(typed.text) }
+            editingChanged()
+            if typed.returns { model.pressReturn() }
+        }
+
         func textFieldDidEndEditing(_ textField: UITextField) {
             model.rejectURLCompletion()
             field?.refreshSuffix()
@@ -148,6 +164,9 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
         }.margins(.all, 0).makeContentView()
         private var renderedSuffix = ""
         private var renderedFont: UIFont?
+        /// The presses the window held for a new palette as they began,
+        /// whose other phases never reach the text system either.
+        private var heldPresses: Set<UIPress> = []
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -222,16 +241,36 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
         }
 
         /// A held modifier key shows where Return opens the selected row.
+        /// Keys pressed as a new palette replaces this one belong to the new
+        /// palette, which the window holds them for.
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let held = BrowserCommandPaletteTypeahead.take(presses, in: window)
+            heldPresses.formUnion(held)
+            let presses = presses.subtracting(held)
             model?.updateHeldModifiers(EventModifiers(event?.modifierFlags ?? []))
-            super.pressesBegan(presses, with: event)
+            if !presses.isEmpty { super.pressesBegan(presses, with: event) }
+        }
+
+        override func pressesChanged(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let presses = presses.subtracting(heldPresses)
+            if !presses.isEmpty { super.pressesChanged(presses, with: event) }
         }
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let held = presses.intersection(heldPresses)
+            heldPresses.subtract(held)
+            let presses = presses.subtracting(held)
             model?.updateHeldModifiers(
                 EventModifiers(event?.modifierFlags ?? []).subtracting(
                     EventModifiers(presses.compactMap(\.key?.modifierFlags).reduce([]) { $0.union($1) })))
-            super.pressesEnded(presses, with: event)
+            if !presses.isEmpty { super.pressesEnded(presses, with: event) }
+        }
+
+        override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let held = presses.intersection(heldPresses)
+            heldPresses.subtract(held)
+            let presses = presses.subtracting(held)
+            if !presses.isEmpty { super.pressesCancelled(presses, with: event) }
         }
 
         override func layoutSubviews() {

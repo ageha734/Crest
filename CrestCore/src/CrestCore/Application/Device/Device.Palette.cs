@@ -24,6 +24,9 @@ internal sealed partial class Device {
     /// Each persistent Space's palette memory.
     private ImmutableDictionary<Guid, PaletteMemory> paletteMemories = ImmutableDictionary<Guid, PaletteMemory>.Empty;
 
+    /// The last palette pick this device committed. Kept in memory only.
+    private CommitPalettePick? lastPick;
+
     #endregion
 
     #region Actions - Palette intents
@@ -44,6 +47,11 @@ internal sealed partial class Device {
         var before = address is not null && new WebAddress(address).Normalized is { } normalized
             ? AddressIndex.Of(space.History).Entry(normalized) : null;
         Remember(memoryId, now, memory => memory.Chose(text, destination, address, before, now, preferences.Palette.LearnsChoices));
+    }
+
+    /// Records the palette pick this device committed last.
+    internal void Committed(CommitPalettePick pick) {
+        lock (gate) lastPick = pick;
     }
 
     /// Forgets the destination from the origin Space's palette memory.
@@ -68,6 +76,11 @@ internal sealed partial class Device {
     #endregion
 
     #region Actions - Palette reading
+
+    /// Whether `pick` repeats the palette pick this device committed last.
+    internal bool JustCommitted(CommitPalettePick pick) {
+        lock (gate) return pick.Equals(lastPick);
+    }
 
     /// What the palette of `spaceId` remembers, or a memory that began after
     /// every entry of its history when it remembers nothing yet.

@@ -10,7 +10,9 @@ namespace CrestCore.Application;
 /// `Changes`: The turn's change feed.
 /// `Workspace`: The workspace owning the origin.
 /// `Space`: The validated origin Space.
-internal sealed record PaletteCommitContext(CrestApp App, ChangeFeed Changes, NativeSessionAuthority Workspace, SpaceState Space);
+/// `SourceChanged`: Whether the origin's tab or page changed after the pick ranked, while its window and Space remain.
+internal sealed record PaletteCommitContext(CrestApp App, ChangeFeed Changes, NativeSessionAuthority Workspace, SpaceState Space,
+    bool SourceChanged = false);
 
 #endregion
 

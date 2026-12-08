@@ -115,7 +115,7 @@ public sealed partial class BrowserContractsTests {
     /// shown or opened behind, is saved there and belongs to the first page it
     /// shows, while a link and a copy open among the open tabs. A tab opened
     /// for anyone else stays outside, and the Start Page a window shows on
-    /// launch is the Space's open one, wherever it sits.
+    /// launch is the Space's open one no other window shows, wherever it sits.
     [Fact]
     public void ANewTabFromATabInAFolderJoinsThatFolderAtItsEndOnlyWhenChosen() {
         var f = new BatchSpace();
@@ -179,6 +179,7 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal([f.Saved, savedPage, typed, behind], Inside(f.SavedFolder));
         Assert.Equal((TabPlacement.Saved, "https://example.com/behind"), (Held(behind).Placement, Held(behind).SavedUrl));
 
+        device.Send(new ShowTab(open, f.Space, f.Filed));
         var launched = device.Open(f.Space, (f.Space, f.Last));
         device.Send(new ShowStartPage(device.Workspace, launched, f.Space, Guid.NewGuid(), OutsideSplits: false));
         Assert.Equal(page, device.Tab(launched, f.Space));
