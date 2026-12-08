@@ -79,6 +79,9 @@ final class BrowserMacWindows {
     private var controllers: [BrowserMacWindowController] = []
     /// The content of each Quick Window open now, by its identity.
     private var quickWindows: [UUID: QuickWindow] = [:]
+    /// The windows open for windows extensions asked for, each of which
+    /// closes with the extension's window, and closes it.
+    private var extensionWindowIDs: Set<UUID> = []
     /// The windows this launch opens, held back while first-run setup stands
     /// in front of them.
     private var heldLaunch: LaunchWindowPlan?
@@ -350,11 +353,27 @@ final class BrowserMacWindows {
             cascadingFrom: NSApp.keyWindow.flatMap { browserWindowID(of: $0) == nil ? nil : $0 }, placing: place,
             activation: activation, content: { _ in application.browserWindowContent(model) },
             closed: { [weak self] controller in
-                self?.forget(controller)
-                // The core forgets a window the person closed for the next
-                // launch, and keeps the ones still open once a quit was allowed.
-                self?.application.windowCoordinator.closeWindow(controller.windowID)
+                self?.browserWindowClosed(controller)
             })
+        if request.extensionSpaceID != nil, isBrowserWindowOpen(request.id) { extensionWindowIDs.insert(request.id) }
+    }
+
+    /// Closes the window open for a window an extension asked for, which the
+    /// extension closed.
+    func closeExtensionWindow(_ id: UUID) {
+        guard extensionWindowIDs.remove(id) != nil else { return }
+        controllers.first { $0.kind.hasWindowModel && $0.windowID == id }?.window.closeAfterApproval()
+    }
+
+    /// The core forgets a window the person closed for the next launch, and
+    /// keeps the ones still open once a quit was allowed. One open for a window
+    /// an extension asked for takes the extension's window with it.
+    private func browserWindowClosed(_ controller: BrowserMacWindowController) {
+        forget(controller)
+        application.windowCoordinator.closeWindow(controller.windowID)
+        if extensionWindowIDs.remove(controller.windowID) != nil {
+            engineHost.extensionWindowClosed(controller.windowID)
+        }
     }
 
     // MARK: - Actions - Private window

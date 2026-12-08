@@ -103,6 +103,11 @@ class EngineBinding {
     // Presents the reserved window before its first tab is offered. Returns
     // false while the platform is still registering it with the core.
     virtual bool PresentWindow(const WindowPlacement& placement, bool focused) = 0;
+    // The Browser a normal window `chrome.windows.create` asked for in
+    // `window` closed: the platform closes that window if it opened it for
+    // that Browser. A window it did not open for it, as the private window,
+    // stays. A platform that leaves the window open does nothing.
+    virtual void CloseWindow(const std::string& window) {}
     // Drops the views the shell hosts beside `page`, whose WebContents the
     // binding destroys next.
     virtual void ReleasePage(const std::string& page) = 0;

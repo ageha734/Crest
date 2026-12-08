@@ -96,6 +96,14 @@ final class BrowserMacWindowCoordinator {
             windowBrowser = temporary
             state = BrowserWindowStateStore(
                 id: request.id, browser: temporary, layouts: BrowserWindowLayouts(defaults: nil))
+        } else if let spaceID = request.extensionSpaceID {
+            // A window an extension asked for starts on its Space without a
+            // tab, so none of the person's tabs moves into it, and is never
+            // kept.
+            windowBrowser = browser.makeWindowStore(
+                BrowserWindowOpening(id: request.id, showingSpaceID: spaceID, restoresTabs: false))
+            state = BrowserWindowStateStore(
+                id: request.id, browser: windowBrowser, layouts: BrowserWindowLayouts(defaults: nil))
         } else {
             // A window without a record of its own starts as the window it was
             // opened from shows.

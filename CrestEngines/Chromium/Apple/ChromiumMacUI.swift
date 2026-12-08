@@ -57,6 +57,10 @@
             shell?.presentEngineWindow(windowID, space: spaceID, focused: focused)
         }
 
+        func closeEngineWindow(_ windowID: UUID) {
+            shell?.closeEngineWindow(windowID)
+        }
+
         // MARK: - Actions - Application
 
         func deferQuit() -> Bool { ChromiumComposition.deferQuit() }

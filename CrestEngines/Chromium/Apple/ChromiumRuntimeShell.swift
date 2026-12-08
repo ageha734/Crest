@@ -16,6 +16,10 @@
             ChromiumComposition.engineHost?.disposePages([], windows: [windowID], releaseProfiles: profileIDs)
         }
 
+        func extensionWindowClosed(_ windowID: UUID) {
+            ChromiumComposition.engineHost?.extensionWindowClosed(windowID)
+        }
+
         // MARK: - Actions - Shortcuts
 
         func handleUnclaimedShortcut(_ event: NSEvent, page: BrowserPage) -> Bool {

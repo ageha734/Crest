@@ -139,6 +139,10 @@ class EnginePage final : public content::WebContentsObserver,
   // Takes the document the page already shows as committed, for a page the
   // engine opened and loaded by itself before the core adopted it.
   void AdoptCommittedDocument();
+  // The core adopted the page before the platform watches it. A document it
+  // commits until then reaches the platform when it first shows the page, as
+  // one committed before the adoption does.
+  void AwaitPlatform();
   // The token of the link staged for the page, which a closing page drops.
   std::optional<std::string> TakeStagedToken();
 
@@ -381,6 +385,9 @@ class EnginePage final : public content::WebContentsObserver,
   // The page was adopted with a committed document the platform has not
   // heard of, which it hears when it first shows the page.
   bool presents_adopted_commit_ = false;
+  // The core adopted the page and the platform does not watch it yet, so what
+  // the page presents reaches no page there.
+  bool awaits_platform_ = false;
   // The core asked whether the page may go and waits for the answer.
   bool checks_before_unload_ = false;
   // The document that agreed to go when the core last asked.

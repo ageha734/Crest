@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/platform_util.h"
@@ -40,9 +42,12 @@ constexpr base::TimeDelta kDepartureLimit = base::Seconds(2);
 
 // A Browser the engine created for itself: the Space whose tabs it opens,
 // whether the Crest window reserved for it has opened, and whether that window
-// should come to the front when it does.
+// should come to the front when it does. A normal window an extension asked
+// for names the Crest window opened for it alone (`own`): each closes with the
+// other. Any other Browser joins an open window and leaves it open.
 struct EngineBrowsers::EngineWindow {
   std::string space;
+  std::string own;
   bool presented = false;
   bool focused = true;
 };
@@ -109,17 +114,22 @@ struct EngineBrowsers::KeptBrowser final : TabStripModelObserver {
   std::string window;
   // Whether `window`'s pages of `profile` go in this Browser. A window that
   // already had a Browser for the profile keeps it, and one the engine created
-  // there later only holds its own tabs until the window adopts them.
+  // there later only holds its own tabs until the window adopts them. A
+  // window an extension created never holds them: its extension would close
+  // the person's pages with it.
   const bool holds_window_pages;
-  // Whether this Browser's tabs stay in it wherever they show: the popup an
-  // extension created, which is that extension's window even while its tab
-  // shows in a window of the person's.
+  // Whether this Browser's tabs stay in it wherever they show: a window an
+  // extension created, its popup or a normal window, which is that
+  // extension's window even while its tab shows in a window of the person's.
   const bool keeps_tabs;
   std::optional<EngineWindow> engine;
   raw_ptr<TabStripModel> strip;
   // When one of its pages was last shown or focused, in the order of every
   // Browser's: the latest of a window's Browsers holds the page in use there.
   uint64_t activated = 0;
+  // For a Browser that keeps its tabs, the window each tab showed in last; a
+  // tab no other window has shown is still in the window the Browser opened.
+  std::vector<std::pair<base::WeakPtr<content::WebContents>, std::string>> tab_windows;
 };
 
 EngineBrowsers::EngineBrowsers(EngineBinding& binding) : binding_(binding) {}
@@ -151,14 +161,18 @@ bool EngineBrowsers::MoveToWindow(content::WebContents* contents,
   if (!contents) {
     return false;
   }
-  // An extension's popup keeps its tab, so the window the extension named
-  // still holds it and closes only it; the popup shows in `window` instead.
-  if (KeptBrowser* popup = HoldingKept(contents); popup && popup->keeps_tabs) {
-    if (popup->profile != profile_id) {
+  // A window an extension created keeps its tab, so the window the extension
+  // named still holds it and closes only it; the tab shows in `window`
+  // instead.
+  if (KeptBrowser* extension_window = HoldingKept(contents); extension_window && extension_window->keeps_tabs) {
+    if (extension_window->profile != profile_id) {
       return false;
     }
-    popup->window = window;
-    popup->strip->ActivateTabAt(popup->strip->GetIndexOfWebContents(contents));
+    extension_window->window = window;
+    std::erase_if(extension_window->tab_windows,
+                  [&](const auto& shown) { return !shown.first || shown.first.get() == contents; });
+    extension_window->tab_windows.emplace_back(contents->GetWeakPtr(), window);
+    extension_window->strip->ActivateTabAt(extension_window->strip->GetIndexOfWebContents(contents));
     return true;
   }
   Browser* target = ForWindow(profile_id, window);
@@ -285,11 +299,49 @@ std::string EngineBrowsers::WindowOf(const Browser* browser) const {
 
 bool EngineBrowsers::OwnsWindow(const Browser* browser) const {
   KeptBrowser* kept = browser ? Find(browser) : nullptr;
-  return !kept || !kept->keeps_tabs;
+  if (!kept || !kept->keeps_tabs) {
+    return true;
+  }
+  return kept->engine && !kept->engine->own.empty() && kept->engine->own == kept->window;
 }
 
 void EngineBrowsers::CloseWindow(const std::string& window) {
   Close([&](const KeptBrowser& kept) { return kept.window == window; });
+}
+
+// The extension's tabs that window showed last close with it, and its Browser
+// goes with its last tab. The person's pages that window showed are the
+// Space's, as is a tab of the extension's another window shows now: they stay.
+void EngineBrowsers::CloseExtensionWindow(const std::string& window) {
+  auto found = std::find_if(kept_.begin(), kept_.end(),
+                            [&](const auto& kept) { return kept->engine && kept->engine->own == window; });
+  if (found == kept_.end() || !(*found)->strip) {
+    return;
+  }
+  KeptBrowser& kept = **found;
+  Browser* browser = kept.browser;
+  auto shown_in = [&](content::WebContents* contents) {
+    auto shown = std::find_if(kept.tab_windows.begin(), kept.tab_windows.end(),
+                              [&](const auto& entry) { return entry.first.get() == contents; });
+    return shown == kept.tab_windows.end() ? window : shown->second;
+  };
+  for (int index = kept.strip->count() - 1; index >= 0; --index) {
+    if (shown_in(kept.strip->GetWebContentsAt(index)) == window) {
+      kept.strip->DetachAndDeleteWebContentsAt(index);
+    }
+  }
+  KeptBrowser* staying = Find(browser);
+  if (!staying || !staying->strip) {
+    return;
+  }
+  if (staying->strip->empty()) {
+    BrowserManagerService::SynchronouslyDestroyBrowser(browser);
+    return;
+  }
+  // Its popup follows the tab it still shows.
+  if (content::WebContents* active = staying->strip->GetActiveWebContents()) {
+    staying->window = shown_in(active);
+  }
 }
 
 void EngineBrowsers::CloseProfile(Profile* profile) {
@@ -386,7 +438,25 @@ void EngineBrowsers::Destroyed(Browser* browser) {
   if (active_ == browser) {
     active_ = nullptr;
   }
+  // The Crest window opened for an extension's normal window goes with it,
+  // once Chromium's close has unwound: closing a Crest window closes the
+  // Browsers that belong to it.
+  const KeptBrowser* kept = Find(browser);
+  const std::string own_window =
+      kept && kept->engine && kept->engine->presented ? kept->engine->own : std::string();
   std::erase_if(kept_, [browser](const auto& kept) { return kept->browser.get() == browser; });
+  if (own_window.empty() || binding_->disposing()) {
+    return;
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<EngineBrowsers> browsers, const std::string& window) {
+                       EngineBinding::Shell* shell = browsers ? browsers->binding_->shell() : nullptr;
+                       if (shell && !browsers->binding_->disposing()) {
+                         shell->CloseWindow(window);
+                       }
+                     },
+                     weak_factory_.GetWeakPtr(), own_window));
 }
 
 bool EngineBrowsers::MayCreate(Profile* profile) {
@@ -443,17 +513,6 @@ EngineBrowsers::KeptBrowser* EngineBrowsers::WindowBrowser(const std::string& pr
   return found == kept_.end() ? nullptr : found->get();
 }
 
-// Reserves the Crest window a Browser the engine created for itself belongs
-// in, so its tabs are offered with a window the core recognizes. The window
-// opens only once a tab needs it. A profile with no Space to host it is
-// refused rather than routed into an unrelated Space; an off-the-record
-// profile belongs to the private window and is refused when that window is
-// closed.
-//
-// A normal window `chrome.windows.create` asked for gets a Crest window of its
-// own. A popup it asked for, which Chromium makes an app popup, joins the
-// window the person is using as a tab it keeps, and never holds that window's
-// other pages, which its extension could otherwise close with the popup.
 // Chromium orders its Browsers by when each last became active, and answers
 // an extension's current window from the first of them.
 void EngineBrowsers::Use(KeptBrowser& kept) {
@@ -467,11 +526,23 @@ void EngineBrowsers::Use(KeptBrowser& kept) {
   BrowserActiveStateManager::From(active_)->DidBecomeActive();
 }
 
+// Reserves the Crest window a Browser the engine created for itself belongs
+// in, so its tabs are offered with a window the core recognizes. The window
+// opens only once a tab needs it. A profile with no Space to host it is
+// refused rather than routed into an unrelated Space; an off-the-record
+// profile belongs to the private window and is refused when that window is
+// closed.
+//
+// A normal window `chrome.windows.create` asked for gets a Crest window of its
+// own, except in an off-the-record profile, whose tabs join the private window,
+// which stays the person's. A popup it asked for, which Chromium makes an app
+// popup, joins the window the person is using as a tab. Either keeps its tabs,
+// and neither holds the other pages of the window it shows in, which its
+// extension could otherwise close with its window.
 bool EngineBrowsers::Place(Browser* browser) {
   const bool requested = own_window_profile_ == browser->GetProfile();
   own_window_profile_ = nullptr;
-  const bool keeps_tabs = requested && browser->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL;
-  const bool own_window = requested && !keeps_tabs;
+  const bool own_window = requested && browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
   const EngineProfiles& profiles = binding_->Profiles();
   const std::string profile_id = profiles.IdFor(browser->GetProfile());
   if (profile_id.empty() || profiles.IsDeleting(profile_id)) {
@@ -481,9 +552,12 @@ bool EngineBrowsers::Place(Browser* browser) {
   if (!placement) {
     return false;
   }
-  const bool holds_window_pages = !keeps_tabs && !WindowBrowser(profile_id, placement->window);
-  kept_.push_back(std::make_unique<KeptBrowser>(*this, browser, profile_id, placement->window, holds_window_pages,
-                                                EngineWindow{.space = placement->space}, keeps_tabs));
+  const bool holds_window_pages = !requested && !WindowBrowser(profile_id, placement->window);
+  const bool opens_window = own_window && !browser->GetProfile()->IsOffTheRecord();
+  kept_.push_back(std::make_unique<KeptBrowser>(
+      *this, browser, profile_id, placement->window, holds_window_pages,
+      EngineWindow{.space = placement->space, .own = opens_window ? placement->window : std::string()},
+      /*keeps=*/requested));
   return true;
 }
 
@@ -529,7 +603,9 @@ void EngineBrowsers::Offer(base::WeakPtr<content::WebContents> contents, bool fo
     }
     host->engine->presented = true;
   }
-  if (host && host->keeps_tabs && host->engine && !host->engine->focused) {
+  // A popup opened with `focused: false` waits behind the person's tab; a
+  // normal window shows its tab in its own window either way.
+  if (host && host->keeps_tabs && host->engine && host->engine->own.empty() && !host->engine->focused) {
     foreground = false;
   }
   binding.Offer(contents.get(), host ? host->window : std::string(),

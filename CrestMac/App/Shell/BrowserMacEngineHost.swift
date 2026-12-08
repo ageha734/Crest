@@ -14,6 +14,11 @@ protocol BrowserMacEngineHost: AnyObject {
     /// can show.
     func windowClosed(_ windowID: UUID, releasingProfiles profileIDs: [UUID])
 
+    /// The person closed the window open for a window an extension asked
+    /// for: the extension's window closes too. The person's pages it showed
+    /// stay.
+    func extensionWindowClosed(_ windowID: UUID)
+
     /// Offers a key equivalent no Crest command claimed to the engine for
     /// `page`, the page in front, such as an extension's shortcut. Answers
     /// whether the engine took it.

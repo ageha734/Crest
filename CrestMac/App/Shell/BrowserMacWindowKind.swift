@@ -28,8 +28,8 @@ struct BrowserMacWindowKind: Hashable {
         minimumContentSize: browserMinimumContentSize,
         sizingOptions: [],
         savesFrame: true, hasWindowModel: true, hasPageRow: true)
-    /// A browser window over a torn-off tab's own workspace, placed where the
-    /// tab was dropped and never kept.
+    /// A browser window never kept: one over a torn-off tab's own workspace,
+    /// placed where the tab was dropped, or one an extension asked for.
     static let temporary = BrowserMacWindowKind(
         name: "temporary", title: ProductIdentity.name, styleMask: browsingStyle, hidesTitle: true,
         contentSize: browserContentSize,
@@ -137,7 +137,7 @@ struct BrowserMacWindowKind: Hashable {
 
     /// The kind of the browser window `request` opens.
     static func browsing(_ request: BrowserMacWindowRequest) -> BrowserMacWindowKind {
-        request.kind == .temporary ? temporary : browser
+        request.kind == .temporary || request.extensionSpaceID != nil ? temporary : browser
     }
 
     /// A new window of this kind, identified by `windowID` unless the kind has

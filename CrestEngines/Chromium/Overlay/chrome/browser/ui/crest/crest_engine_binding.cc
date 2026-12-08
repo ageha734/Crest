@@ -634,6 +634,7 @@ void EngineBinding::Adopt(const engine::AdoptOfferedPage& adoption) {
                                                                       .window_id = adoption.window_id,
                                                                       .restore_state = std::nullopt}))
                           .first->second;
+  page.AwaitPlatform();
   Live(page, contents);
   // A held window's link goes ahead in the page the core adopted.
   ReleaseHeldWindow(contents->GetWeakPtr());

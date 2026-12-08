@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "extension-normal-window",
+      "category": "fixed",
+      "message": "Windows that extensions open show their page, leave your tabs where they are, and close completely when the extension closes them.",
+      "platforms": ["mac"]
+    }
+  ]
+}

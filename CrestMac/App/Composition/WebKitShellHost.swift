@@ -16,6 +16,8 @@ final class WebKitShellHost: BrowserMacEngineHost {
 
     func windowClosed(_ windowID: UUID, releasingProfiles profileIDs: [UUID]) {}
 
+    func extensionWindowClosed(_ windowID: UUID) {}
+
     // MARK: - Actions - Shortcuts
 
     func handleUnclaimedShortcut(_ event: NSEvent, page: BrowserPage) -> Bool { false }

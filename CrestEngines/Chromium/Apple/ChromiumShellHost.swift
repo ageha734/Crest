@@ -23,6 +23,10 @@
             host.disposePages([], windows: [windowID], releaseProfiles: profileIDs)
         }
 
+        func extensionWindowClosed(_ windowID: UUID) {
+            host.extensionWindowClosed(windowID)
+        }
+
         // MARK: - Actions - Shortcuts
 
         /// Offers the chord to the extensions installed in the page's own

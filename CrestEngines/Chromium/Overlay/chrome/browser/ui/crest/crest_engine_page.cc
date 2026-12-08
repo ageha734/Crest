@@ -650,6 +650,7 @@ void EnginePage::DidFinishNavigation(content::NavigationHandle* navigation) {
     }
     Committed(PresentedURL(committed));
   }
+  presents_adopted_commit_ |= awaits_platform_;
   Present(engine::PageNavigationCommitted{
       .page_id = id_, .url = PresentedURL(committed), .is_loading = web_contents()->IsLoading()});
   NotePasswordControl();
@@ -693,6 +694,14 @@ void EnginePage::AdoptCommittedDocument() {
     PublishIcon(entry->GetFavicon().image, entry->GetFavicon().url);
   }
   StateChanged();
+}
+
+// A window an extension creates loads its page while the platform opens the
+// window it shows in, so the page can commit after the core adopts it and
+// before the platform follows it. The platform hears that document when it
+// first shows the page, too.
+void EnginePage::AwaitPlatform() {
+  awaits_platform_ = true;
 }
 
 void EnginePage::DidStartLoading() {
@@ -1331,6 +1340,7 @@ void EnginePage::PresentView() {
 }
 
 void EnginePage::Watch() {
+  awaits_platform_ = false;
   if (phase_ != Phase::kLive || !web_contents()) {
     return;
   }
@@ -1578,6 +1588,7 @@ bool EnginePage::Answer(const engine::ShowPage&) {
   web_contents()->WasShown();
   web_contents()->Focus();
   binding_->Browsers().Activate(web_contents());
+  awaits_platform_ = false;
   if (std::exchange(presents_adopted_commit_, false)) {
     Present(engine::PageNavigationCommitted{.page_id = id_,
                                             .url = PresentedURL(web_contents()->GetLastCommittedURL()),
