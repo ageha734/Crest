@@ -33,6 +33,9 @@ struct BrowserSpaceManager: View {
         let shows = browser.showsSpaceManager
         let isPresented = state.isPresented
         ZStack {
+            if isPresented {
+                BrowserSpaceManagerWindowGround(state: state)
+            }
             if isPresented || keepsBoard {
                 BrowserSpaceManagerBoardOverlay(model: model, drag: drag, state: state, isPresented: isPresented)
             }
@@ -113,6 +116,22 @@ struct BrowserSpaceManager: View {
     }
 }
 
+/// The Space manager's ground wherever no card covers it: it moves the
+/// window, as the window's ground does. It lies under the board, so every
+/// card, row and button on the board takes the pointer before it, and it reads
+/// `covers` alone, so the Space manager does not re-evaluate as the crossfade
+/// progresses.
+private struct BrowserSpaceManagerWindowGround: View {
+    let state: BrowserSpaceManagerState
+
+    var body: some View {
+        BrowserWindowTitleBarSurface()
+            .ignoresSafeArea()
+            .allowsHitTesting(state.covers)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Hosts the Space manager's canvas ground and Space board while reading
 /// `covers`, `showsBoard`, and `hidesWindow` inside this layer alone so
 /// `BrowserSpaceManager` and `BrowserSpaceBoard` do not re-evaluate as the
@@ -151,8 +170,9 @@ private struct BrowserSpaceManagerBoardOverlay: View {
     }
 }
 
-/// Hosts the Space manager's title bar chrome and Escape handler while isolating
-/// `state.covers` observation from the board below.
+/// Hosts the Space manager's bar and Escape handler over the board while
+/// isolating `state.covers` observation from the board below. Only the bar
+/// takes the pointer here; the rest of the window is the board's.
 private struct BrowserSpaceManagerChromeOverlay: View {
     let model: BrowserRootModel
     let state: BrowserSpaceManagerState
@@ -161,17 +181,9 @@ private struct BrowserSpaceManagerChromeOverlay: View {
     let close: () -> Void
 
     var body: some View {
-        let covers = state.covers
         ZStack {
-            // Wherever no card covers the ground, it moves the window, as
-            // the window's ground does.
-            BrowserWindowTitleBarSurface()
-                .ignoresSafeArea()
-                .allowsHitTesting(covers)
-                .accessibilityHidden(true)
-                .zIndex(-1)
             BrowserSpaceManagerBar(model: model, addSpace: addSpace, done: done)
-                .opacity(covers ? 1 : 0)
+                .opacity(state.covers ? 1 : 0)
                 .frame(maxHeight: .infinity, alignment: .top)
             BrowserSpaceManagerKeys(close: close)
                 .frame(width: 0, height: 0)
