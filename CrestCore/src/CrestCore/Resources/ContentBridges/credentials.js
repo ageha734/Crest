@@ -42,6 +42,8 @@
   let trackedField = null;
   let trackedFieldRect = null;
   let watchedFill = null;
+  let pendingFocus = null;
+  let focusTimer = 0;
   let lastSubmissionFingerprint = "";
   let lastSubmissionTime = 0;
   let observeRoot = () => {};
@@ -52,10 +54,10 @@
 
   const isVisible = (element) => {
     if (!isControl(element) || element.disabled) return false;
-    const style = getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return false;
     const rect = element.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    if (!(rect.width > 0 && rect.height > 0)) return false;
+    const style = getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity) !== 0;
   };
 
   // Where the field sits in this frame's own viewport, in CSS pixels.
@@ -152,7 +154,7 @@
     node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement;
 
   const inputFromEvent = (event) =>
-    pathOf(event).find(isControl) || (isControl(event.target) ? event.target : null);
+    isControl(event.target) ? event.target : (pathOf(event).find(isControl) || null);
 
   const idFor = (root) => {
     let id = idsByRoot.get(root);
@@ -179,14 +181,14 @@
   // month or password field, a select or a text area for addresses
   // and cards, or a hidden field the page declares to hold the
   // username, as a change-password form does.
-  const fillableTypes = ["text", "email", "tel", "number", "month"];
+  const fillableTypes = new Set(["text", "email", "tel", "number", "month"]);
   const isReadable = (input) => {
     if (input instanceof HTMLSelectElement) return !input.disabled;
     if (input instanceof HTMLTextAreaElement) return !input.disabled && !input.readOnly;
     if (!(input instanceof HTMLInputElement) || input.disabled) return false;
     if (input.type === "hidden") return /(^|\s)(username|email)(\s|$)/.test(autocompleteOf(input));
     if (input.readOnly) return false;
-    return fillableTypes.includes(input.type) || isPassword(input);
+    return fillableTypes.has(input.type) || isPassword(input);
   };
 
   const typeOf = (input) =>
@@ -253,9 +255,13 @@
   // other scope reads the inputs inside it.
   const read = (root) => {
     const controls = root instanceof HTMLFormElement ? root.elements : root.querySelectorAll("input, select, textarea");
-    const inputs = Array.from(controls)
-      .filter((input) => isReadable(input) && rootFor(input) === root)
-      .slice(0, maximumFields);
+    const inputs = [];
+    for (const input of controls) {
+      if (isReadable(input) && rootFor(input) === root) {
+        inputs.push(input);
+        if (inputs.length >= maximumFields) break;
+      }
+    }
     const formID = idFor(root);
     const readingID = nextReadingID++;
     const fields = inputs.map(describe);
@@ -445,7 +451,16 @@
     post({ event: "key", trusted: true, formID, key });
   }, true);
 
+  const cancelPendingFocus = () => {
+    if (focusTimer) {
+      clearTimeout(focusTimer);
+      focusTimer = 0;
+    }
+    pendingFocus = null;
+  };
+
   const dismissOffer = () => {
+    cancelPendingFocus();
     const formID = heldForm || offeredForm;
     heldForm = null;
     offeredForm = null;
@@ -455,6 +470,7 @@
   };
 
   const reportFocus = (input) => {
+    cancelPendingFocus();
     heldForm = null;
     offeredForm = null;
     const reading = read(rootFor(input));
@@ -724,11 +740,24 @@
     /*__CREST_TESTING_HOOKS__*/
   });
 
+  const flushPendingFocus = () => {
+    focusTimer = 0;
+    const input = pendingFocus?.deref() || null;
+    pendingFocus = null;
+    if (!input || !input.isConnected || fillingFocus || agentInputs.size) return;
+    if (input.getRootNode().activeElement !== input) return;
+    if (!isReadable(input) || input.type === "hidden") return;
+    reportFocus(input);
+  };
+
   document.addEventListener("focusin", (event) => {
     if (!event.isTrusted || fillingFocus || agentInputs.size) return;
     const input = inputFromEvent(event);
     if (!isReadable(input) || input.type === "hidden") return;
-    reportFocus(input);
+    heldForm = null;
+    offeredForm = null;
+    pendingFocus = new WeakRef(input);
+    if (!focusTimer) focusTimer = setTimeout(flushPendingFocus, 0);
   }, true);
 
   // The prompt is anchored under the focused field, so it stops
@@ -736,6 +765,7 @@
   // the document altogether is the person reaching for the prompt
   // itself, which is exactly when it must keep following.
   document.addEventListener("focusout", (event) => {
+    if (pendingFocus) cancelPendingFocus();
     if (offeredForm !== null && event.relatedTarget instanceof Element) offeredForm = null;
     if (!trackedField || trackedField.input.deref() !== event.target) return;
     if (event.relatedTarget instanceof Element) {
@@ -769,6 +799,7 @@
     enteredValues.set(input, input.value);
     // Typing in the field closes the popup, or the one still loading,
     // and gives its keys back, so Return sends what the person typed.
+    if (pendingFocus?.deref() === input) cancelPendingFocus();
     const formID = heldForm || offeredForm;
     if (formID && idsByRoot.get(rootFor(input)) === formID) dismissOffer();
   };

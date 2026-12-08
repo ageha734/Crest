@@ -164,7 +164,7 @@
     "before": "ffad6e75d3cb306dc04f8b5fb7cf67601a5f49e3e2e9a23d2e03b530c576b890"
   },
   "chrome/renderer/chrome_content_renderer_client.cc": {
-    "after": "e85ea28dd1a3b6c834a16a38bf42579e69bbb75ae9602dd0c35d7c834faf6bde",
+    "after": "ff7bcdbb5789aa732efaa56af4ef6cf3c8614bc783a87677a195d42c12bb8878",
     "before": "41739d56241377251140d84c39a2916df479b680b2d957b25a3d0f9f0e4bd7a3"
   },
   "components/performance_manager/freezing/freezer.cc": {
@@ -248,7 +248,7 @@
     "before": "cdfed6ba6e4631282987ac11bd49efc41e4f7744f78bda038697afab581057ec"
   },
   "content/renderer/render_frame_impl.cc": {
-    "after": "b97c690579922897c93cfb208742d5631a14fb12948937365ad97fe537f6c5d8",
+    "after": "a89e1cd49449395e44989dc59246d3ac15bcbf0e9b3d29264ea941f0892c3318",
     "before": "eca27452dda615a2ad75221a8e8898fdb49f53f944652a87b7d00962aecca58f"
   },
   "services/network/public/mojom/url_loader_network_service_observer.mojom": {

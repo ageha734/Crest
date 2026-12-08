@@ -41,6 +41,8 @@ jobs:
           }
           "ENGINE_SOURCE=$source" >> $env:GITHUB_ENV
           py -3 Scripts/control-plane/apply-chromium-host.py --source $source --apply
+      - name: Fetch PGO profile
+        run: py -3 Scripts/control-plane/fetch-pgo-profile.py --source $env:ENGINE_SOURCE --downloads "$env:CREST_CHROMIUM_WORKSPACE/downloads" --target win64
       - name: Configure performance build
         run: py -3 Scripts/control-plane/configure-chromium.py --source $env:ENGINE_SOURCE --configuration performance
       - name: Build Chromium

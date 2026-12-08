@@ -50,29 +50,16 @@ diff --git a/content/browser/renderer_host/navigation_request.cc b/content/brows
 diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
 --- a/content/renderer/render_frame_impl.cc
 +++ b/content/renderer/render_frame_impl.cc
-@@ -4450,12 +4450,21 @@
- }
-
- void RenderFrameImpl::StartDelayedSyncTimer() {
--  base::TimeDelta delay;
--  if (send_content_state_immediately_) {
-+  const bool visible =
-+      GetWebView()->GetVisibilityState() ==
-+      blink::mojom::PageVisibilityState::kVisible;
-+  // Crest can unload a visible tab without waiting for the renderer's
-+  // batching timer. The browser needs the latest history item to take its
-+  // snapshot, including edits made just before the tab was unloaded.
-+  if (send_content_state_immediately_ ||
-+      (visible && base::CommandLine::ForCurrentProcess()->HasSwitch(
-+                      "crest-control-plane"))) {
-     SendUpdateState();
-     return;
--  } else if (GetWebView()->GetVisibilityState() !=
--             blink::mojom::PageVisibilityState::kVisible) {
-+  }
-+
-+  base::TimeDelta delay;
-+  if (!visible) {
+@@ -4457,6 +4457,12 @@
+   } else if (GetWebView()->GetVisibilityState() !=
+              blink::mojom::PageVisibilityState::kVisible) {
      delay = kDelaySecondsForContentStateSyncHidden;
++  } else if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++                 "crest-control-plane")) {
++    // Crest can unload a visible tab sooner than Chromium's default batching
++    // timer. Coalesce edits and scroll changes onto a short timer instead of
++    // serializing PageState synchronously on every DOM/input mutation.
++    delay = base::Milliseconds(250);
    } else {
      delay = kDelaySecondsForContentStateSync;
+   }

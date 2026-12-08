@@ -678,6 +678,7 @@ needs both. Publish it from the Windows build machine, from a performance build
 of `out/CrestBaseline`:
 
 ```
+py -3 Scripts/control-plane/fetch-pgo-profile.py --source <chromium src> --downloads <downloads dir> --target win64
 py -3 Scripts/control-plane/configure-chromium.py --source <chromium src> --configuration performance
 py -3 Scripts/control-plane/build-chromium-baseline.py --source <chromium src>
 py -3 Scripts/control-plane/publish-chromium-engine.py --source <chromium src> --ninja <chromium src>/third_party/ninja/ninja.exe

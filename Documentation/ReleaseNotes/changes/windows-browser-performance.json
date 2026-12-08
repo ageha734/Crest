@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "faster-windows-engine-and-web-pages",
+      "category": "improved",
+      "platforms": ["windows"],
+      "message": "Web pages, interactive forms, and scrolling are significantly faster on Windows with profile-guided engine optimizations, coalesced tab state sync, and native cosmetic user stylesheets."
+    },
+    {
+      "id": "lighter-page-bridges-for-dom-and-focus-updates",
+      "category": "improved",
+      "message": "Heavy web apps stay more responsive during rapid DOM updates and programmatic input focus changes."
+    }
+  ]
+}

@@ -1,31 +1,33 @@
-# Let a desktop page run the core's scriptlets at document start.
+# Let a desktop page run the core's scriptlets at document start and install
+# cosmetic rules through Chromium's native user style sheet.
 
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
-@@ -278,8 +278,8 @@
+@@ -276,10 +276,8 @@
+ #include "chrome/renderer/media/chrome_key_systems.h"
+ #endif
  
- #if BUILDFLAG(IS_MAC)
+-#if BUILDFLAG(IS_MAC)
  #include "chrome/renderer/crest/crest_user_sheet.h"
-+#endif
  #include "components/js_injection/renderer/js_communication.h"
 -#endif
  
  #if BUILDFLAG(ENABLE_WEBUI_NTP)
  #include "chrome/renderer/searchbox/searchbox.h"
-@@ -663,10 +663,9 @@
+@@ -663,12 +661,10 @@
  
    new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
  
-+  // The native content filter supplies the scriptlets for Crest pages.
-+  new js_injection::JsCommunication(render_frame);
- #if BUILDFLAG(IS_MAC)
--  // Crest's content filter gives a frame's documents scriptlets to run first,
--  // and its content bridge a user style sheet the page can't read or override.
--  new js_injection::JsCommunication(render_frame);
+-#if BUILDFLAG(IS_MAC)
+   // Crest's content filter gives a frame's documents scriptlets to run first,
+   // and its content bridge a user style sheet the page can't read or override.
+   new js_injection::JsCommunication(render_frame);
    new crest::UserSheet(render_frame);
- #endif
+-#endif
  
-@@ -1506,7 +1505,6 @@
+   auto content_settings_delegate =
+       std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
+@@ -1506,7 +1502,6 @@
  
  void ChromeContentRendererClient::RunScriptsAtDocumentStart(
      content::RenderFrame* render_frame) {
@@ -33,7 +35,7 @@
    // Crest's scriptlets run before the page's own scripts, in its own world.
    if (auto* scriptlets = js_injection::JsCommunication::Get(render_frame)) {
      class FrameWatch final : public content::RenderFrameObserver {
-@@ -1525,7 +1523,6 @@
+@@ -1525,7 +1520,6 @@
        return;
      }
    }
