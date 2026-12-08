@@ -3,7 +3,7 @@
     {
       "id": "space-manager-responds-again",
       "category": "fixed",
-      "message": "The Space manager responds again on Mac: closing tabs, a Space’s settings, deleting a Space, the new Space card, scrolling and dragging cards all work, instead of clicks doing nothing and drags moving the window.",
+      "message": "The Space manager responds again on Mac: closing tabs, a Space’s settings, deleting a Space, the new Space card, scrolling and dragging cards all work, instead of clicks doing nothing and drags moving the window. Thanks to Nathan (@nathancars24).",
       "platforms": ["mac"]
     }
   ]
