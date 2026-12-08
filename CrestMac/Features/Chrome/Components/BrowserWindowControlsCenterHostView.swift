@@ -88,8 +88,11 @@ final class BrowserWindowControlsCenterHostView: NSView {
         guard let window, let button = window.standardWindowButton(.closeButton), button.window === window else {
             return
         }
+        // A floating sidebar carries the buttons down with it, and AppKit's
+        // own centre line lies that far above.
         let frame = button.convert(button.bounds, to: nil)
-        let center = window.frame.height - frame.midY
+        let drop = (window.toolbar as? BrowserChromeToolbar)?.windowControlsDrop ?? 0
+        let center = window.frame.height - frame.midY - drop
         if let lastReportedCenter, abs(lastReportedCenter - center) < Self.tolerance { return }
         lastReportedCenter = center
         centerChanged?(center)

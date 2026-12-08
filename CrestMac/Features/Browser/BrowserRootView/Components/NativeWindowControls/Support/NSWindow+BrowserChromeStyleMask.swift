@@ -19,14 +19,6 @@ extension NSWindow.StyleMask {
         sidebarPresentationShowsControls || contains(.fullScreen)
     }
 
-    /// How far the window controls move to sit over a sidebar on the right,
-    /// `sidebarInset` in from the window's edge while it floats, so they keep
-    /// their place on it. Fullscreen owns their placement.
-    func windowControlsSidebarOffset(windowWidth: CGFloat, sidebarWidth: CGFloat, sidebarInset: CGFloat) -> CGFloat {
-        guard !contains(.fullScreen) else { return 0 }
-        return Swift.max(0, windowWidth - sidebarWidth - sidebarInset)
-    }
-
     /// The style a window returns to when Crest's chrome leaves it. AppKit
     /// owns the fullscreen bit and changes it only in its own transitions, so
     /// a window left while in fullscreen, or first met there, keeps the state

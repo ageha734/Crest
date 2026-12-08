@@ -16,6 +16,7 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var downloadFeedback = BrowserMacDownloadFeedbackState()
+    @State private var windowControlsAnchor = BrowserWindowControlsAnchor()
     private var revealsSidebarInFullscreen: Bool { BrowserDeviceAppearanceStore.shared.revealsSidebarInFullScreen }
 
     /// The shell places the sidebar; the page frames under it read the rest.
@@ -79,11 +80,11 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
             // style while AppKit is carrying it into fullscreen.
             // With the address bar on top the buttons stay at the window's top
             // left in every sidebar state, over the window's address bar or the
-            // leading card's when the sidebar does not hold them. They cross
-            // the window on the sidebar's own curve when it changes sides.
+            // leading card's when the sidebar does not hold them. Otherwise
+            // the sidebar's card carries them wherever it goes, across the
+            // window too when it changes sides.
             if stylesWindow {
-                BrowserNativeWindowControlsHost(model: model, sidebarOnRight: sidebarOnRight)
-                    .animation(chromeAnimation(CrestMotion.collection), value: sidebarOnRight)
+                BrowserNativeWindowControlsHost(model: model, anchor: windowControlsAnchor)
             }
 
             // A held Most Recent Tab shortcut shows the recent tabs over the
@@ -210,6 +211,7 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
             spaces: model.browser.availableSpaces,
             isRevealedByPointer: model.isFloatingSidebarRevealedByPointer,
             isResizing: model.sidebarWidthTransaction.isResizing,
+            isMorphing: model.isSidebarMorphing,
             hoverChanged: {
                 model.sidebarSurfaceHoverChanged(
                     $0,
@@ -222,6 +224,14 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
                 commandSurfaceNamespace: commandSurfaceNamespace,
                 tabPromotionNamespace: tabPromotionNamespace
             )
+            // The window's buttons ride on the card along its top edge.
+            .overlay(alignment: .top) {
+                BrowserWindowControlsAnchorMarker(anchor: windowControlsAnchor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         .background {
             BrowserSidebarPointerNavigationHost(model: model)
@@ -336,20 +346,20 @@ private struct BrowserSidebarPointerNavigationHost: View {
 /// Reads `showsPageCardBars` in a leaf view so swapping address bar placement
 /// never invalidates `BrowserRootShell.body`. The Space manager's bar holds
 /// the window's buttons at its leading end while it stands over the window.
-/// Over a sidebar on the right they keep their place on it, a floating card
-/// included.
 private struct BrowserNativeWindowControlsHost: View {
     let model: BrowserRootModel
-    let sidebarOnRight: Bool
+    let anchor: BrowserWindowControlsAnchor
 
     var body: some View {
         let managesSpaces = model.spaceManager.isPresented
         let presentation = model.sidebarPresentation
+        // The sidebar carries the buttons while it holds the window's strip;
+        // with the address bar on top, or over the Space manager, they keep
+        // AppKit's place.
+        let isCarried = !model.showsPageCardBars && !managesSpaces
         BrowserNativeWindowControlsBridge(
-            isVisible: presentation.showsWindowControls || model.showsPageCardBars || managesSpaces,
-            sidebarOnRight: sidebarOnRight && !model.showsPageCardBars && !managesSpaces,
-            sidebarWidth: model.sidebarWidth,
-            sidebarInset: presentation.reservesSidebarWidth ? 0 : BrowserSidebarPresentation.floatingCardInset
+            isVisible: presentation.showsWindowControls || !isCarried,
+            anchor: isCarried ? anchor : nil
         )
         .frame(maxWidth: .infinity)
         .frame(height: 0)

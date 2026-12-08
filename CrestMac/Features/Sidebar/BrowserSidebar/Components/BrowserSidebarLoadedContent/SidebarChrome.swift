@@ -182,13 +182,13 @@ struct SidebarChrome: View {
         .background { BrowserWindowTitleBarSurface() }
     }
 
-    /// How far below the top of the window the strip centres its controls:
-    /// it lies along the top of the docked sidebar, which starts at the
-    /// window's top, or of a floating card, which hangs below it. The strip
-    /// under a bar on top holds the toggle only while docked.
+    /// How far below the top of the sidebar the strip centres its controls,
+    /// where the window's buttons stand at AppKit's own height: along the top
+    /// of the docked sidebar. A floating card carries the window's buttons as
+    /// far down as it hangs, so the strip keeps its place on the card. The
+    /// strip under a bar on top holds the toggle only while docked.
     private var stripCenterY: CGFloat {
-        let top = isDocked ? 0 : BrowserSidebarPresentation.floatingCardInset
-        return top + BrowserChromeLayout.sidebarTitlebarHeight / 2
+        BrowserChromeLayout.sidebarTitlebarHeight / 2
     }
 
     /// Hides the sidebar, or docks one floating over the page.

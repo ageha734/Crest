@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "floating-sidebar-one-card",
+      "category": "fixed",
+      "message": "The floating sidebar moves as one card. No pale or dark panel shows where it is about to slide in or has just slid away, the window's close, minimize and zoom buttons stay on it as it comes out, goes away, docks and lifts off, docking no longer shows the page through the sidebar, and its corners follow the window's.",
+      "platforms": ["mac"]
+    }
+  ]
+}

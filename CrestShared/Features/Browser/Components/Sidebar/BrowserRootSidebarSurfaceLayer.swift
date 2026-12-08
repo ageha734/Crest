@@ -15,10 +15,14 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
     /// Whether the sidebar's edge is being dragged to resize it, which keeps
     /// a floating sidebar out until the drag lets go.
     let isResizing: Bool
+    /// Whether the sidebar is on its way between docked and floating, while
+    /// a card that has just docked settles into the docked sidebar.
+    let isMorphing: Bool
     let hoverChanged: @MainActor @Sendable (Bool) -> Void
     let content: Content
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.browserWindowCornerRadius) private var windowCornerRadius
 
     // MARK: - Initializers
 
@@ -31,6 +35,7 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
         spaces: [SpaceModel] = [],
         isRevealedByPointer: Bool = false,
         isResizing: Bool = false,
+        isMorphing: Bool = false,
         hoverChanged: @escaping @MainActor @Sendable (Bool) -> Void,
         @ViewBuilder content: () -> Content
     ) {
@@ -42,6 +47,7 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
         self.spaces = spaces
         self.isRevealedByPointer = isRevealedByPointer
         self.isResizing = isResizing
+        self.isMorphing = isMorphing
         self.hoverChanged = hoverChanged
         self.content = content()
     }
@@ -55,12 +61,6 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
             .padding(.top, surfaceTopInset)
             .frame(width: surfaceRegionWidth)
             .frame(maxHeight: .infinity)
-            // Settle the docked/floating inset and height change once instead of
-            // resizing the native Space pager height on every animation frame;
-            // the horizontal slide (`hiddenOffset`) stays animated on the GPU.
-            .transaction(value: usesFloatingCardAppearance) { transaction in
-                transaction.animation = nil
-            }
             #if os(macOS)
                 .background {
                     // The gap around a floating card stands over the window's
@@ -116,9 +116,16 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
             .frame(width: width)
             .frame(maxHeight: .infinity)
             .modifier(
+                // The card's inset, corners and shadow change with the card
+                // as it docks and lifts, on the motion that moves it, so it
+                // settles as one piece rather than jumping into place.
                 BrowserSidebarCardSurface(
                     isFloating: usesFloatingCardAppearance,
-                    showsShadow: !reduceTransparency && presentation.showsSidebar
+                    showsShadow: !reduceTransparency,
+                    lift: presentation == .floating ? 1 : 0,
+                    isSettling: isMorphing,
+                    cornerRadius: BrowserSidebarPresentation.floatingCardCornerRadius(
+                        inWindowCornerRadius: windowCornerRadius)
                 ) {
                     SpaceBackdropBlend(spaces: spaces, selectedSpace: space) {
                         BrowserFloatingSidebarCardBackground(space: $0)
