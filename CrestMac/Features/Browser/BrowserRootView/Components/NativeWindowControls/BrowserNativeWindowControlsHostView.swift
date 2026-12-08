@@ -50,6 +50,10 @@ final class BrowserNativeWindowControlsHostView: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     /// Follows the window's title, which SwiftUI sets from the page shown.
     private var titleObservation: NSKeyValueObservation?
+    /// Each button's place along the title bar at AppKit's own place, as its
+    /// distance from the edge AppKit lays the title bar out from. In a
+    /// right-to-left window that is the right edge, and the buttons keep their
+    /// distance from it as the window's width changes.
     private var nativeButtonOrigins: [NSWindow.ButtonType: CGFloat] = [:]
     /// Each button's height at AppKit's own place, in its title bar's
     /// coordinates, and the height Crest last moved it to.
@@ -155,9 +159,10 @@ final class BrowserNativeWindowControlsHostView: NSView {
     private func isInWindow(movedBy offset: CGFloat) -> Bool {
         guard let window else { return false }
         let spans = Self.buttonTypes.compactMap { type -> ClosedRange<CGFloat>? in
-            guard let nativeX = nativeButtonOrigins[type], let button = window.standardWindowButton(type) else {
+            guard let origin = nativeButtonOrigins[type], let button = window.standardWindowButton(type) else {
                 return nil
             }
+            let nativeX = fromTitleBarLayoutEdge(origin, in: window)
             return (nativeX + offset)...(nativeX + offset + button.frame.width)
         }
         return spans.contains { $0.upperBound > 0 && $0.lowerBound < window.frame.width }
@@ -190,6 +195,12 @@ final class BrowserNativeWindowControlsHostView: NSView {
     private func onPixels(_ distance: CGFloat, of window: NSWindow) -> CGFloat {
         let scale = window.backingScaleFactor
         return (distance * scale).rounded() / scale
+    }
+
+    /// `x` along the window measured from the edge AppKit lays the title bar
+    /// out from instead of its left, or the other way, which is the same sum.
+    private func fromTitleBarLayoutEdge(_ x: CGFloat, in window: NSWindow) -> CGFloat {
+        window.windowTitlebarLayoutDirection == .rightToLeft ? window.frame.width - x : x
     }
 
     /// Shows the title bar as Crest's chrome, transparent and without a title
@@ -225,7 +236,8 @@ final class BrowserNativeWindowControlsHostView: NSView {
         for type in Self.buttonTypes {
             guard let button = window.standardWindowButton(type), let parent = button.superview else { continue }
             if nativeButtonOrigins[type] == nil {
-                nativeButtonOrigins[type] = parent.convert(button.frame.origin, to: nil).x
+                nativeButtonOrigins[type] = fromTitleBarLayoutEdge(
+                    parent.convert(button.frame.origin, to: nil).x, in: window)
             }
             // AppKit puts a button back at its own height whenever it lays
             // the title bar out, so a height other than the one Crest left it
@@ -233,7 +245,8 @@ final class BrowserNativeWindowControlsHostView: NSView {
             if movedButtonHeights[type].map({ abs(button.frame.minY - $0) > 0.01 }) ?? true {
                 nativeButtonHeights[type] = button.frame.minY
             }
-            guard let nativeX = nativeButtonOrigins[type], let nativeY = nativeButtonHeights[type] else { continue }
+            guard let origin = nativeButtonOrigins[type], let nativeY = nativeButtonHeights[type] else { continue }
+            let nativeX = fromTitleBarLayoutEdge(origin, in: window)
             let nativeWindowY = parent.convert(NSPoint(x: 0, y: nativeY), to: nil).y
             // Over a split's cards each button is centred on their bars'
             // line, or as high as a sidebar card under it holds it.

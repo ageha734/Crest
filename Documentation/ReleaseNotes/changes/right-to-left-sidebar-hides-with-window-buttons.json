@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "right-to-left-hidden-sidebar-leaves-window",
+      "category": "fixed",
+      "message": "In a right-to-left language, a hidden sidebar slides fully out of the window instead of staying over the page.",
+      "platforms": ["mac", "ios"]
+    },
+    {
+      "id": "right-to-left-window-buttons-on-sidebar",
+      "category": "fixed",
+      "message": "In a right-to-left language, the window's close, minimize and zoom buttons stay on a floating sidebar after the window changes size.",
+      "platforms": ["mac"]
+    }
+  ]
+}

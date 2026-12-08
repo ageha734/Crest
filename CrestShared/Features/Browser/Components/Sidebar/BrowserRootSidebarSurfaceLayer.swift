@@ -21,7 +21,6 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
     let hoverChanged: @MainActor @Sendable (Bool) -> Void
     let content: Content
 
-    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.browserWindowCornerRadius) private var windowCornerRadius
 
     // MARK: - Initializers
@@ -167,8 +166,11 @@ struct BrowserRootSidebarSurfaceLayer<Content: View>: View {
         edge == .leading ? .trailing : .leading
     }
 
+    /// How far a hidden sidebar slides out past its edge. SwiftUI already
+    /// mirrors an offset in a right-to-left layout, so it is given towards
+    /// the trailing edge.
     private var hiddenOffset: CGFloat {
         guard presentation == .collapsed else { return 0 }
-        return layoutDirection.leadingOffset(edge == .leading ? -surfaceRegionWidth : surfaceRegionWidth)
+        return edge == .leading ? -surfaceRegionWidth : surfaceRegionWidth
     }
 }
