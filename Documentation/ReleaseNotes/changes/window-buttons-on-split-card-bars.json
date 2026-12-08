@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "window-buttons-on-split-card-bars",
+      "category": "fixed",
+      "message": "With the address bar on top, the window's close, minimize and zoom buttons line up with the bars along the top of a split's cards.",
+      "platforms": ["mac"]
+    }
+  ]
+}

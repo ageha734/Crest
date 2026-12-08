@@ -346,6 +346,7 @@ private struct BrowserSidebarPointerNavigationHost: View {
 /// Reads `showsPageCardBars` in a leaf view so swapping address bar placement
 /// never invalidates `BrowserRootShell.body`. The Space manager's bar holds
 /// the window's buttons at its leading end while it stands over the window.
+/// Over a split they share the line of its cards' bars.
 private struct BrowserNativeWindowControlsHost: View {
     let model: BrowserRootModel
     let anchor: BrowserWindowControlsAnchor
@@ -353,13 +354,16 @@ private struct BrowserNativeWindowControlsHost: View {
     var body: some View {
         let managesSpaces = model.spaceManager.isPresented
         let presentation = model.sidebarPresentation
-        // The sidebar carries the buttons while it holds the window's strip;
-        // with the address bar on top, or over the Space manager, they keep
-        // AppKit's place.
+        // The sidebar carries the buttons while it holds the window's strip.
+        // With the address bar on top they keep AppKit's place, or a split's
+        // bars' line, which a sidebar beside them lifts them off as it docks.
+        // Over the Space manager they keep AppKit's place.
         let isCarried = !model.showsPageCardBars && !managesSpaces
         BrowserNativeWindowControlsBridge(
             isVisible: presentation.showsWindowControls || !isCarried,
-            anchor: isCarried ? anchor : nil
+            anchor: anchor,
+            carriesControls: isCarried,
+            centerY: managesSpaces ? nil : model.windowControlsCenterOverCards
         )
         .frame(maxWidth: .infinity)
         .frame(height: 0)

@@ -40,6 +40,14 @@ struct BrowserPageBarMetrics: Equatable, Sendable {
         height: 48, topPadding: 6, bottomPadding: 6, leadingPadding: 8, trailingPadding: 8, spacing: 8,
         fieldHeight: BrowserChromeLayout.addressHeight, fieldMinimumWidth: 130, widthBeforeExtensions: 300)
 
+    /// Where the bar of a split's card is centred, down from the top of the
+    /// window: the cards stand inside the window's frame, and their bars
+    /// inside the cards' seams.
+    static func pageCardCenterY(in appearance: BrowserChromeAppearance) -> CGFloat {
+        let cardTop = appearance.borderless ? 0 : appearance.frameWidth + appearance.seamWidth
+        return cardTop + pageCard.height / 2
+    }
+
     /// The room above and below the window's address field along the top of
     /// a lone page, equal on both sides, so the field's centre is on the
     /// window buttons' line.

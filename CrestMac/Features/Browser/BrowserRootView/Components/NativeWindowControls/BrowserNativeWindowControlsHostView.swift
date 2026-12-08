@@ -55,9 +55,20 @@ final class BrowserNativeWindowControlsHostView: NSView {
     /// coordinates, and the height Crest last moved it to.
     private var nativeButtonHeights: [NSWindow.ButtonType: CGFloat] = [:]
     private var movedButtonHeights: [NSWindow.ButtonType: CGFloat] = [:]
-    /// The sidebar card that carries the controls, or nil while they keep
-    /// AppKit's place.
+    /// The sidebar's card, or nil where none stands in the window.
     private var anchor: BrowserWindowControlsAnchor?
+    /// Whether the sidebar's card carries the controls. Otherwise they keep
+    /// AppKit's place, or the line of a split's cards' bars.
+    private var carriesControls = false
+    /// Where the controls are centred, down from the window's top, while no
+    /// card carries them and they stand over a split's cards, on the line of
+    /// the cards' bars; nil at the height AppKit gives them.
+    var centerY: CGFloat?
+    /// Whether the controls are moving onto or off the line of a split's
+    /// cards' bars. AppKit lays its title bar out again on every window
+    /// update, and putting them straight at their destination then would cut
+    /// the move short.
+    private var isMovingControls = false
     /// Whether the controls show at AppKit's place. On a card that carries
     /// them they show while the card is in the window, coming out and going
     /// away with it.
@@ -70,6 +81,15 @@ final class BrowserNativeWindowControlsHostView: NSView {
     /// shows from just before the title bar slides down with the menu bar
     /// until just after it slides away.
     private var fullScreenTitleBarObservation: NSKeyValueObservation?
+
+    /// How far below AppKit's own place the close button stands now, partway
+    /// through a move or wherever the last one left it.
+    var windowControlsDrop: CGFloat {
+        guard let window, let button = window.standardWindowButton(.closeButton), let parent = button.superview,
+            let nativeY = nativeButtonHeights[.closeButton]
+        else { return 0 }
+        return parent.convert(NSPoint(x: 0, y: nativeY), to: nil).y - parent.convert(button.frame.origin, to: nil).y
+    }
 
     // MARK: - Actions - Window
 
@@ -121,7 +141,8 @@ final class BrowserNativeWindowControlsHostView: NSView {
     /// them lies inside the window. Fullscreen shows them with its title bar.
     private func showWindowControls() {
         guard let window else { return }
-        let onCard = anchor?.topEdge.map { isInWindow(movedBy: cardOffset(of: $0, in: window).x) }
+        let carrier = carriesControls ? anchor?.topEdge : nil
+        let onCard = carrier.map { isInWindow(movedBy: cardOffset(of: $0, in: window).x) }
         let shows = window.styleMask.showsWindowControls(sidebarPresentationShowsControls: onCard ?? isVisible)
         for type in Self.buttonTypes {
             guard let button = window.standardWindowButton(type), button.isHidden == shows else { continue }
@@ -155,6 +176,22 @@ final class BrowserNativeWindowControlsHostView: NSView {
         return (x, Swift.max(0, window.frame.height - topEdge.maxY))
     }
 
+    /// How far below AppKit's place a sidebar card whose top edge is
+    /// `topEdge` holds a control spanning `span` across the window, or nil
+    /// where the card does not stand under it.
+    private func cardDrop(of topEdge: CGRect, under span: ClosedRange<CGFloat>, in window: NSWindow) -> CGFloat? {
+        guard topEdge.minX < span.upperBound, topEdge.maxX > span.lowerBound else { return nil }
+        return cardOffset(of: topEdge, in: window).drop
+    }
+
+    /// `distance` on the pixels of `window`'s screen, rounded as SwiftUI
+    /// rounds the cards' bars onto them, so the buttons and the bars' own
+    /// controls share a line on a screen of any scale.
+    private func onPixels(_ distance: CGFloat, of window: NSWindow) -> CGFloat {
+        let scale = window.backingScaleFactor
+        return (distance * scale).rounded() / scale
+    }
+
     /// Shows the title bar as Crest's chrome, transparent and without a title
     /// or separator, or while it is revealed in fullscreen as the system's
     /// standard one.
@@ -175,11 +212,16 @@ final class BrowserNativeWindowControlsHostView: NSView {
 
     /// Move the existing AppKit controls inside their titlebar, retaining their
     /// native actions, accessibility, sizes and order: as far along and down
-    /// the card that carries them as AppKit's place lies in the window, or
-    /// back at AppKit's own place. Fullscreen owns placement.
-    private func positionWindowControls(atAppKitPlace: Bool = false) {
-        guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        let (offset, drop) = (atAppKitPlace ? nil : anchor?.topEdge).map { cardOffset(of: $0, in: window) } ?? (0, 0)
+    /// the card that carries them as AppKit's place lies in the window, onto
+    /// the line of a split's cards' bars, or back at AppKit's own place.
+    /// Over a split, the sidebar's card under them takes them up off the
+    /// bars' line as it rises above it, docking, and lowers them onto it
+    /// again as it lifts. Fullscreen owns placement.
+    private func positionWindowControls(atAppKitPlace: Bool = false, animated: Bool = false) {
+        guard let window, animated || !isMovingControls, !window.styleMask.contains(.fullScreen) else { return }
+        let topEdge = atAppKitPlace ? nil : anchor?.topEdge
+        let card = carriesControls ? topEdge.map { cardOffset(of: $0, in: window) } : nil
+        let centerY = atAppKitPlace || card != nil ? nil : centerY
         for type in Self.buttonTypes {
             guard let button = window.standardWindowButton(type), let parent = button.superview else { continue }
             if nativeButtonOrigins[type] == nil {
@@ -193,42 +235,66 @@ final class BrowserNativeWindowControlsHostView: NSView {
             }
             guard let nativeX = nativeButtonOrigins[type], let nativeY = nativeButtonHeights[type] else { continue }
             let nativeWindowY = parent.convert(NSPoint(x: 0, y: nativeY), to: nil).y
+            // Over a split's cards each button is centred on their bars'
+            // line, or as high as a sidebar card under it holds it.
+            let nativeTop: CGFloat = window.frame.height - nativeWindowY - button.frame.height
+            let splitDrop = centerY.map { onPixels($0 - button.frame.height / 2, of: window) - nativeTop }
+            let span = nativeX...(nativeX + button.frame.width)
+            let lift = centerY == nil ? nil : topEdge.flatMap { cardDrop(of: $0, under: span, in: window) }
+            let drop: CGFloat = Swift.min(splitDrop ?? card?.drop ?? 0, lift ?? .infinity)
             let target = NSPoint(
-                x: parent.convert(NSPoint(x: nativeX + offset, y: 0), from: nil).x,
+                x: parent.convert(NSPoint(x: nativeX + (card?.x ?? 0), y: 0), from: nil).x,
                 y: parent.convert(NSPoint(x: 0, y: nativeWindowY - drop), from: nil).y
             )
-            if abs(button.frame.minX - target.x) > 0.01 || abs(button.frame.minY - target.y) > 0.01 {
-                button.setFrameOrigin(target)
+            let moves = abs(button.frame.minX - target.x) > 0.01 || abs(button.frame.minY - target.y) > 0.01
+            if moves {
+                (animated ? button.animator() : button).setFrameOrigin(target)
             }
-            // The height the button holds now, wherever it ended up: taking a
+            // The height the button rests at once any move ends: taking a
             // height it was never moved to for AppKit's would lower it by the
             // card's drop on every slow step of a slide.
-            movedButtonHeights[type] = button.frame.minY
+            movedButtonHeights[type] = moves ? target.y : button.frame.minY
         }
-        chromeToolbar?.windowControlsDrop = drop
     }
 
-    /// Puts the controls on the sidebar card `anchor` marks, or at AppKit's
-    /// place when no card carries them, shown there as `isVisible` says.
-    func configure(isVisible: Bool, anchor: BrowserWindowControlsAnchor?) {
+    /// Puts the controls on the sidebar card `anchor` marks while it
+    /// carries them, or at AppKit's place or a split's bars' line otherwise,
+    /// shown there as `isVisible` says.
+    func configure(isVisible: Bool, anchor: BrowserWindowControlsAnchor?, carriesControls: Bool) {
         self.isVisible = isVisible
+        self.carriesControls = carriesControls
         guard anchor !== self.anchor else { return }
         if self.anchor?.host === self { self.anchor?.host = nil }
         self.anchor = anchor
         anchor?.host = self
     }
 
-    /// Keeps the controls on the card that carries them as it moves, in the
-    /// same update that draws it there.
+    /// Keeps the controls on the card that carries them as it moves, or
+    /// lets it take them up off a split's bars' line, in the same update that
+    /// draws it there.
     func anchorMoved() {
         guard anchor != nil else { return }
         positionWindowControls()
         showWindowControls()
     }
 
+    /// Takes the controls onto or off the line of a split's cards' bars
+    /// inside the animation the window changes with.
+    func moveWindowControls(centerY: CGFloat?) {
+        self.centerY = centerY
+        isMovingControls = true
+        positionWindowControls(animated: true)
+    }
+
+    func finishMovingWindowControls() {
+        isMovingControls = false
+        applyBrowserChrome()
+    }
+
     func restoreWindowChrome() {
         stopObservingWindow()
         guard let window, let originalChrome else { return }
+        isMovingControls = false
         positionWindowControls(atAppKitPlace: true)
         nativeButtonOrigins.removeAll()
         nativeButtonHeights.removeAll()
@@ -295,6 +361,7 @@ final class BrowserNativeWindowControlsHostView: NSView {
         }
 
         toolbar.chromeWindow = window
+        toolbar.windowControlsHost = self
         if window.toolbar !== toolbar {
             window.toolbar = toolbar
         }
