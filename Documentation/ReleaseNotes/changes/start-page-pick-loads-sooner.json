@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "ios-start-page-pick-loads-sooner",
+      "category": "fixed",
+      "message": "Pressing Return or tapping a result on the Start Page starts loading the page sooner on iPhone and iPad.",
+      "platforms": ["ios"]
+    },
+    {
+      "id": "sync-merge-no-pause",
+      "category": "fixed",
+      "message": "Searching and switching tabs no longer pause while iCloud sync brings in changes from your other devices.",
+      "platforms": ["mac", "ios"]
+    }
+  ]
+}

@@ -73,6 +73,11 @@ public static class NativeSessionMaintenance {
         return source with { Spaces = repaired, DefaultSpaceId = launch };
     }
 
+    /// Whether `Repair` would leave `space` exactly as it is: its identities,
+    /// folder tree, pin limits, split runs and metadata, archive and history.
+    internal static bool NeedsNoRepair(SpaceState space, DateTimeOffset now) =>
+        new SessionRepair(new SystemIdSource(), now).Repaired(space, 0).Equals(space);
+
     /// `seed` repaired as a stored session is when it loads, stamped as the
     /// session stores `now`, with the tabs the repair gave new identities.
     /// Throws `Rejected` with `InvalidSession` naming the first rule it

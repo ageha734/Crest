@@ -49,6 +49,10 @@ internal sealed class NativeSyncTransaction : IDisposable {
         Journal.ValidateSize();
     }
 
+    /// Takes `journal`, computed from this transaction's and already checked
+    /// against what sync keeps, as the journal it commits.
+    internal void AdoptChecked(NativeSyncJournal journal) => Journal = journal;
+
     /// Stages `session`, deleting each record it lost for the reason `removals`
     /// names for it, else for `reason`, marking each folder `emptied` names
     /// emptied instead, and dating tombstones and marks `now` seconds since

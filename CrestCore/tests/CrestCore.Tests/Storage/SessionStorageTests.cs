@@ -55,6 +55,12 @@ public sealed unsafe partial class BrowserContractsTests {
     /// failing device refuses one mid-transaction.
     private static void RefuseWrites(string file, string part) {
         using var connection = SqliteConnection.Open(file, Sqlite.OpenReadWrite);
+        RefuseWrites(connection, part);
+    }
+
+    /// Has the file `connection` opened refuse every write of `part`, within
+    /// the transaction it may hold.
+    private static void RefuseWrites(SqliteConnection connection, string part) {
         foreach (var operation in new[] { "INSERT", "UPDATE" })
             connection.Execute($"CREATE TRIGGER refuse_{operation} BEFORE {operation} ON checkpoint WHEN NEW.part = '{part}' "
                 + "BEGIN SELECT RAISE(ABORT, 'refused'); END");

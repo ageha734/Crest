@@ -61,9 +61,11 @@ public sealed partial class NativeSessionAuthority {
 
     /// Whether the workspace this session borrows from no longer lends its
     /// Space: it closed, or the Space is gone, uses another profile or is being
-    /// deleted. A session that borrows nothing never loses its source.
+    /// deleted. A session that borrows nothing never loses its source, and
+    /// one whose source is still saving a merge it published keeps it until
+    /// the save ends, since a failed save takes the merge back.
     internal bool LostSource() {
-        lock (Gate) return borrowedSource is { } source && Lent(source) is null;
+        lock (Gate) return borrowedSource is { } source && source.mergesSaving == 0 && Lent(source) is null;
     }
 
     /// Brings the borrowed Space's settings up to date with its owner, keeping

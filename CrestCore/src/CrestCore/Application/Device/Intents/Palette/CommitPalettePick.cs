@@ -91,16 +91,17 @@ public sealed record CommitPalettePick(PaletteOrigin Origin, string Text, Palett
         }
         if (app.Pages.PageShowing(workspaceId, Origin.WindowId, tabId) is { } shown) {
             // A window may keep a page behind a Start Page, as iOS always does and the Mac does once it presents
-            // the Start Page's card, as after closing a tab; its field loads there. The tab takes the address at
-            // once, as a Start Page without a page does, so the window shows the page loading instead of keeping
-            // the Start Page up until the engine reports where the load landed.
+            // the Start Page's card, as after closing a tab; its field loads there. The tab takes the address once
+            // the page starts loading it, so the window shows the page loading instead of keeping the Start Page up
+            // until the engine reports where the load landed. Taking it in this turn would have the window lay out
+            // the page before the engine may start the load, which waits on the same thread.
             // A page another window or Space shows stays there, so the address opens in a new tab of this window.
             if (!Origin.Surface.RequiresStartPage || shown.WindowId != Origin.WindowId || shown.SpaceId != Origin.SpaceId) {
                 if (app.Device.JustCommitted(this)) throw new Rejected(new PaletteSourceChanged(Origin.WindowId));
                 OpenInNewTab(target, context, shows: true);
                 return;
             }
-            new NavigateTab(workspaceId, Origin.SpaceId, tabId, target.Address) { HoldsAddress = true }.Commit(app, context.Changes);
+            shown.StartPageAddress = target.Address;
             LoadInPage(shown, target, context);
             return;
         }

@@ -305,6 +305,24 @@ internal sealed partial class SessionStorage : IDisposable {
         Announce(Write(session, revision, journal, encoded));
     }
 
+    /// Writes `journal` before returning, in one transaction with `session`,
+    /// which was accepted at `revision` and handed to no worker, or with a
+    /// newer accepted session that is not on disk yet; with none when the
+    /// file holds a newer one already. `encoded` holds parts already encoded
+    /// for `session`. Throws `StorageException` and leaves the file as it was
+    /// when the write fails.
+    public void SaveAccepted(SessionState session, ulong revision, NativeSyncJournal journal, NativeSessionCheckpoint? encoded = null) {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(journal);
+        Saved? saved;
+        lock (writing) {
+            bool superseded;
+            lock (queue) superseded = revision <= writtenRevision || pending is { } next && next.Value.Revision > revision;
+            saved = superseded ? Write(null, 0, journal) : Write(session, revision, journal, encoded);
+        }
+        Announce(saved);
+    }
+
     /// Writes `journal` before returning, in one transaction with the newest
     /// accepted session that is not on disk yet.
     public void SaveJournal(NativeSyncJournal journal) {

@@ -3,7 +3,8 @@ using CrestCore.Domain;
 namespace CrestCore.Tests;
 
 /// Fresh identities, except that the next one the thread that asked draws
-/// waits until the test resumes it, holding that thread where it draws.
+/// waits until the test resumes it, holding that thread where it draws, and
+/// each draw runs what the test gave `Drawing`.
 internal sealed class PausingIds : IIdSource {
     #region Variables
 
@@ -13,6 +14,10 @@ internal sealed class PausingIds : IIdSource {
 
     /// Finishes once the paused thread waits.
     public Task Paused => paused.Task;
+
+    /// Runs on the drawing thread as each identity is drawn, before it is
+    /// answered.
+    public Action? Drawing { get; set; }
 
     #endregion
 
@@ -33,6 +38,7 @@ internal sealed class PausingIds : IIdSource {
             paused.SetResult();
             resumed.Wait();
         }
+        Drawing?.Invoke();
         return Guid.NewGuid();
     }
 

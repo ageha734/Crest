@@ -349,6 +349,99 @@ public sealed record SpaceState(
 
     #endregion
 
+    #region Actions - Rebasing
+
+    /// This Space, or `held` when the two are equal; otherwise this Space
+    /// with each list, and each item, that equals the one `held` holds
+    /// replaced by it, so what stayed the same stays the same object.
+    internal SpaceState Reusing(SpaceState held) {
+        if (Equals(held)) return held;
+        return this with {
+            Settings = Settings == held.Settings ? held.Settings : Settings,
+            Folders = Reused(Folders, held.Folders, folder => folder.Id),
+            Tabs = Reused(Tabs, held.Tabs, tab => tab.Id),
+            SplitGroups = Reused(SplitGroups, held.SplitGroups, split => split.Id),
+            ArchivedTabs = Reused(ArchivedTabs, held.ArchivedTabs, archived => archived.Tab.Id),
+            History = Reused(History, held.History, entry => entry.Id)
+        };
+    }
+
+    /// `items`, or `held` when the two are equal; otherwise `items` with each
+    /// item that equals the one of its identity `held` holds replaced by it.
+    private static IReadOnlyList<T> Reused<T>(IReadOnlyList<T> items, IReadOnlyList<T> held, Func<T, Guid> identity) where T : notnull {
+        if (ReferenceEquals(items, held) || items.SequenceEqual(held)) return held;
+        var before = new Dictionary<Guid, T>(held.Count);
+        foreach (var item in held) before.TryAdd(identity(item), item);
+        return [.. items.Select(item => before.TryGetValue(identity(item), out var old) && EqualityComparer<T>.Default.Equals(item, old) ? old : item)];
+    }
+
+    /// This Space, which a merge made from `basis`, with the edits that turned
+    /// `basis` into `edited` while the merge computed; see `SyncRebase` and
+    /// `SyncListRebase`. Null when they cannot be carried.
+    internal SpaceState? Rebased(SpaceState basis, SpaceState edited) {
+        if (Equals(basis)) return edited;
+        if (Id != edited.Id
+            || !new SyncRebase<Guid>(OwnProfileId, basis.OwnProfileId, edited.OwnProfileId).TryCarry(out var ownProfile)
+            || !new SyncRebase<SpaceMembership?>(Membership, basis.Membership, edited.Membership).TryCarry(out var membership)
+            || !new SyncRebase<SpaceSettings>(Settings, basis.Settings, edited.Settings).TryCarry(out var settings)
+            || new SyncListRebase<FolderState>(Folders, basis.Folders, edited.Folders, folder => folder.Id).Carried() is not { } folders
+            || new SyncListRebase<TabState>(Tabs, basis.Tabs, edited.Tabs, tab => tab.Id).Carried() is not { } tabs
+            || new SyncListRebase<SplitGroupState>(SplitGroups, basis.SplitGroups, edited.SplitGroups, split => split.Id).Carried() is not { } splits
+            || new SyncListRebase<ArchivedTabState>(ArchivedTabs, basis.ArchivedTabs, edited.ArchivedTabs, archived => archived.Tab.Id)
+                .Carried() is not { } archived
+            || new SyncListRebase<HistoryEntryState>(History, basis.History, edited.History, entry => entry.Id).Carried() is not { } history)
+            return null;
+        return this with {
+            OwnProfileId = ownProfile,
+            Membership = membership,
+            Settings = settings,
+            Folders = folders,
+            Tabs = tabs,
+            SplitGroups = splits,
+            ArchivedTabs = archived,
+            History = NewestFirst(history)
+        };
+    }
+
+    /// The identities of the items this Space holds in a list where `basis`
+    /// did not hold them: the tabs, live or archived, folders, splits and
+    /// visits an edit added there or moved there from another list.
+    internal IEnumerable<Guid> PlacedSince(SpaceState basis) =>
+        Placed(Tabs, basis.Tabs, tab => tab.Id)
+            .Concat(Placed(ArchivedTabs, basis.ArchivedTabs, archived => archived.Tab.Id))
+            .Concat(Placed(Folders, basis.Folders, folder => folder.Id))
+            .Concat(Placed(SplitGroups, basis.SplitGroups, split => split.Id))
+            .Concat(Placed(History, basis.History, entry => entry.Id));
+
+    /// The identities of every item this Space holds: its tabs, live or
+    /// archived, folders, splits and visits.
+    internal IEnumerable<Guid> ItemIds() =>
+        Tabs.Select(tab => tab.Id)
+            .Concat(ArchivedTabs.Select(archived => archived.Tab.Id))
+            .Concat(Folders.Select(folder => folder.Id))
+            .Concat(SplitGroups.Select(split => split.Id))
+            .Concat(History.Select(entry => entry.Id));
+
+    /// The identities of the items of `items` that `held` does not hold.
+    private static IEnumerable<Guid> Placed<T>(IReadOnlyList<T> items, IReadOnlyList<T> held, Func<T, Guid> identity) {
+        if (ReferenceEquals(items, held)) return [];
+        var before = held.Select(identity).ToHashSet();
+        return items.Select(identity).Where(id => !before.Contains(id));
+    }
+
+    /// `history`, newest first, as a merge leaves it: a visit the edits
+    /// carried keeps its entry where the merge held it, which may be below an
+    /// entry the merge brought that is older than the visit.
+    private static IReadOnlyList<HistoryEntryState> NewestFirst(IReadOnlyList<HistoryEntryState> history) {
+        for (int index = 1; index < history.Count; index++) {
+            if (history[index].LastVisitedAt > history[index - 1].LastVisitedAt)
+                return [.. history.OrderByDescending(entry => entry.LastVisitedAt)];
+        }
+        return history;
+    }
+
+    #endregion
+
     #region Actions - Equality
 
     /// Returns `value` as an immutable list owned by `SpaceState`, reusing it

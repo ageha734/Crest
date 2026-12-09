@@ -292,6 +292,67 @@ public sealed record SessionState(
 
     #endregion
 
+    #region Actions - Rebasing
+
+    /// This session with each Space reusing what it shares with the Space of
+    /// its identity `held` holds, and `held`'s preferences when they are
+    /// equal, so what a merge left as it was stays the same object and costs
+    /// nothing to stage, publish or save; see `SpaceState.Reusing`.
+    internal SessionState Reusing(SessionState held) {
+        var before = new Dictionary<Guid, SpaceState>(held.Spaces.Count);
+        foreach (var space in held.Spaces) before.TryAdd(space.Id, space);
+        return this with {
+            Spaces = [.. Spaces.Select(space => before.TryGetValue(space.Id, out var old) ? space.Reusing(old) : space)],
+            AppPreferences = AppPreferences == held.AppPreferences ? held.AppPreferences : AppPreferences
+        };
+    }
+
+    /// This session, which a merge made from `basis`, with the edits that
+    /// turned `basis` into `edited` while the merge computed, so the merge
+    /// need not compute again; see `SpaceState.Rebased`. Null when they
+    /// cannot be carried, as when they add, remove or move a Space, change
+    /// something the merge changed too, or would bring back an item the merge
+    /// removed, as a tab another device deleted that was archived, or moved to
+    /// another Space, meanwhile.
+    internal SessionState? Rebased(SessionState basis, SessionState edited) {
+        if (ReferenceEquals(basis, edited)) return this;
+        if (!new SyncRebase<Guid?>(DefaultSpaceId, basis.DefaultSpaceId, edited.DefaultSpaceId).TryCarry(out var defaultSpace)
+            || !new SyncRebase<Guid?>(DisposableSeedMarker, basis.DisposableSeedMarker, edited.DisposableSeedMarker).TryCarry(out var seed)
+            || !new SyncRebase<AppPreferences?>(AppPreferences, basis.AppPreferences, edited.AppPreferences).TryCarry(out var preferences)
+            || new SyncListRebase<SpaceDeletionState>(SpaceDeletions, basis.SpaceDeletions, edited.SpaceDeletions, deletion => deletion.Id)
+                .Carried() is not { } deletions
+            || !basis.Spaces.Select(space => space.Id).SequenceEqual(edited.Spaces.Select(space => space.Id)))
+            return null;
+        var spaces = Spaces.ToList();
+        var placed = new HashSet<Guid>();
+        for (int index = 0; index < basis.Spaces.Count; index++) {
+            var (before, after) = (basis.Spaces[index], edited.Spaces[index]);
+            if (ReferenceEquals(before, after)) continue;
+            int position = spaces.FindIndex(space => space.Id == after.Id);
+            if (position < 0 || spaces[position].Rebased(before, after) is not { } space) return null;
+            spaces[position] = space;
+            placed.UnionWith(after.PlacedSince(before));
+        }
+        if (defaultSpace is { } launch && spaces.All(space => space.Id != launch)) return null;
+        if (placed.Count > 0) {
+            // Only a Space the merge changed can have lost an item to it; a merge keeps the others as they were.
+            var kept = basis.Spaces.ToHashSet(ReferenceEqualityComparer.Instance);
+            var made = Spaces.ToHashSet(ReferenceEqualityComparer.Instance);
+            var held = Spaces.Where(space => !kept.Contains(space)).SelectMany(space => space.ItemIds()).ToHashSet();
+            if (basis.Spaces.Where(space => !made.Contains(space)).SelectMany(space => space.ItemIds()).Any(id => placed.Contains(id) && !held.Contains(id)))
+                return null;
+        }
+        return this with {
+            Spaces = spaces,
+            DefaultSpaceId = defaultSpace,
+            DisposableSeedMarker = seed,
+            SpaceDeletions = deletions,
+            AppPreferences = preferences
+        };
+    }
+
+    #endregion
+
     #region Actions - Equality
 
     public bool Equals(SessionState? other) => ReferenceEquals(this, other) || other is not null

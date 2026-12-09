@@ -128,6 +128,21 @@ internal sealed class SyncStager {
         owner.RequestTurn();
     }
 
+    /// A merge accepted `session` over the revisions still waiting to stage,
+    /// so the newest request stages it instead, keeping their edits, and a
+    /// stage under way from an older revision is dropped when it seals. A
+    /// stage under way that was superseded already is left to be dropped.
+    public void Rebase(SessionState session) {
+        lock (NativeSessionAuthority.Gate) {
+            var waiting = queued ?? (staging is { } current && IsCurrent(current.Sequence) ? current : null);
+            if (stopped || waiting is null) return;
+            requested++;
+            queued = waiting with { Session = session, Sequence = requested };
+            worker ??= Start();
+            Monitor.PulseAll(NativeSessionAuthority.Gate);
+        }
+    }
+
     /// Whether a stage for `sequence` may still commit. The caller holds the
     /// session gate.
     public bool IsCurrent(ulong sequence) => sequence == requested;

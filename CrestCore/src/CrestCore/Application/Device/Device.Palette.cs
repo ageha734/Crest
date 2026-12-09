@@ -125,11 +125,11 @@ internal sealed partial class Device {
     /// `memory` after a Space's history went from `previous` to `next`.
     private static PaletteMemory Remembered(PaletteMemory memory, IReadOnlyList<HistoryEntryState> previous,
         IReadOnlyList<HistoryEntryState> next, DateTimeOffset now) {
-        if (next.Count > 0) {
+        // Only a fresh visit reads the earlier history, whose index a long history takes a while to build.
+        if (next.Count > 0 && now - next[0].LastVisitedAt <= FreshVisit) {
             var visit = next[0];
             var before = AddressIndex.Of(previous).Entry(visit.Url);
-            if ((before is null || visit.LastVisitedAt > before.LastVisitedAt) && now - visit.LastVisitedAt <= FreshVisit)
-                memory = memory.Visited(visit.Url, before, visit.LastVisitedAt);
+            if (before is null || visit.LastVisitedAt > before.LastVisitedAt) memory = memory.Visited(visit.Url, before, visit.LastVisitedAt);
         }
         if (next.Count >= previous.Count) return memory;
         var places = next.Select(entry => PaletteMemory.Place(entry.Url)).OfType<string>().ToHashSet(StringComparer.Ordinal);

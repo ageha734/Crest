@@ -285,8 +285,9 @@ internal sealed partial class Device {
     /// Each workspace that borrows a Space from `owner` follows what `owner`
     /// accepted: its Space takes the owner's settings, published as its own
     /// change, and a workspace whose owner no longer lends its Space closes.
-    /// Called with no lock held.
-    private void FollowOwner(NativeSessionAuthority owner) {
+    /// `owner` asks again once it saved a merge it published first. Called
+    /// with no lock held.
+    internal void FollowOwner(NativeSessionAuthority owner) {
         foreach (var borrowerId in Borrowers(owner)) {
             if (Attached(borrowerId) is not { } borrower) continue;
             if (borrower.LostSource()) closeBorrower(borrowerId);

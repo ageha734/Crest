@@ -70,6 +70,23 @@ public sealed class NativeSyncAuthority {
         }
     }
 
+    /// Starts a transaction when none is in progress, or answers null, so the
+    /// caller, which holds the lock the host's intents take, need not wait
+    /// for one holding it; see `AwaitSettled`.
+    internal NativeSyncTransaction? TryBeginTransaction() {
+        lock (NativeSessionAuthority.Gate) {
+            if (pending is not null) return null;
+            var value = new NativeSyncTransaction(this, sequence: null, journal);
+            pending = value;
+            return value;
+        }
+    }
+
+    /// Returns once no transaction is in progress. The caller holds no lock.
+    internal void AwaitSettled() {
+        lock (NativeSessionAuthority.Gate) _ = Settled();
+    }
+
     /// The journal once no transaction is in progress, which a merge computes
     /// from without beginning one. The caller holds the gate, which waiting
     /// releases.
@@ -80,6 +97,10 @@ public sealed class NativeSyncAuthority {
 
     /// Queues again the stage a merge superseded and never committed.
     internal void Requeue(SyncStager.Request? replaced) => stager.Requeue(replaced);
+
+    /// A merge accepted `session` over the revisions still waiting to stage,
+    /// which stage it instead; see `SyncStager.Rebase`.
+    internal void Rebase(SessionState session) => stager.Rebase(session);
 
     /// Throws when this thread holds the transaction in progress, before it
     /// waits for the lock the host's intents take: an intent holds that lock

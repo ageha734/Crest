@@ -93,7 +93,8 @@ public sealed record NativeSyncSessionTransition {
                 };
             }
         }
-        repaired = repaired with { AppPreferences = local.AppPreferences };
+        // What the merge left as it was stays the object the session holds, which stages without encoding again.
+        repaired = (repaired with { AppPreferences = local.AppPreferences }).Reusing(local);
         // A folder of the open tabs that another device emptied arrives marked,
         // and stays out of sight here while it holds nothing. Records can
         // arrive over several batches, so nothing here clears or deletes a

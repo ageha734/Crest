@@ -10,15 +10,21 @@ public sealed record NavigationFailed(Guid PageId, PageFailure Failure) : PageEv
     #region Actions - Pages
 
     internal override void Apply(Pages pages, Page page, PageTurn turn) {
+        // A Start Page waiting for its pick to start loading keeps showing,
+        // unless the pick falls back to http, whose start it waits for instead.
+        var waitsForPick = page.StartPageAddress is not null;
+        page.StartPageAddress = null;
         if (page.PublishesSiteControlDocument && Failure.ReplacedDocument)
             pages.Update(page, turn.Changes, () => page.NoteSiteControlFailure(Failure));
         if (page.TakeHttpFallback(Failure) is { } http && page.Phase.HoldsEnginePage) {
             try {
+                if (waitsForPick) page.StartPageAddress = http;
                 Navigate.Load(pages, turn, page.Id, (_, _) => http);
                 return;
             } catch (Rejected) {
                 // A page that can't load now, as in a Space locked since,
                 // shows the failure it had.
+                page.StartPageAddress = null;
             }
         }
         pages.Update(page, turn.Changes, () => page.Fail(Failure));

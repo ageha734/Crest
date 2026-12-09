@@ -94,6 +94,29 @@ internal sealed record NavigationRecord(Guid PageId, Guid SpaceId, DateTimeOffse
     #endregion
 }
 
+/// A page a Start Page keeps behind it began loading `Url`, which a palette
+/// pick on that Start Page chose. The tab, while it still shows no web page,
+/// takes the address, titled by its host, so the window shows the page loading.
+internal sealed record StartPageAddressRecord(Guid PageId, Guid SpaceId, DateTimeOffset At, Guid TabId, string Url)
+    : PageEdit(PageId, SpaceId, At) {
+    #region Actions - Editing
+
+    public override (SpaceState Space, SessionFaviconUpdate? Favicon, SessionSavedImage? SavedImage)? Apply(SpaceState space,
+        DateTimeOffset now) {
+        var index = IndexOf(space, TabId);
+        if (index < 0) return null;
+        var tab = BrowserTab.Restore(space.Tabs[index]);
+        if (tab.Content.IsWebPage || !Uri.TryCreate(Url, UriKind.Absolute, out var address)) return (space, null, null);
+        tab.ObserveAppearance(Url, address.Host.Length > 0 ? address.Host : Url);
+        tab.BelongToShownAddressIfNone();
+        return (Replacing(space, index, tab), null, null);
+    }
+
+    public override IEnumerable<Change> Announced(Guid workspaceId) => [];
+
+    #endregion
+}
+
 /// A page whose document is recorded at `Url` gave it the title `Title`
 /// since. The page's tab, while it still shows that page, takes it, and so
 /// does the address's history entry when `Visit`, without another visit.
