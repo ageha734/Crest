@@ -160,32 +160,10 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
             )
             .modifier(BrowserSpaceManagerRecede(state: model.spaceManager))
 
-            BrowserSidebarPageLayout(
-                presentation: model.sidebarPresentation,
-                width: model.sidebarWidth,
-                edge: sidebarEdge,
-                isApproachingDock: model.isSidebarApproachingDock
-            ) {
-                BrowserSpacePageSurface(
-                    model: model, transientBrowsing: transientBrowsing,
-                    tabPromotionNamespace: tabPromotionNamespace, shortcuts: shortcuts
-                )
-                .clipped()
-            } sidebar: {
-                sidebarSurface
-            } controls: {
-                shellControls
-            }
-            // Over the page and the sidebar alike, so the field it shares with
-            // the sidebar is never hidden under either while it moves between
-            // them.
-            .overlayPreferenceValue(BrowserRootPageBoundsKey.self) { anchor in
-                BrowserWindowAddressBarLayer(
-                    model: model, transientBrowsing: transientBrowsing, page: anchor,
-                    commandSurfaceNamespace: commandSurfaceNamespace)
-            }
-            .modifier(BrowserCommandPaletteBackgroundGuard(chrome: model.chrome))
-            .modifier(BrowserSpaceManagerRecede(state: model.spaceManager))
+            pageAndSidebar
+                // The stage keeps the page and the sidebar out of the way
+                // under the Space manager itself.
+                .modifier(BrowserSpaceManagerRecede(state: model.spaceManager, guardsContent: false))
 
             // Over the whole window, the sidebar and the page with its bars.
             BrowserSpaceManager(model: model)
@@ -198,6 +176,47 @@ struct BrowserRootShell: View, BrowserChromeAnimating {
                 model: model,
                 reduceMotion: reduceMotion
             )
+        }
+    }
+
+    /// The page and the sidebar on the window's stage, which moves them
+    /// between places frame by frame outside SwiftUI, and the controls along
+    /// the sidebar's edge.
+    private var pageAndSidebar: some View {
+        let placement = BrowserShellStagePlacement(
+            presentation: model.sidebarPresentation, width: model.sidebarWidth, edge: sidebarEdge,
+            isApproachingDock: model.isSidebarApproachingDock)
+        return ZStack(alignment: .leading) {
+            BrowserShellStagePageBounds(placement: placement)
+            BrowserShellStage(
+                placement: placement,
+                motion: BrowserShellStageMotion(
+                    slide: .chosen, reduceMotion: reduceMotion,
+                    approachingDock: model.isSidebarApproachingDock, morphing: model.isSidebarMorphing),
+                windowControls: windowControlsAnchor,
+                isInert: { [model] in model.chrome.isCommandPalettePresented || model.spaceManager.isPresented },
+                pageBarHeight: model.showsWindowTopBar ? BrowserPageBarMetrics.topSectionHeight : 0
+            ) {
+                BrowserSpacePageSurface(
+                    model: model, transientBrowsing: transientBrowsing,
+                    tabPromotionNamespace: tabPromotionNamespace, shortcuts: shortcuts
+                )
+                .clipped()
+            } sidebar: {
+                sidebarSurface
+            } pageBar: { page in
+                // Over the page and the sidebar alike, so the field it shares
+                // with the sidebar is never hidden under either while it
+                // moves between them.
+                BrowserWindowAddressBarLayer(
+                    model: model, transientBrowsing: transientBrowsing, page: page,
+                    commandSurfaceNamespace: commandSurfaceNamespace)
+            }
+            shellControls
+                .frame(maxWidth: .infinity, alignment: sidebarEdge == .leading ? .leading : .trailing)
+                .transaction { $0.animation = nil }
+                .modifier(BrowserCommandPaletteBackgroundGuard(chrome: model.chrome))
+                .modifier(BrowserSpaceManagerRecede(state: model.spaceManager))
         }
     }
 

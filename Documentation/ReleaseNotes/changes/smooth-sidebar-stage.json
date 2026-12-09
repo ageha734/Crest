@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "smooth-sidebar-stage",
+      "category": "improved",
+      "message": "On Mac, the sidebar shows, hides and docks more smoothly.",
+      "platforms": ["mac"]
+    }
+  ]
+}

@@ -198,12 +198,14 @@ private struct BrowserSpaceManagerChromeOverlay: View {
 /// the Space manager stands over it, and hides once the opaque canvas covers it.
 struct BrowserSpaceManagerRecede: ViewModifier {
     let state: BrowserSpaceManagerState
+    var guardsContent = true
 
     func body(content: Content) -> some View {
+        let guards = guardsContent && state.isPresented
         content
             .opacity(state.hidesWindow ? 0 : 1)
-            .allowsHitTesting(!state.isPresented)
-            .accessibilityHidden(state.isPresented)
+            .allowsHitTesting(!guards)
+            .accessibilityHidden(guards)
     }
 }
 
