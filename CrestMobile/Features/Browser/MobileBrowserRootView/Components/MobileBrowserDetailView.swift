@@ -43,6 +43,7 @@ struct MobileBrowserDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.mobileBrowserControlPlacement) private var controlPlacement
+    @Environment(\.scenePhase) private var scenePhase
     /// The page area's safe area, measured once here and handed as data to
     /// every page the area draws, the shown tab and the tabs the address
     /// bar's swipe slides in beside it, so each lays its page out alike.
@@ -328,6 +329,9 @@ struct MobileBrowserDetailView: View {
                 .onChange(of: isCompact, initial: true) { _, compact in
                     if compact { address = "" }
                 }
+                .onChange(of: readyPageProfileID(for: pagePresentation, in: space), initial: true) { _, profileID in
+                    if profileID != nil { pages.keepPageReady() }
+                }
             } else {
                 unloadedPageSurface
             }
@@ -556,6 +560,14 @@ struct MobileBrowserDetailView: View {
     private var startPageHeaderColorScheme: ColorScheme? {
         guard let branding = shownBranding else { return nil }
         return branding.colorScheme(over: colorScheme)
+    }
+
+    /// The profile WebKit builds a page ahead for while this window is in
+    /// front with a wide Start Page and no tab behind it, which opens a tab
+    /// only for its pick. Coming back from the background, which let that
+    /// page go, asks for it again.
+    private func readyPageProfileID(for pagePresentation: PagePresentation, in space: SpaceModel) -> UUID? {
+        !isCompact && pagePresentation == .noSelection && scenePhase == .active ? space.profileID : nil
     }
 
     private var unloadedPageSurface: some View {

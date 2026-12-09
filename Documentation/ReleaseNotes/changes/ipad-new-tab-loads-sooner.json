@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "ipad-new-tab-loads-sooner",
+      "category": "improved",
+      "message": "On iPad, and on iPhone Duo unfolded, a page you open in a new tab starts loading sooner.",
+      "platforms": ["ios"]
+    }
+  ]
+}

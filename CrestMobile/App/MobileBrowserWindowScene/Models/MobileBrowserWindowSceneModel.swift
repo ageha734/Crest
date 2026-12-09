@@ -142,6 +142,8 @@ final class MobileBrowserWindowSceneModel {
     func prepareForBackgroundScene() {
         spaceAccess.lockAll()
         flushPendingPersistence(sendingPendingChanges: true)
+        // A page built ahead would only hold a process in the background.
+        pages.dropReadyPage()
     }
 
     /// The window closed. Other windows still present the standard

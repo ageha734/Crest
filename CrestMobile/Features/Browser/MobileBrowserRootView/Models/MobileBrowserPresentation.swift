@@ -78,6 +78,9 @@ struct MobileBrowserPresentation: Equatable, Sendable {
                 content.focusStartPageCommandPalette()
             } else {
                 content.commandPaletteMode = .newTab
+                // The palette opens its tab only once the person picks what
+                // it shows, so WebKit builds that tab's page meanwhile.
+                content.model.pages.keepPageReady()
             }
         },
         opensLocation: { content in

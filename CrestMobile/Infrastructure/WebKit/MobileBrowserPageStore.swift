@@ -164,6 +164,28 @@ final class MobileBrowserPageStore:
             cancelStagedPeek: { id in transientBrowsing.cancelStagedPeek(id: id) })
     }
 
+    // MARK: - Actions - Ready page
+
+    /// Has WebKit build a page ahead for the next tab the shown Space opens,
+    /// so that tab's first load does not wait for WebKit to launch a process.
+    /// A wide window opens a new tab only once the person picks what it
+    /// shows, where a compact one opens the tab, and builds its page, as soon
+    /// as the person asks for one.
+    func keepPageReady() {
+        guard let space = browser.shownSpace else { return }
+        browser.core.engines.webKit?.keepPageReady(forProfile: space.profileID, isPrivate: workspaceKind.isPrivate)
+    }
+
+    /// Lets go of the page WebKit built ahead, and its process.
+    func dropReadyPage() {
+        browser.core.engines.webKit?.dropReadyPage()
+    }
+
+    /// Memory running low takes back the page WebKit built ahead first.
+    func relievePlatformMemoryPressure(_ level: MemoryPressureLevel) {
+        dropReadyPage()
+    }
+
     // MARK: - Actions - Selection and presentation
 
     var activeURL: URL? { activePage?.live.displayURL }
