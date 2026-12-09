@@ -125,8 +125,15 @@ public sealed unsafe partial class BrowserContractsTests {
             Assert.Equal(27, journal["pendingRecordIDs"]!.AsArray().Count);
         }
 
-        // The launch save found nothing to change, and recovery kept the file as it was.
-        AssertSameParts(original, StoredParts(directory.File));
+        // The launch save found nothing to change but the synced fields the session holds, which it names now, and
+        // recovery kept the file as it was.
+        var saved = StoredParts(directory.File);
+        var core = JsonNode.Parse(saved["core"])!.AsObject();
+        Assert.Equal(StoredSessionCodec.SyncedFieldsVersion, StoredSessionCodec.StoredSyncedFieldsVersion(core));
+        core.Remove(StoredSessionCodec.Key.SyncedFieldsVersion);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(original["core"]), core), "core changed");
+        saved["core"] = original["core"];
+        AssertSameParts(original, saved);
         AssertSameParts(original, StoredParts(directory.Recovery));
     }
 

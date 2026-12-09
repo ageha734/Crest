@@ -117,6 +117,29 @@ public sealed class NativeSyncJournal {
 
     #endregion
 
+    #region Actions - Upgrading
+
+    /// `session`, which a build that held the synced fields of `version` saved
+    /// (see `StoredSessionCodec.SyncedFieldsVersion`), with what the live
+    /// records hold of the fields added since: that session could not keep
+    /// them, and this journal did. `session` itself when it is that version or
+    /// newer. A record no client reads gives nothing.
+    internal SessionState Adopting(SessionState session, int version) {
+        if (version >= StoredSessionCodec.SyncedFieldsVersion) return session;
+        foreach (var json in records.Values) {
+            if (new SyncJournalRecord(json) is not { Payload: { } payload } record
+                || SyncPayloadType.Named(record.KindName) is not { } type
+                || !type.Added.Any(field => field.Since > version && SyncPayload.ValueOf(payload)[field.Name] is not null)) continue;
+            try {
+                session = SyncPayload.Decode(payload, SyncPayloadForm.Journal).Adopted(session, version);
+            } catch (UnreadableSyncPayloadException) {
+            }
+        }
+        return session;
+    }
+
+    #endregion
+
     #region Actions - Journal updates
 
     /// The journal of a restored checkpoint, owned by a new device identity so

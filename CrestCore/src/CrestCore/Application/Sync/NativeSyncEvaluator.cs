@@ -66,6 +66,7 @@ public static class NativeSyncEvaluator {
         // precision, so only a timestamp compares as a double.
         if (kind == SyncWireField.Kinds.Timestamp && first is JsonValue ad && second is JsonValue bd
             && SyncJson.TryDouble(ad, out var aDate) && SyncJson.TryDouble(bd, out var bDate)) return aDate == bDate;
+        if (kind == SyncWireField.Kinds.AddedFlag) return JsonNode.DeepEquals(first ?? false, second ?? false);
         return JsonNode.DeepEquals(first, second);
     }
 
@@ -73,7 +74,9 @@ public static class NativeSyncEvaluator {
         => TabPlacement.Named(Text(payload, StoredSessionCodec.Key.Placement)) ?? throw new BrowserRuleException(BrowserRule.InvalidSyncPlacement);
 
     /// The record `first` and `second`, two versions of one record, resolve
-    /// to: the winner's, with the fields each side last changed. Versions in
+    /// to: the winner's, with the fields each side last changed, and each
+    /// field a later build added that only the other holds, since a copy an
+    /// earlier build wrote lacks it without having cleared it. Versions in
     /// different Spaces resolve to the winner's whole, since a field the
     /// other changed, such as a folder, belongs to the Space it left.
     public static JsonObject Resolve(JsonObject first, JsonObject second) {
@@ -82,7 +85,10 @@ public static class NativeSyncEvaluator {
         var result = (winner == 0 ? first : second).DeepClone().AsObject();
         var a = PayloadValue(new(first)); var b = PayloadValue(new(second));
         if (a is null || b is null || aStamp.Space != bStamp.Space) return result;
-        SyncPayloadType.Of(new SyncJournalRecord(first).Payload!).MergeFields(PayloadValue(new(result))!, a, b, winner);
+        var type = SyncPayloadType.Of(new SyncJournalRecord(first).Payload!);
+        var merged = PayloadValue(new(result))!;
+        type.MergeFields(merged, a, b, winner);
+        type.KeepAdded(merged, a, b, winner);
         return result;
     }
 

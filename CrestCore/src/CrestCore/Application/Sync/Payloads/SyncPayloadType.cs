@@ -33,6 +33,10 @@ internal abstract class SyncPayloadType {
     /// null for a type that holds no tab another type also holds.
     public virtual SyncPayloadType? Counterpart => null;
 
+    /// The flags a later build added to a value of this type; see
+    /// `SyncPayload.AddedField`.
+    public virtual IReadOnlyList<SyncPayload.AddedField> Added => [];
+
     #endregion
 
     #region Constructors
@@ -111,7 +115,31 @@ internal abstract class SyncPayloadType {
 
     #endregion
 
+    #region Actions - Projecting
+
+    /// `value`, a value this build stages, with each added flag it leaves out
+    /// spelled false, so a merge tells this build's clear from an earlier
+    /// build leaving the flag out; see `SyncPayload.AddedField`.
+    public JsonObject SpellingAdded(JsonObject value) {
+        foreach (var field in Added) value[field.Name] ??= false;
+        return value;
+    }
+
+    #endregion
+
     #region Actions - Merging
+
+    /// Keeps in `result`, a copy of the winning value, each added flag that
+    /// copy left out and the other side of a conflict between `first` and
+    /// `second` holds: a copy without one comes from a build before the flag
+    /// and says nothing of it, while a build that cleared it wrote false; see
+    /// `SyncPayload.AddedField`. `winner` is 0 when `first` won.
+    public void KeepAdded(JsonObject result, JsonObject first, JsonObject second, int winner) {
+        var other = winner == 0 ? second : first;
+        foreach (var field in Added) {
+            if (result[field.Name] is null && other[field.Name] is { } kept) result[field.Name] = kept.DeepClone();
+        }
+    }
 
     private static void Copy(JsonObject to, JsonObject from, params string[] fields) {
         foreach (string field in fields) {
@@ -201,6 +229,8 @@ internal abstract class SyncPayloadType {
     private sealed class FolderType() : SyncPayloadType(SyncRecordKind.Folder, FolderPayload.Read) {
         public override bool SyncsUnder(JsonNode preferences, JsonObject value) =>
             SyncsPlaced(preferences, value, StoredSessionCodec.Key.Location);
+
+        public override IReadOnlyList<SyncPayload.AddedField> Added => FolderPayload.Added;
 
         public override JsonNode? ParentFolder(JsonObject value) => value[StoredSessionCodec.Key.ParentId];
 
