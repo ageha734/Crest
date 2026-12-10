@@ -13,15 +13,16 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 concurrency:
   group: upstream-draft-${{ inputs.fork_pr }}
   cancel-in-progress: false
 
 jobs:
   prepare:
+    permissions:
+      contents: read
+      pull-requests: read
     if: github.repository == 'ageha734/Crest' && github.ref == 'refs/heads/fork-ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -36,6 +37,8 @@ jobs:
         run: python3 Scripts/fork/upstream_pr.py
 
   publish:
+    permissions:
+      contents: read
     needs: prepare
     if: inputs.publish
     runs-on: ubuntu-24.04
