@@ -22,25 +22,45 @@ jobs:
     permissions:
       actions: write
       contents: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Disable legacy build and publication workflows across the fork
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - name: Read disabled workflows
+        id: before
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)" = fork-ci
+          disabled=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_manually") | .path' | jq -Rnc '[inputs]')
+          echo "disabled=$disabled" >> "$GITHUB_OUTPUT"
+      - name: Disable ci.yml
+        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/ci.yml') }}
+        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
         with:
-          script: |
-            const repo = context.repo;
-            const { data } = await github.rest.repos.get(repo);
-            if (data.default_branch !== 'fork-ci') throw new Error('Expected fork-ci as the default branch');
-            const state = async workflow_id =>
-              (await github.rest.actions.getWorkflow({ ...repo, workflow_id })).data.state;
-            for (const workflow_id of ['ci.yml', 'content-filter.yml', 'release.yml', 'update-feeds.yml']) {
-              if (await state(workflow_id) !== 'disabled_manually') {
-                await github.rest.actions.disableWorkflow({ ...repo, workflow_id });
-              }
-              if (await state(workflow_id) !== 'disabled_manually') throw new Error(`Still active: ${workflow_id}`);
-              core.summary.addRaw(`- Disabled ${workflow_id}`, true);
-            }
-            if (await state('fork-validation.yml') !== 'active') throw new Error('Fork validation is disabled');
-            await core.summary.write();
+          route: PUT /repos/ageha734/Crest/actions/workflows/ci.yml/disable
+      - name: Disable content-filter.yml
+        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/content-filter.yml') }}
+        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        with:
+          route: PUT /repos/ageha734/Crest/actions/workflows/content-filter.yml/disable
+      - name: Disable release.yml
+        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/release.yml') }}
+        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        with:
+          route: PUT /repos/ageha734/Crest/actions/workflows/release.yml/disable
+      - name: Disable update-feeds.yml
+        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/update-feeds.yml') }}
+        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        with:
+          route: PUT /repos/ageha734/Crest/actions/workflows/update-feeds.yml/disable
+      - name: Verify workflow states and write the summary
+        run: |
+          for file in ci.yml content-filter.yml release.yml update-feeds.yml; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file" --jq .state)" = disabled_manually
+            echo "- Disabled $file" >> "$GITHUB_STEP_SUMMARY"
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fork-validation.yml" --jq .state)" = active
 
   sync:
     needs: policy
