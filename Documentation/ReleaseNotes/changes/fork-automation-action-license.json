@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "fork-automation-action-license",
+      "category": "internal",
+      "message": "The fork's dependency inventory records the Octokit action used for synchronization and upstream draft pull requests."
+    }
+  ]
+}
