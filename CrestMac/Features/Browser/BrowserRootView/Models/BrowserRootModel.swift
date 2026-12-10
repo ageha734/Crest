@@ -29,7 +29,16 @@ final class BrowserRootModel {
     /// Whose settings the Space manager over the window shows beside a card.
     let spaceManager = BrowserSpaceManagerState()
 
-    var address = ""
+    var address = "" {
+        didSet {
+            let spaceID = browser.shownSpace?.id
+            if addressSpaceID != spaceID { addressSpaceID = spaceID }
+        }
+    }
+    /// The Space the window showed when its field last took an address. The
+    /// window brings the field to a Space's address a moment after it shows
+    /// the Space.
+    private(set) var addressSpaceID: UUID?
     var isAddressEditing = false
     /// Keep binding construction outside view evaluation: constructing a
     /// closure-backed binding reads its initial value. Reuse it so containers

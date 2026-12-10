@@ -16,6 +16,9 @@ struct SidebarChrome: View {
     let pages: BrowserPagePool
     let address: Binding<String>
     let isAddressEditing: Binding<Bool>
+    /// The Space whose address `address` holds, read only where the field
+    /// draws.
+    var addressSpaceID: () -> UUID? = { nil }
     let addressFocusRequest: Int
     let activateAddress: () -> Void
     let submitAddress: () -> Void
@@ -100,9 +103,8 @@ struct SidebarChrome: View {
                 librarySearch(surface, in: space)
                     .transition(.opacity)
             } else {
-                // The field keeps the selected Space's page until the window
-                // selects the next, as only the core knows which tab a Space
-                // will show; its colors turn with the slide.
+                // The field turns to the Space the pager is on its way to as
+                // the slide sets off, as its colors do.
                 addressBand(space)
                     .transition(.opacity)
             }
@@ -122,9 +124,11 @@ struct SidebarChrome: View {
             offersSiteControls: !context.browser.isDeleting(space.id) && context.browser.cards(in: space).count < 2,
             selectedTabID: context.browser.selectedTabID(in: space.id),
             pages: pages,
+            spaceAccess: context.spaceAccess,
             capabilities: context.capabilities,
             address: address,
             isAddressEditing: isAddressEditing,
+            addressSpaceID: addressSpaceID,
             addressFocusRequest: addressFocusRequest,
             activateAddress: activateAddress,
             submitAddress: submitAddress,

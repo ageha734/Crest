@@ -108,6 +108,27 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(new WindowNotOpen(Guid.Empty), Assert.Throws<Rejected>(() => app.Send(new ShowSpace(Guid.Empty, first))).Rejection);
     }
 
+    /// A window that forgot its tabs publishes, for each Space it doesn't
+    /// show, the cards it shows on entering it, so a Space that slides in
+    /// shows the page it lands on; the Space it shows keeps showing nothing.
+    [Fact]
+    public void AWindowPublishesTheCardsItShowsOnEnteringASpaceItDoesNotShow() {
+        using var directory = new StorageDirectory();
+        var (app, workspace, spaces) = DeviceApp(directory);
+        using var disposal = app;
+        var (first, second) = (SpaceId(spaces[0]!), SpaceId(spaces[1]!));
+        var window = Guid.NewGuid();
+        var opened = Shown(app.Send(new OpenWindow(window, workspace, Saved: false, null, first, [], RestoresTabs: false)));
+        var fallback = app.Workspace(workspace).Current.Spaces[1].FallbackTab();
+        Assert.NotNull(fallback);
+        Assert.Null(ShownTab(opened, second));
+        Assert.Equal([fallback.Value], opened.Cards.Single(cards => cards.SpaceId == second).TabIds);
+
+        var entered = Shown(app.Send(new ShowSpace(window, second)));
+        Assert.Equal(fallback, ShownTab(entered, second));
+        Assert.Equal([fallback.Value], entered.Cards.Single(cards => cards.SpaceId == second).TabIds);
+    }
+
     [Fact]
     public void OnlyWindowsOverThePersistentSessionAreSavedAndTheStoreKeepsTheSixteenUsedLast() {
         using var directory = new StorageDirectory();

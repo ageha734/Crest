@@ -13,6 +13,9 @@ struct BrowserSidebarLoadedContent: View {
     let pages: BrowserPagePool
     let address: Binding<String>
     let isAddressEditing: Binding<Bool>
+    /// The Space whose address `address` holds, read only where the field
+    /// draws.
+    var addressSpaceID: () -> UUID? = { nil }
     let addressFocusRequest: Int
     let activateAddress: () -> Void
     let submitAddress: () -> Void
@@ -49,6 +52,7 @@ struct BrowserSidebarLoadedContent: View {
                 pages: pages,
                 address: address,
                 isAddressEditing: isAddressEditing,
+                addressSpaceID: addressSpaceID,
                 addressFocusRequest: addressFocusRequest,
                 activateAddress: activateAddress,
                 submitAddress: submitAddress,

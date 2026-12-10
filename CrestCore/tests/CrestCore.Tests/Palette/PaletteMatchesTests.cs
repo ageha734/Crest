@@ -141,7 +141,8 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal(SettingsDestination.Search, Assert.IsType<PaletteSettingsMove>(destination.Primary.Move).Destination);
     }
 
-    /// A preview ranks the Space's remembered card, and cannot activate or learn a result.
+    /// A preview ranks for the Space's remembered card, which it lists as the Start Page shown in its place does, and cannot
+    /// activate or learn a result.
     [Fact]
     public void PalettePreviewRanksTheRememberedSpaceWithoutChangingIt() {
         var shown = Guid.NewGuid();
@@ -162,6 +163,7 @@ public sealed partial class BrowserContractsTests {
         var rows = Ranked(device.Query(question));
 
         Assert.DoesNotContain(rows, row => row.Row.Title == "First Space result");
+        Assert.Contains(rows, row => row.Row.Title == "Remembered");
         var result = Assert.Single(rows, row => row.Row.Title == "Neighbor result");
         var move = Assert.IsType<PaletteCommitMove>(result.Primary.Move);
         Assert.IsType<PaletteSourceChanged>(Assert.Throws<Rejected>(() =>

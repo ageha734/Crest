@@ -777,11 +777,12 @@ public sealed partial class BrowserContractsTests {
         using var disposal = app;
         var names = typeof(WindowPromptQueue).GetCustomAttribute<RefreshedByAttribute>()!.Changes.ToHashSet();
         var before = Printed(app.Query(new WindowPromptQueue(window)));
-        void Step(Type proving, IReadOnlyList<Change> changes) {
+        void Step(Type proving, IReadOnlyList<Change> changes, Type? alongside = null) {
             var after = Printed(app.Query(new WindowPromptQueue(window)));
             Assert.Contains(changes, change => change.GetType() == proving);
             Assert.NotEqual(before, after);
-            Assert.All(changes.Where(change => change.GetType() != proving), change => Assert.DoesNotContain(change.GetType(), names));
+            Assert.All(changes.Where(change => change.GetType() != proving && change.GetType() != alongside),
+                change => Assert.DoesNotContain(change.GetType(), names));
             before = after;
         }
         IReadOnlyList<Change> Reported(EngineEvent report) {
@@ -801,8 +802,10 @@ public sealed partial class BrowserContractsTests {
         Assert.NotEqual(before, Printed(app.Query(new WindowPromptQueue(window))));
         before = Printed(app.Query(new WindowPromptQueue(window)));
         Step(typeof(InstalledExtensionsChanged), Reported(new ExtensionsListed(secondProfile, [Installed("reader")])));
+        // A new Space also gives every window the cards it shows on entering
+        // it, so the window's own change comes with it.
         var added = Guid.NewGuid();
-        Step(typeof(SpacesChanged), app.Send(new CreateSpace(workspace, Guid.NewGuid(), added)));
+        Step(typeof(SpacesChanged), app.Send(new CreateSpace(workspace, Guid.NewGuid(), added)), alongside: typeof(WindowChanged));
         Step(typeof(WorkspaceChanged), app.Send(new BeginDeletingSpace(workspace, Guid.NewGuid(), added, Guid.NewGuid())));
     }
 
