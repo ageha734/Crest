@@ -252,10 +252,15 @@ enum CrestMotion {
     static var utilityFanReveal: Animation {
         .smooth(duration: utilityFanRevealTransition, extraBounce: 0.05)
     }
-    static var spaceBoardDeal: Animation { .spring(duration: spaceBoardDealTransition, bounce: 0.12) }
-    static var spaceManagerCrossfade: Animation { .smooth(duration: spaceManagerCrossfadeTransition) }
+    static var spaceBoardDeal: Animation { .spring(spaceBoardDealSpring) }
+    static var spaceManagerCrossfade: Animation { .spring(spaceManagerCrossfadeSpring) }
     static var spaceManagerGather: Animation { .easeOut(duration: spaceManagerGatherTransition) }
-    static var spaceManagerFocus: Animation { .spring(duration: spaceManagerFocusTransition, bounce: 0.1) }
+    static var spaceManagerFocus: Animation { .spring(spaceManagerFocusSpring) }
+    /// The springs under the Space manager's motions, for the Mac's stage,
+    /// which plays them with Core Animation rather than SwiftUI.
+    static var spaceBoardDealSpring: Spring { Spring(duration: spaceBoardDealTransition, bounce: 0.12) }
+    static var spaceManagerCrossfadeSpring: Spring { .smooth(duration: spaceManagerCrossfadeTransition) }
+    static var spaceManagerFocusSpring: Spring { Spring(duration: spaceManagerFocusTransition, bounce: 0.1) }
     static var reloadTurnOut: Animation {
         .easeOut(duration: reloadFeedbackPhaseSeconds)
     }
