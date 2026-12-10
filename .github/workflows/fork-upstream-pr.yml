@@ -1,0 +1,55 @@
+name: Create upstream draft PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      fork_pr:
+        description: Pull request number in ageha734/Crest targeting fork-ci
+        required: true
+        type: string
+      publish:
+        description: Create the upstream draft (off previews the comparison)
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: upstream-draft-${{ inputs.fork_pr }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    permissions:
+      contents: read
+      pull-requests: read
+    if: github.repository == 'ageha734/Crest' && github.ref == 'refs/heads/fork-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the feature branch and show the upstream comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK_PR: ${{ inputs.fork_pr }}
+        run: python3 Scripts/fork/upstream_pr.py
+
+  publish:
+    permissions:
+      contents: read
+    needs: prepare
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: upstream-pr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Recheck and create an upstream draft
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
+          FORK_PR: ${{ inputs.fork_pr }}
+        run: python3 Scripts/fork/upstream_pr.py --publish

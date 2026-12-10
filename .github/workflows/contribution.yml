@@ -27,6 +27,8 @@ jobs:
 
   sign-off:
     name: Developer Certificate of Origin
+    env:
+      MIRROR_SYNC: ${{ github.repository == 'ageha734/Crest' && github.event.pull_request.base.ref == 'fork-ci' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -35,10 +37,21 @@ jobs:
           persist-credentials: false
 
       - name: Fetch the pull request commits
+        if: env.MIRROR_SYNC != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
         run: gh api "repos/${GITHUB_REPOSITORY}/pulls/${PULL_REQUEST_NUMBER}/commits" --paginate --slurp > "${RUNNER_TEMP}/commits.json"
 
+      - name: Verify the sync head is already in upstream main
+        if: env.MIRROR_SYNC == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=$(gh api "repos/crest-browser/Crest/compare/$MIRROR_SHA...main?per_page=1" --jq .status)
+          [[ "$status" == identical || "$status" == ahead ]]
+
       - name: Check that every commit carries a sign-off
+        if: env.MIRROR_SYNC != 'true'
         run: python3 Scripts/check-contribution.py sign-off --event "$GITHUB_EVENT_PATH" --commits "${RUNNER_TEMP}/commits.json" --exempt-login "$GITHUB_REPOSITORY_OWNER"

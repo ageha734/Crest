@@ -48,6 +48,8 @@ jobs:
   # that merges it, so pull requests merge in any order.
   release-notes:
     name: Version and release notes
+    env:
+      MIRROR_SYNC: ${{ github.repository == 'ageha734/Crest' && github.event.pull_request.base.ref == 'fork-ci' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'main' }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -58,7 +60,17 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      - name: Verify the sync head is already in upstream main
+        if: env.MIRROR_SYNC == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=$(gh api "repos/crest-browser/Crest/compare/$MIRROR_SHA...main?per_page=1" --jq .status)
+          [[ "$status" == identical || "$status" == ahead ]]
+
       - name: Check that the pull request keeps the version and adds its notes
+        if: env.MIRROR_SYNC != 'true'
         run: python3 Scripts/release_note_catalog.py --pull-request HEAD^1
 
   # Tests that need macOS tools, such as plutil, skip here. A macOS build job
@@ -78,7 +90,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends zsh
 
       - name: Test retained script contracts
-        run: python3 -m unittest discover -s Scripts/Tests
+        run: |
+          python3 -m unittest discover -s Scripts/Tests
+          python3 -m unittest discover -s Scripts/fork
 
   core:
     name: .NET core contracts and lint
