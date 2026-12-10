@@ -236,7 +236,7 @@ enum CrestMotion {
         .spring(duration: peekEntranceTransition, bounce: 0.2)
     }
     static var quickPeekEntrance: Animation {
-        .smooth(duration: quickPeekEntranceTransition)
+        .spring(quickPeekEntranceSpring)
     }
     static var contentReveal: Animation {
         .easeOut(duration: contentRevealTransition)
@@ -256,8 +256,10 @@ enum CrestMotion {
     static var spaceManagerCrossfade: Animation { .spring(spaceManagerCrossfadeSpring) }
     static var spaceManagerGather: Animation { .easeOut(duration: spaceManagerGatherTransition) }
     static var spaceManagerFocus: Animation { .spring(spaceManagerFocusSpring) }
-    /// The springs under the Space manager's motions, for the Mac's stage,
-    /// which plays them with Core Animation rather than SwiftUI.
+    /// The springs under the Peek scrim's fade and the Space manager's
+    /// motions, for the Mac's stage, which plays them with Core Animation
+    /// rather than SwiftUI.
+    static var quickPeekEntranceSpring: Spring { .smooth(duration: quickPeekEntranceTransition) }
     static var spaceBoardDealSpring: Spring { Spring(duration: spaceBoardDealTransition, bounce: 0.12) }
     static var spaceManagerCrossfadeSpring: Spring { .smooth(duration: spaceManagerCrossfadeTransition) }
     static var spaceManagerFocusSpring: Spring { Spring(duration: spaceManagerFocusTransition, bounce: 0.1) }
