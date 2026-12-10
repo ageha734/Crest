@@ -12,13 +12,15 @@ the Windows feed itself.
 
 The private key is read from standard input, or a file, as Sparkle's tools
 read it: base64 of the 32-byte seed, or of Sparkle's older 96-byte form (the
-64-byte expanded key and the public key).
+64-byte expanded key and the public key). Publication can instead consume a
+detached signature made by a separate signing job.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import email.utils
 import hashlib
 import pathlib
@@ -286,6 +288,16 @@ def _read_key(source: str) -> SigningKey:
     return SigningKey.from_sparkle(text)
 
 
+def _read_signature(source: pathlib.Path) -> bytes:
+    try:
+        signature = base64.b64decode(source.read_text(encoding="utf-8").strip(), validate=True)
+    except (binascii.Error, OSError) as error:
+        raise FeedError(f"The detached signature is invalid: {error}") from error
+    if len(signature) != 64:
+        raise FeedError("The detached Ed25519 signature is not 64 bytes")
+    return signature
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -293,10 +305,16 @@ def main() -> int:
     sign = commands.add_parser("sign", help="Print an installer's signature")
     sign.add_argument("installer", type=pathlib.Path)
     sign.add_argument("--key-file", default="-", help="The private key's file, or - for standard input")
+    sign.add_argument("--public-key", default=RELEASE_PUBLIC_KEY,
+                      help="The key builds verify with, base64 (default: the release key)")
 
     publish = commands.add_parser("publish", help="Sign an installer and list it in a feed")
     publish.add_argument("installer", type=pathlib.Path)
-    publish.add_argument("--key-file", default="-", help="The private key's file, or - for standard input")
+    publish_credentials = publish.add_mutually_exclusive_group()
+    publish_credentials.add_argument("--key-file", default="-",
+                                     help="The private key's file, or - for standard input")
+    publish_credentials.add_argument("--signature-file", type=pathlib.Path,
+                                     help="A detached signature made by the isolated signing job")
     publish.add_argument("--public-key", default=RELEASE_PUBLIC_KEY,
                          help="The key builds verify with, base64 (default: the release key)")
     publish.add_argument("--feed", type=pathlib.Path, help="The feed as published, if there is one")
@@ -320,14 +338,22 @@ def main() -> int:
             valid = verify(base64.b64decode(args.public_key), base64.b64decode(args.signature), path=args.installer)
             print("valid" if valid else "invalid")
             return 0 if valid else 1
-        key = _read_key(args.key_file)
-        signature = key.sign(path=args.installer)
         if args.command == "sign":
+            key = _read_key(args.key_file)
+            if base64.b64decode(args.public_key) != key.public_key:
+                raise FeedError("The private key is not the one builds verify updates with")
+            signature = key.sign(path=args.installer)
             print(base64.b64encode(signature).decode())
             return 0
-        if base64.b64decode(args.public_key) != key.public_key:
-            raise FeedError("The private key is not the one builds verify updates with")
-        if not verify(key.public_key, signature, path=args.installer):
+        public_key = base64.b64decode(args.public_key)
+        if args.signature_file:
+            signature = _read_signature(args.signature_file)
+        else:
+            key = _read_key(args.key_file)
+            if public_key != key.public_key:
+                raise FeedError("The private key is not the one builds verify updates with")
+            signature = key.sign(path=args.installer)
+        if not verify(public_key, signature, path=args.installer):
             raise FeedError("The installer's signature does not verify")
         feed = ElementTree.parse(args.feed).getroot() if args.feed and args.feed.is_file() else empty_feed()
         item = feed_item(args.version, args.build, args.channel, args.url, args.installer.stat().st_size,

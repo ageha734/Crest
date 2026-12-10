@@ -10,8 +10,10 @@ feeds are and the key its updates are signed with. A launch finds the core
 and the interface beside chrome.exe, which makes it the installed product.
 
 Setup is compiled from CrestDesktop/installer/Crest.iss with Inno Setup's
-ISCC. With --sign, every executable and library Crest ships, Setup and its
-uninstaller are signed by the command given, in which `$f` names the file.
+ISCC. A release can transfer an unsigned `--stage-only` folder to its signer
+and compile it with `--staged`. With --sign, every executable and library
+Crest ships, Setup and its uninstaller are signed by the command given, in
+which `$f` names the file.
 """
 
 from __future__ import annotations
@@ -171,6 +173,28 @@ def stage(engine: pathlib.Path, core: pathlib.Path, interface: pathlib.Path, set
     (destination / "update.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 
 
+def validate_staged(staged: pathlib.Path, settings: dict) -> None:
+    """Reject an incomplete stage or one prepared for another release."""
+    if not staged.is_dir():
+        raise PackagingError(f"The staged Application folder {staged} is missing")
+    required = [
+        staged / "CrestCore.Native.dll",
+        staged / "interface/index.html",
+        *(staged / "licenses" / name for name in LICENSES),
+    ]
+    missing = [str(path.relative_to(staged)) for path in required if not path.is_file()]
+    if missing:
+        raise PackagingError(f"The staged Application folder lacks {', '.join(missing)}")
+    engine_files(staged)
+    settings_path = staged / "update.json"
+    try:
+        staged_settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise PackagingError(f"The staged Application folder has no valid update.json: {error}") from error
+    if staged_settings != settings:
+        raise PackagingError("The staged Application folder was prepared for another release")
+
+
 def sign_files(command: str, files: list[pathlib.Path]) -> None:
     """Runs `command` for each file as Inno Setup runs its sign tool: a
     command line in which `$f` is the file, quoted."""
@@ -216,10 +240,12 @@ def compile_setup(iscc: pathlib.Path, staged: pathlib.Path, version: str, build:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--engine", type=pathlib.Path, required=True,
+    parser.add_argument("--engine", type=pathlib.Path,
                         help="The engine's runtime: a build's output folder or an unpacked engine archive")
-    parser.add_argument("--core", type=pathlib.Path, required=True, help="CrestCore.Native.dll")
-    parser.add_argument("--interface", type=pathlib.Path, required=True, help="The interface's built files")
+    parser.add_argument("--core", type=pathlib.Path, help="CrestCore.Native.dll")
+    parser.add_argument("--interface", type=pathlib.Path, help="The interface's built files")
+    parser.add_argument("--staged", type=pathlib.Path,
+                        help="An unsigned Application folder made by --stage-only, instead of build inputs")
     parser.add_argument("--build", type=int, required=True, help="The build number updates compare")
     parser.add_argument("--channel", choices=CHANNELS, default="development")
     parser.add_argument("--version", default=None, help="The marketing version (default: the one git gives the commit)")
@@ -236,8 +262,17 @@ def main() -> int:
     try:
         version = args.version or marketing_version()
         settings = update_settings(version, args.build, args.channel, args.feed_base, args.public_key)
-        staged = args.output.resolve() / "Application"
-        stage(args.engine.resolve(), args.core.resolve(), args.interface.resolve(), settings, staged)
+        inputs = (args.engine, args.core, args.interface)
+        if args.staged:
+            if any(inputs) or args.stage_only:
+                raise PackagingError("--staged cannot be combined with build inputs or --stage-only")
+            staged = args.staged.resolve()
+            validate_staged(staged, settings)
+        else:
+            if not all(inputs):
+                raise PackagingError("--engine, --core and --interface are required without --staged")
+            staged = args.output.resolve() / "Application"
+            stage(args.engine.resolve(), args.core.resolve(), args.interface.resolve(), settings, staged)
         if args.sign:
             sign_files(args.sign, sorted(path for path in staged.rglob("*") if path.suffix.lower() in (".exe", ".dll")))
         if args.stage_only:
