@@ -197,9 +197,9 @@ NSWindow* WindowForBrowser(Browser* browser);
 // A Back gesture Chromium recognized for a page with no native back entry.
 bool CanSwipeBackFromFirstPage(content::WebContents* contents);
 void CompleteBackSwipeFromFirstPage(content::WebContents* contents);
-// Crest's own rows for the link or selection a context menu was opened on.
-void AppendLinkMenuItem(NSMenu* menu, content::WebContents* contents, const GURL& url,
-                        const std::u16string& selection);
+// Crest's rows for a page background, link or selection.
+void AppendPageMenuItems(NSMenu* menu, content::WebContents* contents, const GURL& url,
+                         const std::u16string& selection, bool offer_page_translation);
 #endif
 }  // namespace crest
 

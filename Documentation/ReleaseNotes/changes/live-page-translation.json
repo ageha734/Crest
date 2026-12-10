@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "translate-new-page-content",
+      "category": "improved",
+      "message": "New text that loads as you scroll can now be translated with the rest of the page. Thanks to ageha734 (@ageha734).",
+      "platforms": ["mac", "ios"]
+    },
+    {
+      "id": "translate-from-page-context-menu",
+      "category": "new",
+      "message": "Right-click a web page to translate it. Thanks to ageha734 (@ageha734).",
+      "platforms": ["mac"]
+    }
+  ]
+}

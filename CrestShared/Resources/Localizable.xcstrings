@@ -9029,6 +9029,9 @@
         }
       }
     },
+    "New page text is translated as it appears. Show Original restores text changed by Crest while preserving later website changes and your edits." : {
+
+    },
     "New Pages of This Site Open in" : {
 
     },
@@ -16483,9 +16486,6 @@
           }
         }
       }
-    },
-    "Use Translate Page Again after a page loads new content. Show Original restores text changed by Crest while preserving later website changes and your edits." : {
-
     },
     "Use Website Icon" : {
 

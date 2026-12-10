@@ -48,6 +48,10 @@ struct BrowserTranslationHost: ViewModifier {
 
     func body(content: Content) -> some View {
         let configuration = translation.configuration
+        let followsPage = translation.isActive && isActive && !isLoading && !isReaderActive && scenePhase != .background
+        let followUp = followsPage ? translation.followUp : nil
+        let manualFollowUp = configuration == nil && followUp?.manualConfiguration != nil ? followUp : nil
+        let automaticFollowUp = followUp?.manualConfiguration == nil ? followUp : nil
         return
             content
             .task(id: detection) {
@@ -65,8 +69,15 @@ struct BrowserTranslationHost: ViewModifier {
                 guard isActive, translation.isOffered, scenePhase == .active else { return }
                 await translation.refreshInstalledLanguages(force: true)
             }
-            .translationTask(configuration) { session in
-                await translation.run(using: session, configuration: configuration)
+            .translationTask(configuration ?? manualFollowUp?.manualConfiguration) { session in
+                if let manualFollowUp {
+                    await translation.followChanges(manualFollowUp, using: session)
+                } else if let configuration {
+                    await translation.run(using: session, configuration: configuration)
+                }
+            }
+            .task(id: automaticFollowUp) {
+                if let automaticFollowUp { await translation.followAutomaticChanges(automaticFollowUp) }
             }
             .onChange(of: offersTranslation) {
                 translation.updatePreferences(
@@ -126,7 +137,7 @@ private struct BrowserTranslationInformation: View {
                         "Crest translates page text in place, including headings, links, labels, and buttons. Editable fields, code, embedded pages, and text in images are left unchanged. Translated text may take more space."
                     )
                     Text(
-                        "Use Translate Page Again after a page loads new content. Show Original restores text changed by Crest while preserving later website changes and your edits."
+                        "New page text is translated as it appears. Show Original restores text changed by Crest while preserving later website changes and your edits."
                     )
                 }
             }

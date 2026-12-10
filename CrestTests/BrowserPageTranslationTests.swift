@@ -29,6 +29,31 @@ final class BrowserPageTranslationTests: XCTestCase {
         XCTAssertEqual(values, ["Hola mundo", "edited", "Site update", "#next"])
     }
 
+    func testNewTextIsTranslatedWithoutOverwritingALaterSiteEdit() async throws {
+        let web = try await fixture()
+        let document = BrowserTranslationDocument(webView: web)
+        _ = try await document.capture(token: "page")
+        _ = try await web.evaluateJavaScript(
+            "document.body.insertAdjacentHTML('beforeend', '<p id=late>Nuevo</p><textarea>private</textarea>')"
+        )
+        let capture = try await document.captureChanges(token: "page", watcher: "first")
+        XCTAssertEqual(capture.texts, ["Nuevo"])
+
+        // The host can disappear between capture and delivery. Only its replacement may write.
+        await document.stopWaiting(token: "page", watcher: "first")
+        let resumed = try await document.captureChanges(token: "page", watcher: "next")
+        XCTAssertEqual(resumed.texts, capture.texts)
+        let update = [BrowserTranslationDocument.Update(index: 0, text: "New")]
+        let stale = try await document.apply(update, token: "page", watcher: "first")
+        XCTAssertEqual(stale, 0)
+        let applied = try await document.apply(update, token: "page", watcher: "next")
+        XCTAssertEqual(applied, 1)
+        _ = try await web.evaluateJavaScript("document.querySelector('#late').firstChild.data = 'Site edit'")
+        try await document.restore(token: "page")
+        let restored = try await web.evaluateJavaScript("document.querySelector('#late').textContent") as? String
+        XCTAssertEqual(restored, "Site edit")
+    }
+
     private func fixture() async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()

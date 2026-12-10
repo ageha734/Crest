@@ -16,6 +16,7 @@ struct BrowserPageContextMenuAction {
         case split
         case space(UUID)
         case quickWindow
+        case translatePage
         case blockElement
     }
 
@@ -115,6 +116,21 @@ struct BrowserPageContextMenuAction {
             page.openLinkInSplitView(linkURL)
             return true
         }
+    }
+
+    static let translatePage = BrowserPageContextMenuAction(
+        kind: .translatePage, placement: .trailing, title: String(localized: "Translate Page"), symbolName: "translate",
+        linkURL: nil, selectionText: nil
+    ) { page, _, _ in
+        let translation = page.translation
+        translation.present()
+        let revision = translation.documentRevision
+        Task {
+            await translation.loadLanguages()
+            guard revision == translation.documentRevision, !translation.isTranslated else { return }
+            translation.start()
+        }
+        return true
     }
 
     /// Starts the element picker on what the person right-clicked, to block
@@ -264,9 +280,14 @@ struct BrowserPageContextMenu {
 /// A page puts Crest's rows in an engine's context menu and runs the one the
 /// person picks.
 extension BrowserPage {
-    func contextMenuActions(linkURL: URL?, selectionText: String?) -> [BrowserPageContextMenuAction] {
+    func contextMenuActions(
+        linkURL: URL?, selectionText: String?, offersPageTranslation: Bool = true
+    ) -> [BrowserPageContextMenuAction] {
+        let pageActions: [BrowserPageContextMenuAction] =
+            offersPageTranslation && linkURL == nil && (selectionText ?? "").isEmpty && live.documentURL?.webScheme != nil
+            && pageEngine.registration.supports(.translation) && !readerModeState.isActive ? [.translatePage] : []
         guard let context = linkNavigationContext else {
-            guard let linkURL, ExternalWebLink.accepts(linkURL) else { return [] }
+            guard let linkURL, ExternalWebLink.accepts(linkURL) else { return pageActions }
             return [.quickWindow(linkURL)]
         }
         let source = BrowserTabRuntimeAssignment(
@@ -290,6 +311,7 @@ extension BrowserPage {
         {
             actions.append(.search(selectionText, with: search.engineTitle))
         }
+        actions.append(contentsOf: pageActions)
         if canPickElementToBlock { actions.append(.blockElement) }
         return actions
     }

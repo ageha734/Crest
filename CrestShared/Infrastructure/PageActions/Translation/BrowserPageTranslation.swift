@@ -38,7 +38,20 @@ final class BrowserPageTranslation {
         }
     }
 
+    // MARK: - Types
+
+    /// A completed translation follows the same language pair until the person
+    /// translates again or restores the page. Automatic sessions use installed models only.
+    struct FollowUp: Equatable {
+        let token: String
+        let source: String
+        let target: String
+        let manualConfiguration: TranslationSession.Configuration?
+    }
+
     // MARK: - Variables
+
+    private(set) var followUp: FollowUp?
 
     /// The unsupported-language notice speaks for Detect Language only; a
     /// source the person picks from the menu is one Apple translates.
@@ -79,7 +92,7 @@ final class BrowserPageTranslation {
     var showsInformation = false
 
     @ObservationIgnored private var document: BrowserTranslationDocument?
-    @ObservationIgnored private var isActive = false
+    private(set) var isActive = false
     @ObservationIgnored private var activeHostID: UUID?
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var session: TranslationSession?
@@ -116,6 +129,11 @@ final class BrowserPageTranslation {
         automaticallyTranslates: Bool, offersTranslation: Bool,
         languageRules: [TranslationRule] = []
     ) {
+        if let followUp, followUp.manualConfiguration == nil,
+            !automaticallyTranslates || languageRules.decision(for: followUp.source)?.target != followUp.target
+        {
+            self.followUp = nil
+        }
         if languageRules != self.languageRules {
             if isAutomaticOperation { cancel() }
             self.languageRules = languageRules
@@ -341,15 +359,18 @@ final class BrowserPageTranslation {
             isAutomaticOperation = true
             status = String(localized: "Automatically translating to \(targetName)…")
             // This session cannot request downloads or present consent UI.
-            let installedSession: TranslationSession
-            if #available(iOS 26.4, macOS 26.4, *), usesLowLatency(from: sourceID, to: target.minimalIdentifier) {
-                installedSession = TranslationSession(
-                    installedSource: source, target: target, preferredStrategy: .lowLatency)
-            } else {
-                installedSession = TranslationSession(installedSource: source, target: target)
-            }
-            await run(using: installedSession, configuration: nil)
+            await run(using: installedSession(from: source, to: target), configuration: nil)
         #endif
+    }
+
+    @available(macOS 26, *)
+    private func installedSession(from source: Locale.Language, to target: Locale.Language) -> TranslationSession {
+        if #available(iOS 26.4, macOS 26.4, *),
+            usesLowLatency(from: source.minimalIdentifier, to: target.minimalIdentifier)
+        {
+            return TranslationSession(installedSource: source, target: target, preferredStrategy: .lowLatency)
+        }
+        return TranslationSession(installedSource: source, target: target)
     }
 
     func setToolbarVisible(_ visible: Bool) {
@@ -369,6 +390,7 @@ final class BrowserPageTranslation {
 
     func start() {
         guard isActive, !isWorking, canTranslate else { return }
+        followUp = nil
         isManuallyPresented = true
         automaticAttempted = true
         isAutomaticOperation = false
@@ -400,6 +422,8 @@ final class BrowserPageTranslation {
         let automatic = isAutomaticOperation
         self.session = session
         let revision = documentRevision
+        let source = expected?.source?.minimalIdentifier ?? sourceID
+        let target = expected?.target?.minimalIdentifier ?? targetID
         let operation = UUID().uuidString
         token = operation
         defer {
@@ -451,18 +475,17 @@ final class BrowserPageTranslation {
                     ? String(localized: "Automatically translating… \(completed) of \(capture.texts.count)")
                     : String(localized: "Translating… \(completed) of \(capture.texts.count)")
             }
-            translatedSourceID = sourceID
-            translatedTargetID = targetID
+            translatedSourceID = source
+            translatedTargetID = target
+            if applied > 0 {
+                var next = expected
+                next?.invalidate()
+                followUp = FollowUp(
+                    token: operation, source: translatedSourceID, target: translatedTargetID,
+                    manualConfiguration: next)
+            }
             if capture.isLimited || applied < capture.texts.count {
-                status =
-                    automatic
-                    ? String(
-                        localized:
-                            "Automatically translated available text to \(targetName). Some content was too large or changed during translation."
-                    )
-                    : String(
-                        localized:
-                            "Translated available text. Some content was too large or changed during translation.")
+                status = partialTranslationStatus(automatic: automatic)
             } else {
                 status =
                     automatic
@@ -478,6 +501,65 @@ final class BrowserPageTranslation {
                 error is CancellationError
                 ? String(localized: "Translation cancelled. Original text restored.")
                 : String(localized: "Translation could not finish. \(error.localizedDescription)")
+        }
+    }
+
+    private func partialTranslationStatus(automatic: Bool) -> String {
+        automatic
+        ? String(
+            localized:
+                "Automatically translated available text to \(targetName). Some content was too large or changed during translation."
+        )
+        : String(
+            localized:
+                "Translated available text. Some content was too large or changed during translation.")
+    }
+
+    func followAutomaticChanges(_ completed: FollowUp) async {
+        #if !targetEnvironment(simulator)
+            guard #available(macOS 26, *), completed.manualConfiguration == nil else { return }
+            let session = installedSession(
+                from: .init(identifier: completed.source), to: .init(identifier: completed.target))
+            guard await session.isReady else { return }
+            await followChanges(completed, using: session)
+        #endif
+    }
+
+    func followChanges(_ completed: FollowUp, using session: TranslationSession) async {
+        guard followUp == completed, let document else { return }
+        let watcher = UUID().uuidString
+        let revision = documentRevision
+        let token = completed.token
+        await withTaskCancellationHandler {
+            do {
+                while followUp == completed {
+                    try validate(token, revision: revision)
+                    guard try await document.waitForChanges(token: token, watcher: watcher) else { break }
+                    // Coalesce the burst of mutations from inserting a list or streaming a reply.
+                    try await Task.sleep(for: .milliseconds(350))
+                    try validate(token, revision: revision)
+                    let capture = try await document.captureChanges(token: token, watcher: watcher)
+                    try validate(token, revision: revision)
+                    guard followUp == completed else { break }
+                    if capture.isLimited {
+                        status = partialTranslationStatus(automatic: completed.manualConfiguration == nil)
+                    }
+                    guard !capture.texts.isEmpty else { continue }
+                    try await Self.translate(capture.texts, using: session) { updates in
+                        try self.validate(token, revision: revision)
+                        guard self.followUp == completed else { throw CancellationError() }
+                        _ = try await document.apply(updates, token: token, watcher: watcher)
+                    }
+                }
+            } catch {
+                // A cancelled or replaced host leaves the page and its restoration token intact.
+                if !Task.isCancelled, followUp == completed, isActive, !(error is CancellationError) {
+                    status = String(localized: "Translation could not finish. \(error.localizedDescription)")
+                }
+            }
+            await document.stopWaiting(token: token, watcher: watcher)
+        } onCancel: {
+            Task { await document.stopWaiting(token: token, watcher: watcher) }
         }
     }
 
@@ -537,6 +619,7 @@ final class BrowserPageTranslation {
         configuration = nil
         isWorking = false
         isAutomaticOperation = false
+        followUp = nil
         let previous = token
         token = nil
         isTranslated = false
