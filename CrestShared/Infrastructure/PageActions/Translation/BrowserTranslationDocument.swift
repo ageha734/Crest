@@ -58,9 +58,22 @@ struct BrowserTranslationDocument {
         return Capture(texts: value?["texts"] as? [String] ?? [], isLimited: value?["limited"] as? Bool ?? false)
     }
 
-    func apply(_ updates: [Update], token: String) async throws -> Int {
-        try await perform("apply", token: token, texts: updates.map(\.text), indices: updates.map(\.index)) as? Int
-            ?? 0
+    func waitForChanges(token: String, watcher: String) async throws -> Bool {
+        try await perform("waitForChanges", token: token, watcher: watcher) as? Bool ?? false
+    }
+
+    func captureChanges(token: String, watcher: String) async throws -> [String] {
+        try await perform("captureChanges", token: token, watcher: watcher) as? [String] ?? []
+    }
+
+    func stopWaiting(token: String, watcher: String) async {
+        _ = try? await perform("stopWaiting", token: token, watcher: watcher)
+    }
+
+    func apply(_ updates: [Update], token: String, watcher: String = "") async throws -> Int {
+        try await perform(
+            "apply", token: token, watcher: watcher, texts: updates.map(\.text), indices: updates.map(\.index)
+        ) as? Int ?? 0
     }
 
     func restore(token: String) async throws {
@@ -68,11 +81,11 @@ struct BrowserTranslationDocument {
     }
 
     private func perform(
-        _ action: String, token: String = "", texts: [String] = [], indices: [Int] = []
+        _ action: String, token: String = "", watcher: String = "", texts: [String] = [], indices: [Int] = []
     ) async throws -> Any? {
         try await evaluate(
             BrowserTranslationJavaScript.source,
-            ["action": action, "token": token, "texts": texts, "offset": 0, "indices": indices]
+            ["action": action, "token": token, "watcher": watcher, "texts": texts, "offset": 0, "indices": indices]
         )
     }
 }

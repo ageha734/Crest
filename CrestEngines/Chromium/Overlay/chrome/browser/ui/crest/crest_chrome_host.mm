@@ -1112,15 +1112,15 @@ bool BeginLinkDrag(content::WebContents* contents, const content::DropData& data
 }
 
 
-void AppendLinkMenuItem(NSMenu* menu, content::WebContents* contents, const GURL& url,
-                        const std::u16string& selection) {
+void AppendPageMenuItems(NSMenu* menu, content::WebContents* contents, const GURL& url,
+                         const std::u16string& selection, bool offer_page_translation) {
   if (!IsEnabled() || State().disposing) return;
   crest::EnginePage* page = crest::EngineBinding::Get().PageFor(contents);
   if (!page) return;
   NSURL* link = url.SchemeIsHTTPOrHTTPS() ? net::NSURLWithGURL(url) : nil;
   NSString* const selected = base::SysUTF16ToNSString(
       std::u16string(base::TrimWhitespace(selection, base::TRIM_ALL)));
-  if (!link && !selected.length) return;
+  if (!link && !selected.length && !offer_page_translation) return;
   // Crest's rows go ahead of the engine's. MenuControllerCocoa identifies its
   // rows by their model indices, so rows inserted ahead of them change only
   // their native positions.

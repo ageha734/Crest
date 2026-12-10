@@ -229,7 +229,9 @@ final class BrowserDesktopWebView: WKWebView {
         let context = menuHost.takeMenuContext()
         BrowserPageContextMenu(
             actions: context.map {
-                menuHost.contextMenuActions(linkURL: $0.linkURL, selectionText: $0.selectionText)
+                menuHost.contextMenuActions(
+                    linkURL: $0.linkURL, selectionText: $0.selectionText,
+                    offersPageTranslation: !$0.isEditable && $0.imageDownloadURL == nil)
             } ?? [],
             host: menuHost, view: self
         ).insert(into: menu, leading: newTab)

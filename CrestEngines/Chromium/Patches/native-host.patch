@@ -776,7 +776,7 @@
  #import "components/remote_cocoa/app_shim/menu_controller_cocoa_delegate_impl.h"
  #include "content/public/browser/web_contents.h"
  #include "ui/base/cocoa/menu_utils.h"
-@@ -78,16 +80,56 @@
+@@ -78,16 +80,60 @@
    views::Widget* widget = views::Widget::GetTopLevelWidgetForNativeView(
        source_web_contents_->GetNativeView());
  
@@ -831,12 +831,16 @@
                                     isContextMenu:YES
                                          delegate:menu_controller_delegate_];
 +
-+  crest::AppendLinkMenuItem(menu_controller_.menu, source_web_contents_, params_.link_url,
-+                            params_.selection_text);
++  const bool offer_page_translation =
++      params_.link_url.is_empty() && !params_.is_editable &&
++      params_.media_type == blink::mojom::ContextMenuDataMediaType::kNone &&
++      !menu_model_.GetIndexOfCommandId(IDC_CONTENT_CONTEXT_TRANSLATE).has_value();
++  crest::AppendPageMenuItems(menu_controller_.menu, source_web_contents_, params_.link_url,
++                             params_.selection_text, offer_page_translation);
  
    NSPoint position =
        NSMakePoint(params_.x, NSHeight(parent_view_.bounds) - params_.y);
-@@ -97,7 +139,8 @@
+@@ -97,7 +143,8 @@
  
    ui::ShowContextMenu(menu_controller_.menu, clickEvent, parent_view_,
                        /*allow_nested_tasks=*/true,
