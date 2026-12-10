@@ -8,8 +8,6 @@ on:
     branches: [fork-ci]
     paths:
       - .github/workflows/fork-maintenance.yml
-      - Scripts/fork/workflow-policy/action.yml
-      - Scripts/fork/sync.py
 
 permissions: {}
 concurrency:
@@ -25,11 +23,24 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Disable legacy build and publication workflows across the fork
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          persist-credentials: false
-          sparse-checkout: Scripts/fork/workflow-policy
-      - uses: ./Scripts/fork/workflow-policy
+          script: |
+            const repo = context.repo;
+            const { data } = await github.rest.repos.get(repo);
+            if (data.default_branch !== 'fork-ci') throw new Error('Expected fork-ci as the default branch');
+            const state = async workflow_id =>
+              (await github.rest.actions.getWorkflow({ ...repo, workflow_id })).data.state;
+            for (const workflow_id of ['ci.yml', 'content-filter.yml', 'release.yml', 'update-feeds.yml']) {
+              if (await state(workflow_id) !== 'disabled_manually') {
+                await github.rest.actions.disableWorkflow({ ...repo, workflow_id });
+              }
+              if (await state(workflow_id) !== 'disabled_manually') throw new Error(`Still active: ${workflow_id}`);
+              core.summary.addRaw(`- Disabled ${workflow_id}`, true);
+            }
+            if (await state('fork-validation.yml') !== 'active') throw new Error('Fork validation is disabled');
+            await core.summary.write();
 
   sync:
     needs: policy
@@ -40,16 +51,23 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check for upstream commits or a pending integration
+      - name: Compare the mirror and integration branch with upstream
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 Scripts/fork/sync.py plan
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          sha=$(gh api repos/crest-browser/Crest/git/ref/heads/main --jq .object.sha)
+          mirror=$(gh api "$repo/compare/main...$sha?per_page=1" --jq .status)
+          case "$mirror" in identical|ahead) ;; *) echo "::error::Fork main has independent commits"; exit 1 ;; esac
+          ahead=$(gh api "$repo/compare/fork-ci...$sha?per_page=1" --jq .ahead_by)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "mirror=$mirror" >> "$GITHUB_OUTPUT"
+          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
+          echo "Mirror: $mirror. Upstream commits to integrate: $ahead." >> "$GITHUB_STEP_SUMMARY"
       - name: Mint a token scoped to this fork
-        if: steps.plan.outputs.pending == 'true'
+        if: steps.plan.outputs.mirror == 'ahead' || steps.plan.outputs.ahead != '0'
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -59,8 +77,39 @@ jobs:
           permission-contents: write
           permission-workflows: write
           permission-pull-requests: write
-      - name: Advance main and integrate the mirror into fork-ci
-        if: steps.plan.outputs.pending == 'true'
+      - name: Fast-forward fork main
+        if: steps.plan.outputs.mirror == 'ahead'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: python3 Scripts/fork/sync.py apply
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$SHA" -F force=false --silent
+      - name: Open or merge the integration PR after checks pass
+        if: steps.plan.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$SHA"
+          pr=$(gh api -X GET "repos/$GH_REPO/pulls" -f head=ageha734:main -f base=fork-ci -f state=open --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            gh pr create --base fork-ci --head main --title 'Sync fork-ci with upstream main' \
+              --body-file - >> "$GITHUB_STEP_SUMMARY" <<'BODY'
+          Bring the protected upstream mirror into fork-ci.
+
+          ## AI usage
+
+          - [ ] AI tools helped produce this change.
+          - [ ] I ran the `crest-contribution` skill for this change.
+          BODY
+          else
+            state=$(gh pr view "$pr" --json baseRefName,headRefName,headRefOid,isCrossRepository,mergeStateStatus,isDraft |
+              jq -er --arg sha "$SHA" 'select(.baseRefName == "fork-ci" and .headRefName == "main" and .headRefOid == $sha and (.isCrossRepository | not)) |
+                if .isDraft then "DRAFT" else .mergeStateStatus end')
+            echo "Sync PR #$pr: $state" >> "$GITHUB_STEP_SUMMARY"
+            case "$state" in
+              CLEAN) gh pr merge "$pr" --merge --match-head-commit "$SHA" ;;
+              DIRTY) echo "::error::Resolve the sync conflict on fork-ci"; exit 1 ;;
+            esac
+          fi

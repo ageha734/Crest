@@ -26,30 +26,71 @@ jobs:
     if: github.repository == 'ageha734/Crest' && github.ref == 'refs/heads/fork-ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      head: ${{ steps.check.outputs.head }}
+      existing: ${{ steps.check.outputs.existing }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify the feature branch and show the upstream comparison
+      - &check-feature
+        name: Check the upstream comparison
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           FORK_PR: ${{ inputs.fork_pr }}
-        run: python3 Scripts/fork/upstream_pr.py
+        run: |
+          set -euo pipefail
+          [[ "$FORK_PR" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$FORK_PR" > pr.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.base.ref == "fork-ci" and .head.repo.full_name == $repo
+            and (.head.ref != "main" and .head.ref != "fork-ci")' pr.json > /dev/null
+          branch=$(jq -r .head.ref pr.json)
+          head=$(jq -r .head.sha pr.json)
+
+          git init --quiet --bare feature.git
+          cd feature.git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          # Include the first fork-only CI commit so ancestry can be checked even after a fork PR merges.
+          marker=68957dcf5023eb1db253c39275bc86af2e3fbb6c
+          git fetch --quiet --filter=blob:none --no-tags origin "$marker" "refs/heads/$branch:refs/heads/feature"
+          test "$(git rev-parse refs/heads/feature)" = "$head"
+          if git merge-base --is-ancestor "$marker" "$head"; then
+            echo "::error::The feature contains fork-ci history"; exit 1
+          fi
+          git fetch --quiet --filter=blob:none --no-tags https://github.com/crest-browser/Crest.git refs/heads/main
+          upstream=$(git rev-parse FETCH_HEAD)
+          range="$upstream...$head"
+          git diff --quiet "$range" -- '.github/workflows/fork-*' Scripts/fork Documentation/ForkWorkflow.md
+          git diff --no-renames -U0 "$range" -- .github/workflows > "$RUNNER_TEMP/workflows.patch"
+          if grep -q '^+.*ageha734/Crest' "$RUNNER_TEMP/workflows.patch"; then
+            echo "::error::The feature contains fork-specific workflow settings"; exit 1
+          fi
+          files=$(git diff --no-renames --name-only "$range" | wc -l)
+          test "$files" -gt 0
+          existing=$(gh api -X GET repos/crest-browser/Crest/pulls -f head="ageha734:$branch" -f base=main -f state=open --jq '.[0].html_url // empty')
+          encoded=$(jq -r '.head.ref | @uri' ../pr.json)
+          echo "Verified $files files. [Review upstream comparison](https://github.com/crest-browser/Crest/compare/main...ageha734:Crest:$encoded?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$existing" ]]; then echo "$existing" >> "$GITHUB_STEP_SUMMARY"; fi
+          printf 'head=%s\nexisting=%s\n' "$head" "$existing" >> "$GITHUB_OUTPUT"
 
   publish:
+    needs: prepare
     permissions:
       contents: read
-    needs: prepare
-    if: inputs.publish
+      pull-requests: read
+    if: inputs.publish && !needs.prepare.outputs.existing
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: upstream-pr
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Recheck and create an upstream draft
+      - *check-feature
+      - name: Create a draft with the original title and body
+        if: steps.check.outputs.existing == ''
         env:
           GH_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
-          FORK_PR: ${{ inputs.fork_pr }}
-        run: python3 Scripts/fork/upstream_pr.py --publish
+          APPROVED_SHA: ${{ needs.prepare.outputs.head }}
+        run: |
+          set -euo pipefail
+          branch=$(jq -r .head.ref pr.json)
+          test "$(jq -r .head.sha pr.json)" = "$APPROVED_SHA"
+          test "$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$branch" | cut -f1)" = "$APPROVED_SHA"
+          jq '{title, body: (.body // ""), base: "main", head: ("ageha734:" + .head.ref), draft: true}' pr.json |
+            gh api --method POST repos/crest-browser/Crest/pulls --input - --jq .html_url >> "$GITHUB_STEP_SUMMARY"
