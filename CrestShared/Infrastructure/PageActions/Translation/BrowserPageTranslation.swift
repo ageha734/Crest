@@ -485,15 +485,7 @@ final class BrowserPageTranslation {
                     manualConfiguration: next)
             }
             if capture.isLimited || applied < capture.texts.count {
-                status =
-                    automatic
-                    ? String(
-                        localized:
-                            "Automatically translated available text to \(targetName). Some content was too large or changed during translation."
-                    )
-                    : String(
-                        localized:
-                            "Translated available text. Some content was too large or changed during translation.")
+                status = partialTranslationStatus(automatic: automatic)
             } else {
                 status =
                     automatic
@@ -510,6 +502,17 @@ final class BrowserPageTranslation {
                 ? String(localized: "Translation cancelled. Original text restored.")
                 : String(localized: "Translation could not finish. \(error.localizedDescription)")
         }
+    }
+
+    private func partialTranslationStatus(automatic: Bool) -> String {
+        automatic
+        ? String(
+            localized:
+                "Automatically translated available text to \(targetName). Some content was too large or changed during translation."
+        )
+        : String(
+            localized:
+                "Translated available text. Some content was too large or changed during translation.")
     }
 
     func followAutomaticChanges(_ completed: FollowUp) async {
@@ -535,9 +538,14 @@ final class BrowserPageTranslation {
                     // Coalesce the burst of mutations from inserting a list or streaming a reply.
                     try await Task.sleep(for: .milliseconds(350))
                     try validate(token, revision: revision)
-                    let texts = try await document.captureChanges(token: token, watcher: watcher)
-                    guard !texts.isEmpty else { continue }
-                    try await Self.translate(texts, using: session) { updates in
+                    let capture = try await document.captureChanges(token: token, watcher: watcher)
+                    try validate(token, revision: revision)
+                    guard followUp == completed else { break }
+                    if capture.isLimited {
+                        status = partialTranslationStatus(automatic: completed.manualConfiguration == nil)
+                    }
+                    guard !capture.texts.isEmpty else { continue }
+                    try await Self.translate(capture.texts, using: session) { updates in
                         try self.validate(token, revision: revision)
                         guard self.followUp == completed else { throw CancellationError() }
                         _ = try await document.apply(updates, token: token, watcher: watcher)

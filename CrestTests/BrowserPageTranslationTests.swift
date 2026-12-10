@@ -37,12 +37,12 @@ final class BrowserPageTranslationTests: XCTestCase {
             "document.body.insertAdjacentHTML('beforeend', '<p id=late>Nuevo</p><textarea>private</textarea>')"
         )
         let capture = try await document.captureChanges(token: "page", watcher: "first")
-        XCTAssertEqual(capture, ["Nuevo"])
+        XCTAssertEqual(capture.texts, ["Nuevo"])
 
         // The host can disappear between capture and delivery. Only its replacement may write.
         await document.stopWaiting(token: "page", watcher: "first")
         let resumed = try await document.captureChanges(token: "page", watcher: "next")
-        XCTAssertEqual(resumed, capture)
+        XCTAssertEqual(resumed.texts, capture.texts)
         let update = [BrowserTranslationDocument.Update(index: 0, text: "New")]
         let stale = try await document.apply(update, token: "page", watcher: "first")
         XCTAssertEqual(stale, 0)

@@ -21,6 +21,12 @@ struct BrowserTranslationDocument {
     struct Capture {
         let texts: [String]
         let isLimited: Bool
+
+        init(_ value: Any?) {
+            let result = value as? [String: Any]
+            texts = result?["texts"] as? [String] ?? []
+            isLimited = result?["limited"] as? Bool ?? false
+        }
     }
 
     struct Update: Sendable {
@@ -54,16 +60,15 @@ struct BrowserTranslationDocument {
     }
 
     func capture(token: String) async throws -> Capture {
-        let value = try await perform("capture", token: token) as? [String: Any]
-        return Capture(texts: value?["texts"] as? [String] ?? [], isLimited: value?["limited"] as? Bool ?? false)
+        try await Capture(perform("capture", token: token))
     }
 
     func waitForChanges(token: String, watcher: String) async throws -> Bool {
         try await perform("waitForChanges", token: token, watcher: watcher) as? Bool ?? false
     }
 
-    func captureChanges(token: String, watcher: String) async throws -> [String] {
-        try await perform("captureChanges", token: token, watcher: watcher) as? [String] ?? []
+    func captureChanges(token: String, watcher: String) async throws -> Capture {
+        try await Capture(perform("captureChanges", token: token, watcher: watcher))
     }
 
     func stopWaiting(token: String, watcher: String) async {

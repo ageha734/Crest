@@ -41,7 +41,14 @@ const makeBridge = () => {
     return {text:value.slice(0, 3000), language:document.documentElement.lang.trim()};
   };
   const queue = (state, node) => {
-    if ((node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) && state.pending.size < 2000) {
+    if (node.nodeType !== Node.TEXT_NODE && node.nodeType !== Node.ELEMENT_NODE) return;
+    const body = document.body;
+    if (!body || state.pending.has(body)) return;
+    // One pass over the document also covers roots that arrive after the queue fills.
+    if (node === body || state.pending.size >= 2000) {
+      state.pending.clear();
+      state.pending.add(body);
+    } else {
       state.pending.add(node);
     }
   };
@@ -73,7 +80,7 @@ const makeBridge = () => {
     if (current.pending.size) wake(current, true);
   };
   const observe = state => state.observer.observe(document.documentElement, {
-    subtree:true, characterData:true, childList:true, attributeFilter:["hidden","open"]
+    subtree:true, characterData:true, childList:true, attributeFilter:["hidden","open","class","style"]
   });
   const restore = id => {
     if (!current || current.id !== id) return false;
@@ -96,14 +103,14 @@ const makeBridge = () => {
     // The node owns its original through the weak map. The journal lets Show Original
     // find live entries without keeping detached rows from an infinite feed alive.
     const journal = new Set();
-    const state = {id, route:route(), byNode:new WeakMap(), pending:new Set(), journal,
+    const state = {id, route:route(), byNode:new WeakMap(), pending:new Set([document.body]), scan:null, journal,
       collected:new FinalizationRegistry(reference => journal.delete(reference)),
       batch:[], batchID:null, waiter:null, observer:new MutationObserver(recordChanges)};
     current = state;
     observe(state);
-    const limited = await collect(state, [document.body], state.batch);
+    const limited = await collect(state, state.batch);
     if (current !== state || state.route !== route()) return {texts:[],limited:false};
-    return {texts:state.batch.map(e => e.original.trim()), limited};
+    return {texts:state.batch.map(e => e.original.trim()), limited:limited || !!state.scan || state.pending.size > 0};
   };
   // A hidden tab can lose its translation session between capturing and applying a batch.
   // Return its unfinished nodes to the queue before another session takes over.
@@ -111,8 +118,6 @@ const makeBridge = () => {
     if (!current || current.id !== id) return;
     if (current.waiter?.watcher === watcher) wake(current, false);
     if (current.batchID !== watcher) return;
-    for (const root of current.scanning ?? []) queue(current, root);
-    current.scanning = null;
     for (const entry of current.batch) {
       if (entry.translated === null) {
         disown(current, entry);
@@ -126,56 +131,70 @@ const makeBridge = () => {
     if (!current || current.id !== id || current.route !== route()) return false;
     if (current.waiter) wake(current, false);
     if (current.batchID !== null && current.batchID !== watcher) stopWaiting(id, current.batchID);
-    if (current.pending.size) return true;
+    if (current.scan || current.pending.size) return true;
     return new Promise(resolve => { current.waiter = {watcher, resolve}; });
   };
   const captureChanges = async (id, watcher) => {
     const state = current;
-    if (!state || state.id !== id || state.route !== route()) return [];
+    if (!state || state.id !== id || state.route !== route()) return {texts:[],limited:false};
     recordChanges(state.observer.takeRecords());
-    const roots = state.pending;
-    state.pending = new Set();
+    // A missing or skipped response must not reserve a node across batches.
+    for (const entry of state.batch) {
+      if (entry.translated === null) disown(state, entry);
+    }
     const batch = [];
     state.batch = batch;
     state.batchID = watcher;
-    state.scanning = roots;
-    await collect(state, roots, batch);
-    if (current !== state || state.batch !== batch || state.route !== route()) return [];
-    state.scanning = null;
-    return batch.map(entry => entry.original.trim());
+    const limited = await collect(state, batch);
+    if (current !== state || state.batch !== batch || state.route !== route()) return {texts:[],limited:false};
+    return {texts:batch.map(entry => entry.original.trim()), limited};
   };
-  // Initial and later batches share the same exclusions, work limits and restoration journal.
-  const collect = async (state, roots, batch) => {
+  // NodeIterator keeps its position even if a virtual list removes the last visited node.
+  const collect = async (state, batch) => {
     let visited = 0, characters = 0, limited = false, sliceStart = performance.now();
-    for (const root of roots) {
-      if (!document.body?.contains(root)) continue;
-      const tree = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      let node = root.nodeType === Node.TEXT_NODE ? root : tree.nextNode();
-      while (node) {
-        if (++visited > 30000 || batch.length >= 2000 || characters >= 120000) return true;
-        const previous = state.byNode.get(node);
-        // A virtual list may reuse a detached text node, outside the observer's subtree.
-        if (previous && node.data !== (previous.translated ?? previous.original)) disown(state, previous);
-        const text = node.data.trim();
-        if (!state.byNode.has(node) && text && eligible(node)) {
-          if (text.length > 5000) {
-            limited = true;
-          } else {
-            const entry = {node, original:node.data, translated:null, disowned:false};
-            state.byNode.set(node, entry);
-            batch.push(entry);
-            characters += text.length;
-          }
-        }
-        if (performance.now() - sliceStart >= 8) {
-          await new Promise(resolve => setTimeout(resolve, 0));
-          if (current !== state || state.route !== route() || state.batch !== batch) {
-            return limited;
-          }
-          sliceStart = performance.now();
-        }
-        node = tree.nextNode();
+    while (visited < 30000 && batch.length < 2000 && characters < 120000) {
+      if (!state.scan) {
+        const root = state.pending.values().next().value;
+        if (!root) break;
+        state.pending.delete(root);
+        if (!document.body?.contains(root)) continue;
+        state.scan = document.createNodeIterator(root, NodeFilter.SHOW_TEXT);
       }
+      const node = document.body?.contains(state.scan.root) && state.scan.nextNode();
+      if (!node) {
+        state.scan = null;
+        continue;
+      }
+      visited++;
+      const previous = state.byNode.get(node);
+      // A virtual list may reuse a detached text node, outside the observer's subtree.
+      if (previous && node.data !== (previous.translated ?? previous.original)) disown(state, previous);
+      const text = node.data.trim();
+      if (!state.byNode.has(node) && text && eligible(node)) {
+        if (text.length > 5000) {
+          limited = true;
+        } else if (characters + text.length > 120000) {
+          // Leave this node as the first item for the next batch.
+          state.scan.previousNode();
+          return limited;
+        } else {
+          const entry = {node, original:node.data, translated:null, disowned:false};
+          state.byNode.set(node, entry);
+          batch.push(entry);
+          characters += text.length;
+        }
+      }
+      if (performance.now() - sliceStart >= 8) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (current !== state || state.route !== route() || state.batch !== batch) {
+          return limited;
+        }
+        sliceStart = performance.now();
+      }
+    }
+    if (state.scan) {
+      if (state.scan.nextNode()) state.scan.previousNode();
+      else state.scan = null;
     }
     return limited;
   };
