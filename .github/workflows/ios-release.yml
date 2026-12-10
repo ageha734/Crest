@@ -53,7 +53,9 @@ jobs:
   identity:
     if: github.repository != 'ageha734/Crest'
     name: Resolve the iOS build
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    # These outputs choose the source and App Store Connect operations that
+    # later receive private keys, so resolve them inside the trusted boundary.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     # A manual run may reserve a build number on the updates branch, so it
     # waits in the queue every release that writes there shares. A called run
@@ -69,7 +71,7 @@ jobs:
       upload: ${{ steps.identity.outputs.upload }}
       external: ${{ steps.identity.outputs.external }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 0
@@ -150,11 +152,13 @@ jobs:
             printf 'external=%s\n' "$REQUESTED_EXTERNAL"
           } >> "$GITHUB_OUTPUT"
 
+  # The exportable distribution identity and App Store Connect upload key stay
+  # on GitHub's Xcode runner rather than entering the Blacksmith build fleet.
   build:
     name: Build for iPhone and iPad
     needs: identity
     if: needs.identity.outputs.build == 'true'
-    runs-on: blacksmith-6vcpu-macos-27
+    runs-on: xcode-27
     timeout-minutes: 75
     environment: app-store
     env:
@@ -402,13 +406,15 @@ jobs:
         shell: bash
         run: rm -rf "$IOS_ROOT" "$RUNNER_TEMP/crest-ios-derived-data"
 
+  # Tester management materializes the App Store Connect key, so it stays on a
+  # GitHub-hosted runner with the signing and upload boundary above.
   testflight:
     name: Send to TestFlight testers
     needs: [identity, build]
     if: >-
       !cancelled() && needs.identity.result == 'success' && needs.identity.outputs.upload == 'true' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     environment: app-store
     # One run at a time advances the record.
@@ -420,7 +426,7 @@ jobs:
       RELEASE_BUILD_NUMBER: ${{ needs.identity.outputs.build_number }}
       RELEASE_MARKETING_VERSION: ${{ needs.identity.outputs.marketing_version }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.identity.outputs.source_sha }}
           fetch-depth: 0

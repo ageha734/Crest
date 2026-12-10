@@ -23,7 +23,9 @@ jobs:
   preflight:
     if: github.repository != 'ageha734/Crest'
     name: Resolve publication
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    # Publication identity feeds the secret-bearing signing and App Store
+    # Connect jobs, so resolve it inside the same trusted runner boundary.
+    runs-on: ubuntu-24.04
     outputs:
       asset_base: ${{ steps.release.outputs.asset_base }}
       build_number: ${{ steps.release.outputs.build_number }}
@@ -41,7 +43,7 @@ jobs:
       windows_previous_commit: ${{ steps.release.outputs.windows_previous_commit }}
       ios: ${{ steps.release.outputs.ios }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
