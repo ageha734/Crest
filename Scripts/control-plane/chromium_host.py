@@ -68,6 +68,14 @@ def gn(source: Path, host: str) -> Path:
     return source / "out/CrestBaseline" / executable("gn", host)
 
 
+def gn_bootstrap_environment() -> dict:
+    """The environment GN's bootstrap builds GN in. Since Chromium 159 it
+    fetches a pinned clang through CIPD unless `CXX` names a compiler, and a
+    source archive brings no CIPD client, so GN keeps the system `clang++` it
+    built with before."""
+    return {**os.environ, "CXX": os.environ.get("CXX", "clang++")}
+
+
 def patch_tool() -> str:
     """GNU patch. Windows has none of its own; Git for Windows carries it."""
     found = shutil.which("patch")

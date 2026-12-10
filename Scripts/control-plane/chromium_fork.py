@@ -31,6 +31,7 @@ import urllib.request
 
 import chromium_artifact
 import chromium_engine
+import chromium_host
 
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = Path("CrestEngines/Chromium")
@@ -508,8 +509,9 @@ class Workspace:
                 directory.rmdir()
         if any(name.startswith("tools/gn/") for name in changed + removed):
             output = self.source / "out/CrestBaseline"
-            run(sys.executable, self.source / "tools/gn/bootstrap/bootstrap.py", "-o", output / "gn",
-                "--skip-generate-buildfiles", cwd=self.source)
+            subprocess.run([sys.executable, str(self.source / "tools/gn/bootstrap/bootstrap.py"), "-o", str(output / "gn"),
+                            "--skip-generate-buildfiles"], cwd=self.source, check=True,
+                           env=chromium_host.gn_bootstrap_environment())
             shutil.copy2(output / "gn", self.source / "buildtools/mac/gn")
         (self.directory / "host.json").rename(self.directory / "host-previous.json")
         self.directory.rename(target.directory)
