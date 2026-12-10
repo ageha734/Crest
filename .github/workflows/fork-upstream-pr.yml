@@ -6,7 +6,7 @@ on:
       fork_pr:
         description: Pull request number in ageha734/Crest targeting fork-ci
         required: true
-        type: string
+        type: number
       publish:
         description: Create the upstream draft (off previews the comparison)
         required: true
@@ -20,36 +20,121 @@ concurrency:
 
 jobs:
   prepare:
-    permissions:
+    permissions: &read
       contents: read
       pull-requests: read
     if: github.repository == 'ageha734/Crest' && github.ref == 'refs/heads/fork-ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env: &read-token
+      GITHUB_TOKEN: ${{ github.token }}
+    outputs:
+      head: ${{ fromJSON(steps.pr.outputs.data).head.sha }}
+      branch: ${{ fromJSON(steps.pr.outputs.data).head.ref }}
+      existing: ${{ fromJSON(steps.existing.outputs.data)[0].html_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &read-pr
+        name: Read the source PR
+        id: pr
+        uses: &rest octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
         with:
-          persist-credentials: false
-      - name: Verify the feature branch and show the upstream comparison
+          route: GET /repos/ageha734/Crest/pulls/{pull_number}
+          pull_number: ${{ inputs.fork_pr }}
+      - &reject-branch
+        name: Reject integration branches and PRs outside this fork
+        if: >-
+          fromJSON(steps.pr.outputs.data).base.ref != 'fork-ci' ||
+          fromJSON(steps.pr.outputs.data).head.repo.full_name != github.repository ||
+          contains(fromJSON('["main","fork-ci"]'), fromJSON(steps.pr.outputs.data).head.ref)
+        run: exit 1
+      - &verify-diff
+        name: Verify feature ancestry and changed files
         env:
-          GH_TOKEN: ${{ github.token }}
-          FORK_PR: ${{ inputs.fork_pr }}
-        run: python3 Scripts/fork/upstream_pr.py
+          BASE: ${{ fromJSON(steps.pr.outputs.data).base.ref }}
+          BRANCH: ${{ fromJSON(steps.pr.outputs.data).head.ref }}
+          HEAD_SHA: ${{ fromJSON(steps.pr.outputs.data).head.sha }}
+        shell: bash
+        run: |
+          test "$BASE" = fork-ci
+          git init --quiet --bare feature.git
+          cd feature.git
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          # The first fork-only CI commit also identifies branches merged from fork-ci.
+          marker=68957dcf5023eb1db253c39275bc86af2e3fbb6c
+          git fetch --quiet --filter=blob:none --no-tags origin "$marker" "refs/heads/$BRANCH:refs/heads/feature"
+          test "$(git rev-parse refs/heads/feature)" = "$HEAD_SHA"
+          if git merge-base --is-ancestor "$marker" "$HEAD_SHA"; then
+            echo "::error::The feature contains fork-ci history"; exit 1
+          fi
+          git fetch --quiet --filter=blob:none --no-tags https://github.com/crest-browser/Crest.git refs/heads/main
+          range="FETCH_HEAD...$HEAD_SHA"
+          git diff --quiet "$range" -- '.github/workflows/fork-*' Scripts/fork Documentation/ForkWorkflow.md
+          git diff --no-renames -U0 "$range" -- .github/workflows > "$RUNNER_TEMP/workflows.patch"
+          if grep -q '^+.*ageha734/Crest' "$RUNNER_TEMP/workflows.patch"; then
+            echo "::error::The feature contains fork-specific workflow settings"; exit 1
+          fi
+          files=$(git diff --no-renames --name-only "$range" | wc -l)
+          test "$files" -gt 0
+          encoded=$(jq -nr --arg branch "$BRANCH" '$branch | @uri')
+          echo "Verified $files files. [Review upstream comparison](https://github.com/crest-browser/Crest/compare/main...ageha734:Crest:$encoded?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+      - &find-existing
+        name: Look up an open upstream PR for this feature
+        id: existing
+        uses: *rest
+        with:
+          route: GET /repos/crest-browser/Crest/pulls
+          base: main
+          head: ${{ toJSON(format('ageha734:{0}', fromJSON(steps.pr.outputs.data).head.ref)) }}
+          state: open
+          per_page: 1
+      - &show-existing
+        name: Report existing upstream PR
+        if: fromJSON(steps.existing.outputs.data)[0].html_url
+        env:
+          URL: ${{ fromJSON(steps.existing.outputs.data)[0].html_url }}
+        run: echo "$URL" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    permissions:
-      contents: read
     needs: prepare
-    if: inputs.publish
+    permissions: *read
+    if: inputs.publish && !needs.prepare.outputs.existing
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: upstream-pr
+    env: *read-token
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *read-pr
+      - *reject-branch
+      - *verify-diff
+      - *find-existing
+      - *show-existing
+      - name: Read the current tip before publishing
+        id: tip
+        uses: *rest
         with:
-          persist-credentials: false
-      - name: Recheck and create an upstream draft
+          route: GET /repos/ageha734/Crest/git/ref/{ref}
+          ref: ${{ toJSON(format('heads/{0}', fromJSON(steps.pr.outputs.data).head.ref)) }}
+      - name: Reject a feature that changed after preview
+        if: >-
+          fromJSON(steps.tip.outputs.data).object.sha != needs.prepare.outputs.head ||
+          fromJSON(steps.pr.outputs.data).head.sha != needs.prepare.outputs.head ||
+          fromJSON(steps.pr.outputs.data).head.ref != needs.prepare.outputs.branch
+        run: exit 1
+      - name: Create the upstream draft with the source title and body
+        id: draft
+        if: "!fromJSON(steps.existing.outputs.data)[0].html_url"
+        uses: *rest
         env:
-          GH_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
-          FORK_PR: ${{ inputs.fork_pr }}
-        run: python3 Scripts/fork/upstream_pr.py --publish
+          GITHUB_TOKEN: ${{ secrets.UPSTREAM_PR_TOKEN }}
+        with:
+          route: POST /repos/crest-browser/Crest/pulls
+          data: >-
+            {"base":"main","draft":true,
+             "head":${{ toJSON(format('ageha734:{0}', fromJSON(steps.pr.outputs.data).head.ref)) }},
+             "title":${{ toJSON(fromJSON(steps.pr.outputs.data).title) }},
+             "body":${{ toJSON(fromJSON(steps.pr.outputs.data).body || '') }}}
+      - name: Report the upstream draft
+        if: steps.draft.outcome == 'success'
+        env:
+          URL: ${{ fromJSON(steps.draft.outputs.data).html_url }}
+        run: echo "$URL" >> "$GITHUB_STEP_SUMMARY"

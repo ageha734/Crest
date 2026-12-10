@@ -160,6 +160,7 @@
     "actions/upload-artifact": "MIT",
     "actions/upload-pages-artifact": "MIT",
     "github/codeql-action": "MIT source; CodeQL CLI terms",
+    "octokit/request-action": "MIT",
     "useblacksmith/checkout": "MIT"
   },
   "helpCenterDirectDependencies": {

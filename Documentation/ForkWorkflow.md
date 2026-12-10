@@ -27,7 +27,7 @@ fork 内の PR の差分と CI を確認する。本家の更新を取り込む�
 1. [Create upstream draft PR](https://github.com/ageha734/Crest/actions/workflows/fork-upstream-pr.yml) の **Run workflow** を開く。
 2. **Use workflow from** は `fork-ci`。ここで選ぶのは Action の定義を読むブランチ。送信元は fork 内の **PR 番号**から決まる。翻訳 PR の例は `1`。
 3. **Create the upstream draft** をオフにして実行し、実行結果の **Summary** で比較リンクと差分ファイル数を確認する。
-4. fork 内の PR のタイトル・本文を本家の読者向けに整え、同じ番号で **Create the upstream draft** をオンにして再実行する。投稿先は `crest-browser/Crest:main`。作成した Draft PR のリンクが Summary に表示される。対応する PR が開いていれば既存のリンクを返す。
+4. fork 内の PR のタイトル・本文を本家の読者向けに整え、同じ番号で **Create the upstream draft** をオンにして再実行する。投稿先は `crest-browser/Crest:main`。タイトル・本文は投稿時点の fork 内 PR からそのまま引き継ぐ。作成した Draft PR のリンクが Summary に表示される。対応する PR が開いていれば既存のリンクを返す。
 
 送信元にブランチ名を入力する欄はない。`main`、`fork-ci`、別の fork のブランチは受け付けない。fork 専用 CI の履歴・ファイルが混ざった場合は本家の `main` からブランチを作り直し、機能コミットだけを cherry-pick して fork 内に新しい PR を作る。プレビューと投稿は機能ブランチのコードを実行しない。
 
