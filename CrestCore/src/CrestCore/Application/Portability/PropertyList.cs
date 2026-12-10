@@ -21,6 +21,9 @@ internal sealed class PropertyList {
     /// referred to, so a list that refers to one value many times cannot grow
     /// without bound.
     private const int MaximumValues = 4_000_000;
+    /// A declared container length cannot reserve more storage before its
+    /// members are decoded.
+    private const int MaximumInitialContainerCapacity = 1_024;
 
     #endregion
 
@@ -28,6 +31,7 @@ internal sealed class PropertyList {
 
     private readonly byte[] contents;
     private readonly long[] offsets;
+    private readonly long objectTableEnd;
     private readonly int referenceSize;
     private readonly HashSet<long> reading = [];
     private int values;
@@ -36,9 +40,10 @@ internal sealed class PropertyList {
 
     #region Constructors
 
-    private PropertyList(byte[] contents, long[] offsets, int referenceSize) {
+    private PropertyList(byte[] contents, long[] offsets, long objectTableEnd, int referenceSize) {
         this.contents = contents;
         this.offsets = offsets;
+        this.objectTableEnd = objectTableEnd;
         this.referenceSize = referenceSize;
     }
 
@@ -65,7 +70,7 @@ internal sealed class PropertyList {
             offsets[index] = (long)offset;
         }
         try {
-            return new PropertyList(contents, offsets, referenceSize).Object((long)top, depth: 0);
+            return new PropertyList(contents, offsets, (long)table, referenceSize).Object((long)top, depth: 0);
         } catch (FormatException) {
             return null;
         }
@@ -112,13 +117,16 @@ internal sealed class PropertyList {
                 }
             case 0xA: {
                     var (length, start) = Length(offset, info);
-                    var items = new List<object>(length);
+                    RequireReferences(start, length, sequenceCount: 1);
+                    var items = new List<object>(Math.Min(length, MaximumInitialContainerCapacity));
                     for (int index = 0; index < length; index++) items.Add(Object(Reference(start, index), depth + 1));
                     return items;
                 }
             case 0xD: {
                     var (length, start) = Length(offset, info);
-                    var members = new OrderedDictionary<string, object>(length);
+                    RequireReferences(start, length, sequenceCount: 2);
+                    var members = new OrderedDictionary<string, object>(
+                        Math.Min(length, MaximumInitialContainerCapacity));
                     for (int index = 0; index < length; index++) {
                         if (Object(Reference(start, index), depth + 1) is not string key) throw new FormatException();
                         members[key] = Object(Reference(start, length + index), depth + 1);
@@ -139,6 +147,22 @@ internal sealed class PropertyList {
         long length = Integer(offset + 2, size);
         if (length is < 0 or > int.MaxValue) throw new FormatException();
         return ((int)length, offset + 2 + size);
+    }
+
+    /// Requires every reference in `sequenceCount` consecutive sequences to
+    /// fit before the offset table and within the remaining value budget.
+    private void RequireReferences(long start, int length, int sequenceCount) {
+        long count;
+        long byteLength;
+        try {
+            count = checked((long)length * sequenceCount);
+            byteLength = checked(count * referenceSize);
+        } catch (OverflowException) {
+            throw new FormatException();
+        }
+        if (count > MaximumValues - values || start < 0 || byteLength > objectTableEnd
+            || start > objectTableEnd - byteLength)
+            throw new FormatException();
     }
 
     private long Reference(long start, int index) => (long)Unsigned(Span(start + (long)index * referenceSize, referenceSize));
