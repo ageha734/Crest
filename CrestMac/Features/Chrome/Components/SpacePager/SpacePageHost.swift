@@ -14,10 +14,14 @@ struct SpacePageRoot<Content: View>: View {
     let assignment: BrowserSpaceRuntimeAssignment
     let objects: SpacePageObjects
     var contentPresentation = SpaceContentPresentation.interactive
+    /// What glides the page as the top of the page moves, where the pager
+    /// moves its pages itself.
+    var topGlide: (any BrowserPageTopGlide)?
 
     var body: some View {
         content
             .environment(\.spaceContentPresentation, contentPresentation)
+            .environment(\.browserPageTopGlide, topGlide)
             .environment(objects.sidebarInteraction)
             .environment(objects.extensionSidePanel)
             .environment(objects.downloadFeedback)

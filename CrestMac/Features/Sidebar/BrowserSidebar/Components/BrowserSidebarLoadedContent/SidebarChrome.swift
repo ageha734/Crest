@@ -4,9 +4,10 @@ import SwiftUI
 /// underneath. Their native field and popover identities belong to this leaf.
 ///
 /// With the address bar on top the same strip and field stand along the top
-/// of the page instead (``BrowserWindowAddressBar``), under the same
-/// identities, so changing placement carries them across; this leaf keeps
-/// only the strip under the window's buttons.
+/// of the page instead (``BrowserWindowAddressBar``), and this leaf keeps
+/// only the strip under the window's buttons. Changing placement swaps the
+/// two strips on a ``BrowserChromeMorphStage`` as the top bar arrives or
+/// leaves, so Core Animation plays the move.
 ///
 /// Either way the strip holds the sidebar toggle just beside the window's
 /// buttons. The toggle is the first thing a narrow sidebar gives up, so it
@@ -37,35 +38,43 @@ struct SidebarChrome: View {
 
     var body: some View {
         if let space = selectedSpace {
-            let isLocked = context.spaceAccess.isLocked(worn(over: space))
             let showsBarInPageCards = BrowserDeviceAppearanceStore.shared.addressBarPlacement.showsBarInPageCards
             let sidebarOnRight = BrowserDeviceAppearanceStore.shared.sidebarOnRight
-
-            VStack(spacing: 0) {
-                if showsBarInPageCards {
-                    // The address bar stands along the top of the page, so the
-                    // strip under the window's buttons holds only the toggle,
-                    // and its empty parts move the window. A
-                    // floating card hangs below the top section, whose bar
-                    // carries the toggle.
-                    accessoryStrip(sidebarOnRight: sidebarOnRight)
-                } else {
-                    VStack(spacing: 0) {
-                        navigationAndAddress(space)
-                    }
-                    .transition(BrowserWindowChromeMorph.sidebarTransition(towardTrailing: !sidebarOnRight))
-                }
+            BrowserChromeMorphStage(
+                key: showsBarInPageCards,
+                travel: { barOnTop in
+                    barOnTop ? .zero : BrowserWindowChromeMorph.sidebarTravel(towardTrailing: !sidebarOnRight)
+                },
+                spring: reduceMotion ? nil : CrestMotion.chromeSpring
+            ) { barOnTop in
+                strip(space, barOnTop: barOnTop, sidebarOnRight: sidebarOnRight)
             }
-            .animation(CrestMotion.chrome.unlessReducingMotion(reduceMotion), value: showsBarInPageCards)
-            .modifier(SpaceColorScheme(branding: worn(over: space).settings.look))
-            .modifier(SpaceForegroundBlend(spaces: context.availableSpaces, selectedSpaceID: space.id))
-            .modifier(SidebarChromeLockedEffect(isLocked: isLocked))
-            .allowsHitTesting(!isLocked)
-            .accessibilityHidden(isLocked)
             .onAppear { heading.connect(pagerPresentation) }
             .onChange(of: pagerPresentation.map(ObjectIdentifier.init)) { _, _ in heading.connect(pagerPresentation) }
             .onDisappear { heading.disconnect() }
         }
+    }
+
+    /// The strip along the top of the sidebar for the address bar's place, in
+    /// the colors of the Space it wears.
+    private func strip(_ space: SpaceModel, barOnTop: Bool, sidebarOnRight: Bool) -> some View {
+        let isLocked = context.spaceAccess.isLocked(worn(over: space))
+        return VStack(spacing: 0) {
+            if barOnTop {
+                // The address bar stands along the top of the page, so the
+                // strip under the window's buttons holds only the toggle,
+                // and its empty parts move the window. A floating card hangs
+                // below the top section, whose bar carries the toggle.
+                accessoryStrip(sidebarOnRight: sidebarOnRight)
+            } else {
+                navigationAndAddress(space)
+            }
+        }
+        .modifier(SpaceColorScheme(branding: worn(over: space).settings.look))
+        .modifier(SpaceForegroundBlend(spaces: context.availableSpaces, selectedSpaceID: space.id))
+        .modifier(SidebarChromeLockedEffect(isLocked: isLocked))
+        .allowsHitTesting(!isLocked)
+        .accessibilityHidden(isLocked)
     }
 
     /// The Space the chrome wears over `selected`: the one the pager is on
