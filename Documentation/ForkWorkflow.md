@@ -27,9 +27,13 @@ fork 内の PR の差分と CI を確認する。本家の更新を取り込む�
 1. [Create upstream draft PR](https://github.com/ageha734/Crest/actions/workflows/fork-upstream-pr.yml) の **Run workflow** を開く。
 2. **Use workflow from** は `fork-ci`。ここで選ぶのは Action の定義を読むブランチ。送信元は fork 内の **PR 番号**から決まる。翻訳 PR の例は `1`。
 3. **Create the upstream draft** をオフにして実行し、実行結果の **Summary** で比較リンクと差分ファイル数を確認する。
-4. fork 内の PR のタイトル・本文を本家の読者向けに整え、同じ番号で **Create the upstream draft** をオンにして再実行する。投稿先は `crest-browser/Crest:main`。タイトル・本文は投稿時点の fork 内 PR からそのまま引き継ぐ。作成した Draft PR のリンクが Summary に表示される。対応する PR が開いていれば既存のリンクを返す。
+4. fork 内の PR のタイトル・本文を本家の読者向けに整え、同じ番号で **Create the upstream draft** をオンにして再実行する。投稿先は `crest-browser/Crest:main`。タイトル・本文は投稿時点の fork 内 PR からそのまま引き継ぐ。作成した Draft PR のリンクが Summary に表示される。対応する PR が開いていれば既存のリンクを返す。投稿モードでは、新規・既存のどちらも fork 内の PR に `upstream-pr-<本家のPR番号>` ラベルを付ける。
 
 送信元にブランチ名を入力する欄はない。`main`、`fork-ci`、別の fork のブランチは受け付けない。fork 専用 CI の履歴・ファイルが混ざった場合は本家の `main` からブランチを作り直し、機能コミットだけを cherry-pick して fork 内に新しい PR を作る。プレビューと投稿は機能ブランチのコードを実行しない。
+
+## 本家の PR にレビュー修正を反映する
+
+指摘された箇所を元の機能ブランチで修正・検証し、同じブランチへ push する。fork 内の PR と本家の PR の両方にコミットが反映される。レビューへの返信とスレッドの解決は本家の PR で行う。
 
 ## 毎時の同期
 
@@ -37,8 +41,9 @@ fork 内の PR の差分と CI を確認する。本家の更新を取り込む�
 
 1. リポジトリ全体で `ci.yml`、`content-filter.yml`、`release.yml`、`update-feeds.yml` を無効化し、`fork-validation.yml` が有効であることを確認する。`main` への push は製品ビルドやリリースを開始しない。`fork-ci` の検証と Chromium の定期バージョン確認は継続する。新しい上流ワークフローにビルドや公開が追加されたときはこの対象も見直す。
 2. 本家に新しいコミットがあれば、fork の `main` を同じ SHA へ fast-forward する。履歴が分岐した場合は停止する。
-3. `fork-ci` に未反映なら fork 内に `main → fork-ci` の同期 PR を1件作る。次回以降、必須チェックが成功しマージ可能になった時点でマージする。最新の `main` をすでに取り込んでいれば書き込みは発生しない。
+3. `fork-ci` に未反映なら fork 内に `main → fork-ci` の同期 PR を1件作る。次回以降、必須チェックが成功しマージ可能になった時点でマージする。最新の `main` を取り込み済みなら、同期 PR は作成しない。
 4. 同期 PR では、取り込むコミットが本家の `main` に含まれることをチェックする。通常の機能 PR には個別の DCO とリリースノート検査を適用する。
+5. 本家でマージした結果が `fork-ci` に入ったら、上流 PR 番号のラベル、機能ブランチ、先端 SHA が一致する fork 内 PR に上流 PR へのリンクを残して閉じる。Squash と Rebase でも上流のマージ結果を使って判定する。同期が未完了、上流が未マージ、または機能ブランチに追加コミットがある場合は開いたままにする。GitHub がすでにマージ済みと認識した PR は対象外。
 
 競合時は `fork-ci` から解消用ブランチを作り、そこに `main` をマージして解消し、`fork-ci` 宛てに PR を出す。ミラーの `main` は競合解消に使わない。同期が止まった理由は実行ログと同期 PR で確認できる。
 

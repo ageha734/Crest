@@ -31,7 +31,7 @@ jobs:
     outputs:
       head: ${{ fromJSON(steps.pr.outputs.data).head.sha }}
       branch: ${{ fromJSON(steps.pr.outputs.data).head.ref }}
-      existing: ${{ fromJSON(steps.existing.outputs.data)[0].html_url }}
+      existing: ${{ fromJSON(steps.existing.outputs.data)[0].number }}
     steps:
       - &read-pr
         name: Read the source PR
@@ -100,6 +100,8 @@ jobs:
     if: inputs.publish && !needs.prepare.outputs.existing
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      upstream: ${{ fromJSON(steps.draft.outputs.data || '{}').number || fromJSON(steps.existing.outputs.data || '[]')[0].number }}
     environment: upstream-pr
     env: *read-token
     steps:
@@ -136,5 +138,23 @@ jobs:
       - name: Report the upstream draft
         if: steps.draft.outcome == 'success'
         env:
-          URL: ${{ fromJSON(steps.draft.outputs.data).html_url }}
+          URL: ${{ fromJSON(steps.draft.outputs.data || '{}').html_url }}
         run: echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+  link:
+    needs: [prepare, publish]
+    if: >-
+      !cancelled() && inputs.publish && needs.prepare.result == 'success' &&
+      (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.prepare.outputs.existing))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env: *read-token
+    steps:
+      - name: Link the source PR to its upstream PR
+        uses: *rest
+        with:
+          route: POST /repos/ageha734/Crest/issues/{issue_number}/labels
+          issue_number: ${{ inputs.fork_pr }}
+          labels: '["upstream-pr-${{ needs.publish.outputs.upstream || needs.prepare.outputs.existing }}"]'
