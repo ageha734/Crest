@@ -93,7 +93,7 @@ def resolve(*, event, operation, requested, allow_major, upstream_enabled, build
     if note:
         pass
     elif operation == "update":
-        note = f"Building Chromium {version}. A draft PR opens when it builds; a maintainer publishes its engine."
+        note = f"Building Chromium {version}. A draft PR opens when it builds; a maintainer reviews it before merge."
     elif operation == "build":
         note = f"Building and publishing the pinned Chromium {current} engine."
     elif not available:

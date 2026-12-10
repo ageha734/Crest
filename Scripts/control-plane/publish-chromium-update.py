@@ -3,9 +3,9 @@
 
 - A built update (the default) commits the new pins and host hashes with a
   release-note fragment; it takes its version from git when it merges. Its
-  engine is not published here: a maintainer tests the build, publishes it
-  from the build Mac with `publish-chromium-engine.py`, and only then merges,
-  so nothing an update builds reaches people without that decision.
+  engine is not published here: a maintainer tests the candidate and approves
+  the merge, after which the trusted engine workflow rebuilds, attests, and
+  publishes it before any release can sign it.
 - `--rebase` opens a full stable release whose plan stopped on Crest's patches.
   It commits the patches as the plan carried them over, keeping the pinned
   release, and lists what a session must resolve before the engine can be
@@ -271,8 +271,8 @@ def review_body(version, plan, receipt, tag, candidate=None):
             f"{waiting} Before this leaves draft:\n\n"
             "1. Package Crest with `package-chromium-host.py --product --distribution` from the built engine and "
             "load real pages, extensions and sign-ins in an isolated copy.\n"
-            "2. A maintainer publishes the engine with `publish-chromium-engine.py`.\n"
-            "3. Merging then publishes it to Development.\n")
+            "2. A maintainer approves and merges the update.\n"
+            "3. The release waits for the trusted workflow to rebuild, attest, and publish the engine.\n")
 
 
 def blocked_body(version, plan, early):

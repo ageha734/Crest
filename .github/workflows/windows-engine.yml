@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 1440
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     concurrency:
       group: crest-chromium-windows-engine
       cancel-in-progress: false
@@ -49,12 +52,33 @@ jobs:
         run: py -3 Scripts/control-plane/configure-chromium.py --source $env:ENGINE_SOURCE --configuration performance
       - name: Build Chromium
         run: py -3 Scripts/control-plane/build-chromium-baseline.py --source $env:ENGINE_SOURCE --jobs $env:JOBS
-      - name: Verify and package engine
+      - name: Verify and stage engine
+        id: engine
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ inputs.publish }}
         run: |
-          $options = @()
-          if ($env:PUBLISH -ne 'true') { $options += '--dry-run' }
+          if ($env:PUBLISH -eq 'true') {
+            $options = @('--stage', "$env:RUNNER_TEMP/crest-engine-attestation")
+          } else {
+            $options = @('--dry-run')
+          }
           py -3 Scripts/control-plane/publish-chromium-engine.py --source $env:ENGINE_SOURCE --host win-x64 --ninja "$env:ENGINE_SOURCE/third_party/ninja/ninja.exe" --repository $env:GITHUB_REPOSITORY @options
+      - name: Attest the engine
+        if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.engine.outputs.archive }}
+      - name: Attest the engine provenance
+        if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.engine.outputs.provenance }}
+      - name: Publish the attested engine
+        if: inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          py -3 Scripts/control-plane/publish-chromium-engine.py --publish-staged "${{ steps.engine.outputs.staging }}" --host win-x64 --repository $env:GITHUB_REPOSITORY

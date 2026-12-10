@@ -327,6 +327,9 @@ jobs:
     uses: ./.github/workflows/chromium-engine.yml
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     with:
       source_sha: ${{ needs.preflight.outputs.source_sha }}
 
@@ -654,12 +657,15 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --pattern "$engine_asset" \
               --pattern "${engine_asset}.sha256" \
+              --pattern "${engine_asset}.json" \
               --dir "$engine_root"; then
             print -u2 "No Chromium engine is published for this branch's engine sources ($engine_tag)."
-            print -u2 "On the build Mac: apply the host, run build-chromium-baseline.py, then"
-            print -u2 "Scripts/control-plane/publish-chromium-engine.py --source <chromium src> --ninja <ninja>."
+            print -u2 "The trusted Ensure Chromium engine workflow must build, attest, and publish it first."
             exit 1
           fi
+          python3 Scripts/control-plane/chromium_attestation.py \
+            "$engine_root/$engine_asset" "$engine_root/${engine_asset}.json" \
+            --repository "$GITHUB_REPOSITORY" --release-source "$SOURCE_SHA"
           (cd "$engine_root" && shasum -a 256 -c "${engine_asset}.sha256")
           ditto -x -k "$engine_root/$engine_asset" "$engine_root"
           test -d "$engine_root/Chromium.app"

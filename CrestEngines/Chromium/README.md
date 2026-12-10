@@ -652,44 +652,53 @@ Web Push and protected video limits accurate when publishing.
 Desktop releases check for the engine matching their selected commit.
 If missing, `Ensure Chromium engine` builds it on the registered Apple Silicon
 Mac. `Maintain Chromium fork` can also build engines and upstream update PRs.
-App signing jobs download the published engine and build Crest's UI.
+The trusted host workflow stages each local build, records the full host, key,
+source commit and archive digest in GitHub artifact attestations, and only then
+publishes it. App signing jobs require those attestations before they extract the
+published engine and build Crest's UI. They accept an engine built at an earlier
+commit only when that commit is in the release's history and the complete input
+key and attestation policy are still identical, so ordinary app-only changes
+keep reusing the engine.
 `Scripts/control-plane/chromium_engine.py` names it by a key over every engine
 input: the source lock, the host patch and its input hashes, the overlay, the
-host header and the scripts that prepare, configure and build it. After
-changing any of them, apply the host, build every architecture, and publish the
-universal engine from the build Mac. The publisher merges the current builds
-again and refuses an executable that lacks an architecture:
+host header, the scripts that prepare, configure, build, publish and authenticate
+it, and that host's trusted build workflow. After changing any of them, apply
+the host and build every architecture on the build Mac. The publisher merges
+the current builds again and refuses an executable that lacks an architecture.
+A local dry run performs those checks without creating a release:
 
 ```
 python3 Scripts/control-plane/publish-chromium-engine.py \
-  --source <chromium src> --ninja <chromium-tools>/bin/ninja
+  --source <chromium src> --ninja <chromium-tools>/bin/ninja --dry-run
 ```
 
-It refuses to publish unless the checkout holds this branch's patch output,
-overlay, and contract headers, uses the pinned performance configuration, and
-the build has nothing left to do. It uploads the zipped `Chromium.app`, checksum,
-and provenance into a draft, then publishes `chromium-engine-<key>` only when all
-uploads succeed. Published artifacts are never overwritten.
+Dispatch `Maintain Chromium fork` with the `build` operation to publish. Its
+`Ensure Chromium engine` workflow makes the same checks, attests the local
+archive, uploads the zipped `Chromium.app`, checksum, and provenance into a
+draft, then publishes `chromium-engine-<key>` only when all uploads succeed.
+Published artifacts are never overwritten, and an existing release with other
+bytes is refused even when it has the expected tag and asset names.
 
 The Windows engine has its own key, over the shared inputs, `Hosts/win-x64.json`
 and the layers it names (`Layers/Desktop` and `Layers/Windows`), so a change
 confined to those needs only the Windows engine, and a change to a shared input
-needs both. Publish it from the Windows build machine, from a performance build
-of `out/CrestBaseline`:
+needs both. Prepare it on the Windows build machine as a performance build of
+`out/CrestBaseline`:
 
 ```
 py -3 Scripts/control-plane/fetch-pgo-profile.py --source <chromium src> --downloads <downloads dir> --target win64
 py -3 Scripts/control-plane/configure-chromium.py --source <chromium src> --configuration performance
 py -3 Scripts/control-plane/build-chromium-baseline.py --source <chromium src>
-py -3 Scripts/control-plane/publish-chromium-engine.py --source <chromium src> --ninja <chromium src>/third_party/ninja/ninja.exe
+py -3 Scripts/control-plane/publish-chromium-engine.py --source <chromium src> --host win-x64 --ninja <chromium src>/third_party/ninja/ninja.exe --dry-run
 ```
 
-It makes the same checks, with the output holding exactly the lock's and the
-host's performance arguments, then zips the runtime files Crest's Windows
-Setup installs (`Scripts/package-windows.py` picks them by Chromium's
-installer list) in a `Chromium` folder and publishes
-`chromium-engine-win-x64-<key>`, which `windows-release.yml` downloads. Only
-the Mac's scheduled updates leave `--candidate` drafts.
+Dispatch `Prepare Windows Chromium engine` with `publish` enabled to build,
+attest, and publish it. It makes the same checks, with the output holding
+exactly the lock's and the host's performance arguments, then zips the runtime
+files Crest's Windows Setup installs (`Scripts/package-windows.py` picks them
+by Chromium's installer list) in a `Chromium` folder and publishes
+`chromium-engine-win-x64-<key>`, which Windows packaging verifies and downloads.
+Only the Mac's scheduled updates leave `--candidate` drafts.
 
 The release
 workflows download the engine matching their commit, build the native

@@ -408,11 +408,12 @@ An update PR contains the new pins, host hashes, a release-note fragment, and
 the plan's summary; it takes its version from git when it merges. Its engine
 is built in the workspace and not published. It waits in a draft release,
 `chromium-engine-candidate-<key>`, which no release workflow or install script
-reads, since they ask only for `chromium-engine-<key>`. A maintainer tests it, publishes it with
-`publish-chromium-engine.py`, which removes the candidate, and then merges. A release run that finds no engine
-for its commit builds one on the Mac, so publish before merging. App release jobs
-consume only the artifact whose engine key matches their own source. No signing
-job reads a mutable local build directory.
+reads, since they ask only for `chromium-engine-<key>`. A maintainer tests it
+with the same manual checks, approves it, and then merges. A release run that
+finds no trusted engine for its commit builds and attests one on the Mac before
+signing, then removes the candidate. App release jobs consume only the artifact
+whose engine key matches their own source. No signing job reads a mutable local
+build directory.
 
 ## Publishing experimental builds
 
