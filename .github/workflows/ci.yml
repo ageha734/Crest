@@ -202,6 +202,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      swift: ${{ steps.swift.outputs.changed }}
       mac: ${{ steps.apple.outputs.build == 'true' && steps.areas.outputs.mac || 'false' }}
       ios: ${{ steps.apple.outputs.build == 'true' && steps.areas.outputs.ios || 'false' }}
       desktop: ${{ inputs.source_sha != '' && (inputs.validate_desktop && 'true' || 'false') || steps.areas.outputs.desktop }}
@@ -210,6 +211,13 @@ jobs:
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           fetch-depth: 2
+
+      - name: Detect Swift files to format
+        id: swift
+        if: github.repository == 'ageha734/Crest' && github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- '*.swift')
+          if [[ -n "$changed" ]]; then echo 'changed=true' >> "$GITHUB_OUTPUT"; fi
 
       - name: Decide which apps the change can affect
         id: areas
@@ -385,7 +393,8 @@ jobs:
 
   swift-format:
     name: Swift formatting
-    if: github.repository == 'ageha734/Crest' && github.event_name == 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
     timeout-minutes: 10
     steps:
