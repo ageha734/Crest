@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "favicon-private-network-requests",
+      "category": "fixed",
+      "message": "Favicons no longer let websites send requests to devices and services on local networks.",
+      "platforms": ["mac", "ios"]
+    }
+  ]
+}

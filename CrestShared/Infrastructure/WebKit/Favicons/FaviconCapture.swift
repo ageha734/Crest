@@ -201,8 +201,8 @@ enum BrowserFaviconCapture {
         {
             return .init(data: data, mimeType: result["mimeType"] as? String, url: responseURL)
         }
-        // Public CDN icons may not grant CORS access. The native fallback
-        // carries neither the page URL nor its credentials, on any redirect.
+        // Public CDN icons may not grant CORS access. The native fallback is
+        // limited to public HTTPS addresses, on the first request and redirects.
         return await BrowserFaviconResourceLoader.download(
             url,
             maximumByteCount: maximumByteCount,
@@ -423,8 +423,8 @@ enum BrowserFaviconCapture {
     private static let fetchResourceScript = #"""
         if (location.href !== pageURL) return null;
         const target = new URL(resourceURL);
-        // Cross-origin public resources use the credential-free native loader.
-        if (target.origin !== location.origin || target.username || target.password) return null;
+        // Let WebKit enforce cross-origin, mixed-content, and private-network policy.
+        if (target.username || target.password) return null;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
