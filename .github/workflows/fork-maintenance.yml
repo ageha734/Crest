@@ -234,3 +234,11 @@ jobs:
           PR_URL: ${{ fromJSON(steps.created.outputs.data || steps.pull.outputs.data || '{}').html_url }}
           MERGE_STATE: ${{ steps.merged.outcome == 'success' && 'merged' || fromJSON(steps.pull.outputs.data || '{}').mergeable_state || 'up to date or newly opened' }}
         run: printf 'Mirror %s. Integration %s %s\n' "$SHA" "$MERGE_STATE" "$PR_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  reconcile:
+    needs: sync
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/fork-reconcile.yml

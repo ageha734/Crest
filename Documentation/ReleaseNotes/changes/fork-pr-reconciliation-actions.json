@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {
+      "id": "fork-pr-reconciliation-actions",
+      "category": "internal",
+      "message": "Fork maintenance uses paginated GitHub queries to find linked pull requests and their integration comments."
+    }
+  ]
+}
