@@ -332,16 +332,18 @@ jobs:
 
   # Compiles Crest's interface and core while validation runs. It holds no
   # signing secrets and publishes nothing; the release job signs its products
-  # only once validation has passed. When preflight finds the release needs no
-  # new build, this job finishes without building and the release goes ahead.
-  # On Blacksmith's larger Mac the build takes under a third of the time;
-  # signing stays on GitHub's runner.
+  # only once validation has passed. The build uses the same protected runner
+  # class and production environment as signing, so a third-party worker never
+  # supplies executable bytes for Crest's signature. When preflight finds the
+  # release needs no new build, this job finishes without building and the
+  # release goes ahead.
   build:
     name: Build for Mac
     needs: preflight
     if: needs.preflight.outputs.mac == 'true'
-    runs-on: blacksmith-6vcpu-macos-27
+    runs-on: xcode-27
     timeout-minutes: 120
+    environment: production
     permissions:
       contents: read
     outputs:
