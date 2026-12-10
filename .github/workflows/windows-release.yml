@@ -31,6 +31,7 @@ permissions:
 
 jobs:
   package:
+    if: github.repository != 'ageha734/Crest'
     name: Package and publish for Windows
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 90

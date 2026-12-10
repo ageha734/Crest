@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   alpha:
+    if: github.repository != 'ageha734/Crest'
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 90
     env:

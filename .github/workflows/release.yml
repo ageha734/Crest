@@ -29,7 +29,9 @@ jobs:
   merge:
     name: Find the merged pull request
     # Only a push to main needs one; tags, the schedule and dispatch publish.
-    if: github.event_name == 'push' && github.ref_type == 'branch'
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      (github.event_name == 'push' && github.ref_type == 'branch')
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10
     permissions:
@@ -143,9 +145,8 @@ jobs:
     # Only release events join the queue. Keep all channels in the same
     # group so preflight allocates build numbers after the last publication.
     if: >-
-      !cancelled() &&
-      (needs.merge.result == 'skipped' ||
-      (needs.merge.result == 'success' && needs.merge.outputs.pull_request != ''))
+      github.repository != 'ageha734/Crest' &&
+      (!cancelled() && (needs.merge.result == 'skipped' || (needs.merge.result == 'success' && needs.merge.outputs.pull_request != '')))
     concurrency:
       group: crest-macos-release
       queue: max

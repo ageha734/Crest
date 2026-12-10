@@ -51,6 +51,7 @@ env:
 
 jobs:
   identity:
+    if: github.repository != 'ageha734/Crest'
     name: Resolve the iOS build
     runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 10

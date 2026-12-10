@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   resolve:
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: ubuntu-24.04
     outputs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
       operation: ${{ steps.plan.outputs.operation }}
@@ -41,7 +41,7 @@ jobs:
       preflight: ${{ steps.plan.outputs.preflight }}
       exploited: ${{ steps.plan.outputs.exploited }}
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
@@ -49,16 +49,18 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          OPERATION: ${{ inputs.operation || 'check' }}
+          OPERATION: ${{ github.repository == 'ageha734/Crest' && 'check' || inputs.operation || 'check' }}
           UPSTREAM_VERSION: ${{ inputs.upstream_version }}
           ALLOW_MAJOR: ${{ inputs.allow_major }}
-          UPSTREAM_ENABLED: ${{ vars.CHROMIUM_UPSTREAM_ENABLED }}
-          BUILD_ENABLED: ${{ vars.CHROMIUM_CI_ENABLED }}
+          UPSTREAM_ENABLED: ${{ github.repository != 'ageha734/Crest' && vars.CHROMIUM_UPSTREAM_ENABLED }}
+          BUILD_ENABLED: ${{ github.repository != 'ageha734/Crest' && vars.CHROMIUM_CI_ENABLED }}
         run: python3 Scripts/control-plane/resolve-chromium-upstream.py
 
   engine:
     needs: resolve
-    if: needs.resolve.outputs.operation != 'check'
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      (needs.resolve.outputs.operation != 'check')
     # Only trusted dispatches and the integration branch reach this persistent Mac.
     # Never add a pull_request or pull_request_target trigger to this job.
     runs-on: [self-hosted, macOS, ARM64, crest-chromium]
@@ -181,7 +183,9 @@ jobs:
 
   preflight:
     needs: resolve
-    if: needs.resolve.outputs.preflight != ''
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      (needs.resolve.outputs.preflight != '')
     # Only trusted dispatches and the integration branch reach this persistent Mac.
     # Never add a pull_request or pull_request_target trigger to this job.
     runs-on: [self-hosted, macOS, ARM64, crest-chromium]

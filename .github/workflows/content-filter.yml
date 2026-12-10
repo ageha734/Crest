@@ -34,7 +34,9 @@ jobs:
   rebuild:
     name: Rebuild the content filter from source
     # A draft pull request waits until it is ready for review.
-    if: ${{ !github.event.pull_request.draft }}
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      (!github.event.pull_request.draft)
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -61,6 +63,7 @@ jobs:
 
   # The Windows libraries are built on Windows, as the Apple ones are on a Mac.
   rebuild-windows:
+    if: github.repository != 'ageha734/Crest'
     name: Rebuild the Windows content filter from source
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 30

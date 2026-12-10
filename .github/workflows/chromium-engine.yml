@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   inspect:
+    if: github.repository != 'ageha734/Crest'
     name: Find matching published engine
     runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:

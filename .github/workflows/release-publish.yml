@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   preflight:
+    if: github.repository != 'ageha734/Crest'
     name: Resolve publication
     runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
