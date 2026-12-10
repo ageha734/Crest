@@ -1,7 +1,8 @@
-name: Build Crest
+name: Fork validation
 
 on:
   pull_request:
+    branches: [fork-ci]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [fork-ci]

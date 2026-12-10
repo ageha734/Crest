@@ -45,7 +45,7 @@ CI_ONLY = (
     (DESKTOP, ("Scripts/windows_update_feed.py",)),
     (MAC, (".github/workflows/chromium", ".github/workflows/macos-15-smoke.yml",
            ".github/workflows/experimental-release.yml")),
-    (PLATFORMS, (".github/workflows/ci.yml", ".github/workflows/release",
+    (PLATFORMS, (".github/workflows/ci.yml", ".github/workflows/fork-validation.yml", ".github/workflows/release",
                  ".github/workflows/content-filter.yml", "Scripts/ci-changed-areas.py")),
 )
 

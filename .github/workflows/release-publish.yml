@@ -312,7 +312,7 @@ jobs:
     name: Validate release source
     needs: preflight
     if: needs.preflight.outputs.should_publish == 'true'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/fork-validation.yml
     permissions:
       contents: read
       pull-requests: read
