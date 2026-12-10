@@ -775,16 +775,14 @@ ui::Accelerator ShortcutAccelerator(NSEvent* event) {
   if (key == ui::VKEY_UNKNOWN) return ui::Accelerator();
   return ui::Accelerator(key, ui::EventFlagsFromModifiers(event.modifierFlags));
 }
-// Delivers a named command to its extension, granting the active-tab
-// permission first so the extension can act on the page it was invoked over.
-void DeliverExtensionCommand(Profile* profile, const extensions::Extension& extension,
-                             const std::string& command, content::WebContents* contents) {
+// Sends `commands.onCommand` to the extension, naming the tab it was invoked
+// over.
+void DispatchExtensionCommand(Profile* profile, const extensions::Extension& extension,
+                              const std::string& command, content::WebContents* contents) {
   auto args = base::MakeRefCounted<extensions::EventArgs>();
   args->data.Append(command);
   base::Value tab;
   if (contents) {
-    if (auto* granter = extensions::ActiveTabPermissionGranter::FromWebContents(contents))
-      granter->GrantIfRequested(&extension);
     // The action APIs are privileged extension contexts by construction.
     const auto scrub = extensions::ExtensionTabUtil::GetScrubTabBehavior(
         &extension, extensions::mojom::ContextType::kPrivilegedExtension, contents);
@@ -795,6 +793,27 @@ void DeliverExtensionCommand(Profile* profile, const extensions::Extension& exte
       extensions::events::COMMANDS_ON_COMMAND, "commands.onCommand", std::move(args), profile);
   event->user_gesture = extensions::EventRouter::UserGestureState::kEnabled;
   extensions::EventRouter::Get(profile)->DispatchEventToExtension(extension.id(), std::move(event));
+}
+// Delivers a named command to its extension. The active-tab grant comes first
+// and the event follows once the grant has taken effect, so the extension can
+// act on the page it was invoked over as soon as it hears the command.
+void DeliverExtensionCommand(Profile* profile, const extensions::Extension& extension,
+                             const std::string& command, content::WebContents* contents) {
+  auto* granter = contents ? extensions::ActiveTabPermissionGranter::FromWebContents(contents) : nullptr;
+  if (!granter) {
+    DispatchExtensionCommand(profile, extension, command, contents);
+    return;
+  }
+  granter->GrantIfRequested(&extension, base::BindOnce(
+      [](base::WeakPtr<content::WebContents> contents, const extensions::ExtensionId& id,
+         const std::string& command) {
+        if (!contents) return;
+        Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
+        const extensions::Extension* extension =
+            extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(id);
+        if (extension) DispatchExtensionCommand(profile, *extension, command, contents.get());
+      },
+      contents->GetWeakPtr(), extension.id(), command));
 }
 
 }  // namespace

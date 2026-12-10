@@ -331,7 +331,7 @@ def main():
         shutil.copy2(source / profile["gn"].removeprefix("src/"), gn)
     else:
         run([sys.executable, source / "tools/gn/bootstrap/bootstrap.py", "-o", "out/CrestBaseline/gn",
-             "--skip-generate-buildfiles"], source)
+             "--skip-generate-buildfiles"], source, chromium_host.gn_bootstrap_environment())
         # Build steps such as V8's metagen run gn where DEPS installs it.
         (source / "buildtools/mac").mkdir(exist_ok=True)
         shutil.copy2(gn, source / "buildtools/mac/gn")
