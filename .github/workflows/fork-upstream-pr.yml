@@ -157,4 +157,4 @@ jobs:
         with:
           route: POST /repos/ageha734/Crest/issues/{issue_number}/labels
           issue_number: ${{ inputs.fork_pr }}
-          labels: '["upstream-pr-${{ needs.publish.outputs.upstream || needs.prepare.outputs.existing }}"]'
+          labels: '["upstream-linked","upstream-pr-${{ needs.publish.outputs.upstream || needs.prepare.outputs.existing }}"]'

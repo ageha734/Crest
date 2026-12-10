@@ -1,0 +1,192 @@
+name: Close integrated fork PRs
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      cursor:
+        description: Continue after this GitHub cursor (empty starts at the first page)
+        type: string
+
+permissions: {}
+
+jobs:
+  page:
+    if: github.repository == 'ageha734/Crest' && github.ref == 'refs/heads/fork-ci'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+      contents: read
+    outputs:
+      pulls: ${{ toJSON(fromJSON(steps.list.outputs.data).repository.pullRequests.nodes) }}
+      has_pulls: ${{ fromJSON(steps.list.outputs.data).repository.pullRequests.nodes[0].number != null }}
+      next: ${{ fromJSON(steps.list.outputs.data).repository.pullRequests.pageInfo.hasNextPage && fromJSON(steps.list.outputs.data).repository.pullRequests.pageInfo.endCursor || '' }}
+    steps:
+      - name: List linked open PRs targeting fork-ci
+        id: list
+        uses: octokit/graphql-action@ddde8ebb2493e79f390e6449c725c21663a67505 # v3.0.2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          variables: |
+            after: ${{ inputs.cursor && toJSON(inputs.cursor) || 'null' }}
+          query: |
+            query($after: String) {
+              repository(owner: "ageha734", name: "Crest") {
+                pullRequests(first: 100, after: $after, baseRefName: "fork-ci", states: OPEN,
+                             labels: ["upstream-linked"], orderBy: {field: CREATED_AT, direction: ASC}) {
+                  nodes { number headRefName headRefOid isCrossRepository createdAt }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }
+
+  next-page:
+    needs: page
+    if: needs.page.outputs.next != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the next page on the protected branch
+        uses: &rest octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          route: POST /repos/ageha734/Crest/actions/workflows/fork-reconcile.yml/dispatches
+          ref: fork-ci
+          inputs: '{"cursor":${{ toJSON(needs.page.outputs.next) }}}'
+
+  reconcile:
+    needs: page
+    if: needs.page.outputs.has_pulls == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        pull: ${{ fromJSON(needs.page.outputs.pulls) }}
+    concurrency: reconcile-fork-pr-${{ matrix.pull.number }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: fork-maintenance
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Find the newest upstream PR from this feature branch
+        id: upstream
+        if: >-
+          !matrix.pull.isCrossRepository && matrix.pull.headRefName != 'main' && matrix.pull.headRefName != 'fork-ci'
+        uses: *rest
+        with:
+          route: GET /repos/crest-browser/Crest/pulls
+          base: main
+          head: ${{ toJSON(format('ageha734:{0}', matrix.pull.headRefName)) }}
+          state: all
+          sort: created
+          direction: desc
+          per_page: 1
+
+      - name: Check whether the upstream merge result is in fork-ci
+        id: integrated
+        if: >-
+          steps.upstream.outcome == 'success' &&
+          fromJSON(steps.upstream.outputs.data)[0].merged_at &&
+          fromJSON(steps.upstream.outputs.data)[0].merged_at >= matrix.pull.createdAt &&
+          fromJSON(steps.upstream.outputs.data)[0].head.repo.full_name == github.repository &&
+          fromJSON(steps.upstream.outputs.data)[0].head.ref == matrix.pull.headRefName &&
+          fromJSON(steps.upstream.outputs.data)[0].head.sha == matrix.pull.headRefOid
+        uses: *rest
+        with:
+          route: GET /repos/crest-browser/Crest/compare/{basehead}
+          basehead: ${{ fromJSON(steps.upstream.outputs.data)[0].merge_commit_sha }}...ageha734:fork-ci
+          per_page: 1
+
+      - name: Read the fork PR and its current labels
+        id: current
+        if: >-
+          steps.integrated.outcome == 'success' &&
+          contains(fromJSON('["identical","ahead"]'), fromJSON(steps.integrated.outputs.data).status)
+        uses: *rest
+        with: &read-pull
+          route: GET /repos/ageha734/Crest/pulls/{pull_number}
+          pull_number: ${{ matrix.pull.number }}
+
+      - name: Find the integration comment across all pages
+        id: note
+        if: >-
+          steps.current.outcome == 'success' &&
+          fromJSON(steps.current.outputs.data).state == 'open' &&
+          fromJSON(steps.current.outputs.data).base.ref == 'fork-ci' &&
+          fromJSON(steps.current.outputs.data).head.repo.full_name == github.repository &&
+          fromJSON(steps.current.outputs.data).head.ref == matrix.pull.headRefName &&
+          fromJSON(steps.current.outputs.data).head.sha == matrix.pull.headRefOid &&
+          contains(fromJSON(steps.current.outputs.data).labels.*.name, 'upstream-linked') &&
+          contains(fromJSON(steps.current.outputs.data).labels.*.name, format('upstream-pr-{0}', fromJSON(steps.upstream.outputs.data)[0].number))
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
+        with:
+          issue-number: ${{ matrix.pull.number }}
+          body-includes: &note >-
+            Upstream https://github.com/crest-browser/Crest/pull/${{ fromJSON(steps.upstream.outputs.data || '[]')[0].number }}
+            was merged and commit ${{ fromJSON(steps.upstream.outputs.data || '[]')[0].merge_commit_sha }} is in fork-ci (feature head ${{ matrix.pull.headRefOid }}).
+
+      - name: Mint a pull-request token scoped to the fork
+        id: app
+        if: steps.note.outcome == 'success'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FORK_SYNC_CLIENT_ID }}
+          private-key: ${{ secrets.FORK_SYNC_PRIVATE_KEY }}
+          repositories: Crest
+          permission-pull-requests: write
+
+      - name: Link the integrated upstream PR before closing
+        if: steps.app.outcome == 'success' && !steps.note.outputs.comment-id
+        uses: *rest
+        env: &write
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          route: POST /repos/ageha734/Crest/issues/{issue_number}/comments
+          issue_number: ${{ matrix.pull.number }}
+          body: *note
+
+      - name: Recheck the fork PR after commenting
+        id: tip
+        if: steps.app.outcome == 'success'
+        uses: *rest
+        with: *read-pull
+
+      - name: Close the integrated fork PR
+        id: close
+        if: >-
+          steps.tip.outcome == 'success' &&
+          fromJSON(steps.tip.outputs.data).state == 'open' &&
+          fromJSON(steps.tip.outputs.data).base.ref == 'fork-ci' &&
+          fromJSON(steps.tip.outputs.data).head.repo.full_name == github.repository &&
+          fromJSON(steps.tip.outputs.data).head.ref == matrix.pull.headRefName &&
+          fromJSON(steps.tip.outputs.data).head.sha == matrix.pull.headRefOid &&
+          contains(fromJSON(steps.tip.outputs.data).labels.*.name, 'upstream-linked') &&
+          contains(fromJSON(steps.tip.outputs.data).labels.*.name, format('upstream-pr-{0}', fromJSON(steps.upstream.outputs.data)[0].number))
+        uses: *rest
+        env: *write
+        with:
+          route: PATCH /repos/ageha734/Crest/pulls/{pull_number}
+          pull_number: ${{ matrix.pull.number }}
+          state: closed
+
+      # PATCH has no expected-head parameter. Restore a PR if it changed during the request.
+      - name: Reopen if the PR moved while closing
+        if: >-
+          steps.close.outcome == 'success' && !fromJSON(steps.close.outputs.data).merged &&
+          (fromJSON(steps.close.outputs.data).head.sha != matrix.pull.headRefOid ||
+           fromJSON(steps.close.outputs.data).head.ref != matrix.pull.headRefName ||
+           fromJSON(steps.close.outputs.data).base.ref != 'fork-ci' ||
+           !contains(fromJSON(steps.close.outputs.data).labels.*.name, 'upstream-linked') ||
+           !contains(fromJSON(steps.close.outputs.data).labels.*.name, format('upstream-pr-{0}', fromJSON(steps.upstream.outputs.data)[0].number)))
+        uses: *rest
+        env: *write
+        with:
+          route: PATCH /repos/ageha734/Crest/pulls/{pull_number}
+          pull_number: ${{ matrix.pull.number }}
+          state: open

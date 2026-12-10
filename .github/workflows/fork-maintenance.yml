@@ -114,8 +114,6 @@ jobs:
         run: echo 'Disabled ci.yml, content-filter.yml, release.yml and update-feeds.yml. Fork validation is active.' >> "$GITHUB_STEP_SUMMARY"
 
   sync:
-    outputs:
-      adopted: ${{ steps.adopted.outputs.pulls }}
     needs: policy
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -237,111 +235,10 @@ jobs:
           MERGE_STATE: ${{ steps.merged.outcome == 'success' && 'merged' || fromJSON(steps.pull.outputs.data || '{}').mergeable_state || 'up to date or newly opened' }}
         run: printf 'Mirror %s. Integration %s %s\n' "$SHA" "$MERGE_STATE" "$PR_URL" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Find open fork PRs whose upstream changes have landed in fork-ci
-        id: adopted
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --paginate -X GET repos/ageha734/Crest/pulls -f state=open -f base=fork-ci -F per_page=100 |
-            jq -c '.[] | select(.head.repo.full_name == "ageha734/Crest" and (.head.ref != "main" and .head.ref != "fork-ci"))
-              | {number, created_at, branch: .head.ref, sha: .head.sha,
-                 links: [.labels[].name | select(test("^upstream-pr-[1-9][0-9]*$"))]} | select(.links != [])' |
-            while IFS= read -r fork; do
-              branch=$(jq -r .branch <<< "$fork")
-              # Only the newest upstream PR from this branch can close the fork PR.
-              upstream=$(gh api -X GET repos/crest-browser/Crest/pulls -f state=all -f base=main \
-                -f head="ageha734:$branch" -f sort=created -f direction=desc -F per_page=1 |
-                jq -c --argjson fork "$fork" '.[0] | select(
-                  .merged_at != null and .merged_at >= $fork.created_at and
-                  (.number as $n | $fork.links | index("upstream-pr-\($n)") != null) and
-                  .head.repo.full_name == "ageha734/Crest" and .head.ref == $fork.branch and .head.sha == $fork.sha)
-                  | {upstream: .number, merge: .merge_commit_sha}')
-              [[ -n "$upstream" ]] || continue
-              merge=$(jq -r .merge <<< "$upstream")
-              status=$(gh api "repos/crest-browser/Crest/compare/$merge...ageha734:fork-ci?per_page=1" --jq .status)
-              if [[ "$status" == identical || "$status" == ahead ]]; then
-                jq -cn --argjson fork "$fork" --argjson upstream "$upstream" '($fork | del(.created_at, .links)) + $upstream'
-              fi
-            done > "$RUNNER_TEMP/adopted.jsonl"
-          # GitHub accepts up to 256 matrix entries. Further open PRs are picked up on later runs.
-          echo "pulls=$(jq -cs '.[:256]' "$RUNNER_TEMP/adopted.jsonl")" >> "$GITHUB_OUTPUT"
-
-  close-adopted:
+  reconcile:
     needs: sync
-    if: needs.sync.outputs.adopted != '[]' && needs.sync.outputs.adopted != ''
-    strategy:
-      fail-fast: false
-      matrix:
-        pull: ${{ fromJSON(needs.sync.outputs.adopted) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment: fork-maintenance
     permissions:
+      actions: write
       contents: read
       pull-requests: read
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-      PR: ${{ matrix.pull.number }}
-      NOTE: >-
-        Upstream https://github.com/crest-browser/Crest/pull/${{ matrix.pull.upstream }}
-        was merged and commit ${{ matrix.pull.merge }} is in fork-ci (feature head ${{ matrix.pull.sha }}).
-    steps:
-      - name: Mint a pull-request token scoped to the fork
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.FORK_SYNC_CLIENT_ID }}
-          private-key: ${{ secrets.FORK_SYNC_PRIVATE_KEY }}
-          repositories: Crest
-          permission-pull-requests: write
-      - name: Check for the upstream link left by a previous attempt
-        id: note
-        shell: bash
-        run: |
-          set -euo pipefail
-          posted=$(gh api --paginate "repos/ageha734/Crest/issues/$PR/comments?per_page=100" |
-            jq -s --arg note "$NOTE" 'any(.[][]; .body == $note)')
-          echo "posted=$posted" >> "$GITHUB_OUTPUT"
-      - name: Link the integrated upstream PR before closing
-        if: steps.note.outputs.posted != 'true'
-        uses: *rest
-        env: &close-token
-          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
-        with:
-          route: POST /repos/ageha734/Crest/issues/{issue_number}/comments
-          issue_number: ${{ matrix.pull.number }}
-          body: ${{ toJSON(env.NOTE) }}
-      - name: Read the current fork PR before closing
-        id: current
-        uses: *rest
-        with:
-          route: GET /repos/ageha734/Crest/pulls/{pull_number}
-          pull_number: ${{ matrix.pull.number }}
-      - name: Close the integrated fork PR
-        id: close
-        if: >-
-          fromJSON(steps.current.outputs.data).state == 'open' &&
-          contains(fromJSON(steps.current.outputs.data).labels.*.name, format('upstream-pr-{0}', matrix.pull.upstream)) &&
-          fromJSON(steps.current.outputs.data).base.ref == 'fork-ci' &&
-          fromJSON(steps.current.outputs.data).head.repo.full_name == github.repository &&
-          fromJSON(steps.current.outputs.data).head.ref == matrix.pull.branch &&
-          fromJSON(steps.current.outputs.data).head.sha == matrix.pull.sha
-        uses: *rest
-        env: *close-token
-        with:
-          route: PATCH /repos/ageha734/Crest/pulls/{pull_number}
-          pull_number: ${{ matrix.pull.number }}
-          state: closed
-      # PATCH has no expected-head parameter. Restore the PR if a push or retarget raced the close.
-      - name: Reopen if the PR moved while closing
-        if: >-
-          steps.close.outcome == 'success' && !fromJSON(steps.close.outputs.data).merged &&
-          (fromJSON(steps.close.outputs.data).head.sha != matrix.pull.sha ||
-           fromJSON(steps.close.outputs.data).head.ref != matrix.pull.branch ||
-           fromJSON(steps.close.outputs.data).base.ref != 'fork-ci')
-        uses: *rest
-        env: *close-token
-        with:
-          route: PATCH /repos/ageha734/Crest/pulls/{pull_number}
-          pull_number: ${{ matrix.pull.number }}
-          state: open
+    uses: ./.github/workflows/fork-reconcile.yml
