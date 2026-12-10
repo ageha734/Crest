@@ -18,6 +18,10 @@ public sealed record CredentialExportFile(string FileName, byte[] Contents) {
     /// The columns the file names in its first row.
     private static readonly IReadOnlyList<string> Headers = ["name", "url", "username", "password", "note", "otpauth"];
 
+    /// The byte-order mark that opts new exports into Crest's reversible
+    /// spreadsheet encoding while older unmarked files stay literal.
+    internal const char SpreadsheetEncodingMarker = '\uFEFF';
+
     /// The most characters of the Space's name the file name keeps.
     private const int MaximumNameCharacters = 80;
 
@@ -35,7 +39,14 @@ public sealed record CredentialExportFile(string FileName, byte[] Contents) {
             .Select(credential => (IReadOnlyList<string>)[credential.DisplayName ?? credential.Origin.Host, credential.Origin.Spelling,
                 credential.Username, credential.Password, credential.Note, credential.OneTimeCodeLink ?? ""]);
         string text = CsvWriter.Write([Headers, .. rows]);
-        return new(Named(query.SpaceName, query.FallbackName), Encoding.UTF8.GetBytes(text));
+        return new(Named(query.SpaceName, query.FallbackName), Encoding.UTF8.GetBytes($"{SpreadsheetEncodingMarker}{text}"));
+    }
+
+    /// Whether a marked file with `headers` uses Crest's reversible
+    /// spreadsheet encoding.
+    internal static bool UsesSpreadsheetEncoding(bool marked, IReadOnlyList<string> headers) {
+        ArgumentNullException.ThrowIfNull(headers);
+        return marked && headers.SequenceEqual(Headers);
     }
 
     /// The file name for the Space named `spaceName`: its letters and digits,
