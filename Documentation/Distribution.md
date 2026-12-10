@@ -245,8 +245,8 @@ installation lifecycle.
 
 Every Development, Nightly and Stable publication also builds the iPhone and
 iPad app when it changed since the last TestFlight upload, in **Publish iOS
-build** (`ios-release.yml`) on a Blacksmith macOS runner, so TestFlight keeps
-up with Development as the Mac's Development channel does. A publication in
+build** (`ios-release.yml`) on GitHub's Xcode runner, so TestFlight keeps up
+with Development as the Mac's Development channel does. A publication in
 which only the iOS app changed runs no Mac or Windows job: it creates no GitHub
 Release and leaves the appcasts alone. The build takes its commit's version and
 the build number the publication reserves, so every upload's build number is
@@ -260,6 +260,9 @@ The build job archives CrestMobile with the Apple Distribution identity and the
 App Store profiles `Config/AppStoreSigning.xcconfig` names, exports it only for
 App Store Connect with `Config/AppStoreExportOptions.plist`, checks the
 package's identity, version, and entitlements, and uploads it with `altool`.
+That job and the tester-management job stay on GitHub-hosted runners, so the
+reusable signing and App Store Connect private keys never enter Blacksmith's
+runner fleet.
 Exporting only for App Store Connect matters: Apple grants the Default Web
 Browser entitlement to development and App Store profiles, not ad hoc ones. A
 second job, `Scripts/testflight.py`, waits for App Store Connect to process the
