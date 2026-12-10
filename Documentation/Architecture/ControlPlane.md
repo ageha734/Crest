@@ -1050,5 +1050,6 @@ merely visiting engine Settings does not.
 
 Any change to the engine's inputs (the source lock, the host patch and its
 reviewed input hashes, the overlay, the host header, the engine contract
-headers and the prepare, apply, configure and build scripts) requires a new
-published engine. See [Chromium source preparation](../../CrestEngines/Chromium/README.md).
+headers, the prepare, apply, configure, build, publish and attestation scripts,
+and the host's trusted build workflow) requires a new published engine. See
+[Chromium source preparation](../../CrestEngines/Chromium/README.md).

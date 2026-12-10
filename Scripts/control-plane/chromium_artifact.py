@@ -15,7 +15,7 @@ def release_ready(release, key, host=chromium_engine.MAC):
     asset = chromium_engine.asset_name(key, host)
     names = {item["name"] for item in release.get("assets", [])
              if item.get("state") == "uploaded" and item.get("size", 0) > 0}
-    if key not in (release.get("body") or "") or not {asset, f"{asset}.sha256"} <= names:
+    if key not in (release.get("body") or "") or not {asset, f"{asset}.sha256", f"{asset}.json"} <= names:
         raise ValueError("Published engine is incomplete or has a different full input key; refusing to replace it")
     return True
 

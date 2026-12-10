@@ -41,10 +41,10 @@ LAYERS = f"{ENGINE}/Layers"
 REPO = Path(__file__).resolve().parents[2]
 
 # Every engine's inputs: the source, Crest's shared patches and overlay, the
-# contracts the binding compiles against, and the scripts that prepare,
-# configure and build it. Each host adds the inputs only its engine compiles,
-# its own files and the layers its profile names, so changing one host's
-# leaves every other host's published engine valid.
+# contracts the binding compiles against, and the scripts that prepare, build,
+# publish and authenticate it. Each host adds the inputs only its engine
+# compiles and its trusted build workflow, so changing one host's leaves every
+# other host's published engine valid.
 COMMON_INPUTS = (
     "CrestEngines/Chromium/source.lock.json",
     "CrestEngines/Chromium/host-inputs.json",
@@ -60,10 +60,12 @@ COMMON_INPUTS = (
     "Scripts/control-plane/configure-chromium.py",
     "Scripts/control-plane/build-chromium-baseline.py",
     "Scripts/control-plane/chromium_host.py",
+    "Scripts/control-plane/chromium_attestation.py",
+    "Scripts/control-plane/publish-chromium-engine.py",
 )
 HOST_INPUTS = {
-    MAC: ("CrestEngines/Chromium/Apple/CrestChromiumHost.h",),
-    "win-x64": ("CrestEngines/Chromium/Hosts/win-x64.json",),
+    MAC: ("CrestEngines/Chromium/Apple/CrestChromiumHost.h", ".github/workflows/chromium-engine.yml"),
+    "win-x64": ("CrestEngines/Chromium/Hosts/win-x64.json", ".github/workflows/windows-engine.yml"),
 }
 
 

@@ -54,10 +54,13 @@ runs:
         tag="$(python Scripts/control-plane/chromium_engine.py tag --host win-x64)"
         asset="$(python Scripts/control-plane/chromium_engine.py asset --host win-x64)"
         if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
-            --pattern "$asset" --pattern "${asset}.sha256" --dir "$engine_root"; then
+            --pattern "$asset" --pattern "${asset}.sha256" --pattern "${asset}.json" --dir "$engine_root"; then
           echo "No Windows Chromium engine is published for this branch's engine sources ($tag)." >&2
           exit 1
         fi
+        python Scripts/control-plane/chromium_attestation.py \
+          "$engine_root/$asset" "$engine_root/${asset}.json" \
+          --repository "$GITHUB_REPOSITORY" --release-source "$(git rev-parse HEAD)" --host win-x64
         (cd "$engine_root" && sha256sum -c "${asset}.sha256")
         python -m zipfile -e "$engine_root/$asset" "$engine_root/unpacked"
         chrome="$(find "$engine_root/unpacked" -maxdepth 2 -name chrome.exe -print -quit)"

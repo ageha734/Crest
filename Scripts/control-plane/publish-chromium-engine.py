@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Publish the locally built Chromium engine for release workflows to download.
 
-Run after `build-chromium-baseline.py` finishes for the current sources. The
-engine is only published when the external tree holds exactly this branch's
-host patch and overlay and its build output is current, so the release that
-downloads it by key compiles against the same engine it was published for.
-Publishing is idempotent: an engine already released under its key is left
-as it is, and publishing removes the engine's draft candidate.
+Run after `build-chromium-baseline.py` finishes for the current sources. A
+trusted host workflow stages the verified build, attests its archive and full
+input identity, then publishes that staged directory. The external tree must
+hold exactly this branch's host patch and overlay and its build output must be
+current, so the release that downloads it by key compiles against the same
+engine it was published for. Publishing is idempotent only when an existing
+release contains the same attested archive, and publishing removes the engine's
+draft candidate.
 
 `--candidate` uploads the same verified engine to a draft release named by
 `chromium_engine.candidate_tag` instead, where a scheduled update leaves it for
@@ -30,6 +32,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chromium_attestation  # noqa: E402
 import chromium_engine  # noqa: E402
 import chromium_host  # noqa: E402
 from repository import REPOSITORY  # noqa: E402
@@ -57,16 +60,31 @@ def mac_fork():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", required=True, type=Path, help="The pinned external Chromium checkout")
-    parser.add_argument("--ninja", required=True, type=Path)
+    parser.add_argument("--source", type=Path, help="The pinned external Chromium checkout")
+    parser.add_argument("--ninja", type=Path)
     parser.add_argument("--repository", default=REPOSITORY)
     parser.add_argument("--dry-run", action="store_true", help="Verify and package without uploading")
     parser.add_argument("--candidate", action="store_true",
                         help="Upload to the engine's draft candidate release; publish nothing")
+    parser.add_argument("--stage", type=Path,
+                        help="Write a verified engine for its trusted workflow to attest before publication")
+    parser.add_argument("--publish-staged", type=Path,
+                        help="Publish an engine staged and attested by its trusted workflow")
     parser.add_argument("--host", choices=sorted(chromium_engine.HOST_INPUTS),
                         help="The engine's host (default: this machine's): the Mac's universal engine, or another host's own")
     args = parser.parse_args()
     args.host = args.host or chromium_host.detected()
+    if args.publish_staged:
+        if args.source or args.ninja or args.dry_run or args.candidate or args.stage:
+            parser.error("--publish-staged cannot be combined with build or candidate options")
+        publish_staged(args)
+        return
+    if not args.source or not args.ninja:
+        parser.error("--source and --ninja are required when verifying and packaging an engine")
+    if args.stage and (args.dry_run or args.candidate):
+        parser.error("--stage cannot be combined with --dry-run or --candidate")
+    if not args.dry_run and not args.candidate and not args.stage:
+        parser.error("Published engines must be staged for their trusted workflow to attest")
     if args.candidate and args.host != chromium_engine.MAC:
         parser.error("Only the Mac's scheduled engine updates leave a candidate for review")
 
@@ -139,25 +157,36 @@ def publish(args):
             raise SystemExit(f"Unknown engine helpers {unknown}: add each to ENGINE_HELPER_KINDS in chromium_engine.py")
     else:
         runtime = windows_engine_files(repo, source / HOST_OUTPUT)
-    existing = subprocess.run(["gh", "release", "view", tag, "--repo", args.repository, "--json", "assets,isDraft,body"],
-                              capture_output=True, text=True)
-    release = json.loads(existing.stdout) if existing.returncode == 0 else None
-    if release and not release["isDraft"]:
-        names = {item["name"] for item in release["assets"]}
-        if {asset, f"{asset}.sha256"} <= names and key in release["body"]:
-            print(f"{tag} is already published.")
-            if mac and not args.candidate and not args.dry_run:
-                remove_candidate(args.repository, candidate)
-            return
-        raise SystemExit("Published engine release is incomplete or has a different full key; refusing to overwrite it")
-    if args.candidate:
-        tag = candidate
-        existing = subprocess.run(["gh", "release", "view", tag, "--repo", args.repository, "--json", "isDraft"],
-                                  capture_output=True, text=True)
-        if existing.returncode == 0 and not json.loads(existing.stdout)["isDraft"]:
-            raise SystemExit(f"{tag} is published; a candidate must stay a draft")
+    existing = None
+    if not args.stage:
+        existing = subprocess.run(
+            ["gh", "release", "view", tag, "--repo", args.repository, "--json", "assets,isDraft,body"],
+            capture_output=True, text=True)
+        release = json.loads(existing.stdout) if existing.returncode == 0 else None
+        if release and not release["isDraft"]:
+            names = {item["name"] for item in release["assets"]}
+            if {asset, f"{asset}.sha256"} <= names and key in release["body"]:
+                print(f"{tag} is already published.")
+                return
+            raise SystemExit("Published engine release is incomplete or has a different full key; refusing to overwrite it")
+        if args.candidate:
+            tag = candidate
+            existing = subprocess.run(["gh", "release", "view", tag, "--repo", args.repository, "--json", "isDraft"],
+                                      capture_output=True, text=True)
+            if existing.returncode == 0 and not json.loads(existing.stdout)["isDraft"]:
+                raise SystemExit(f"{tag} is published; a candidate must stay a draft")
 
-    with tempfile.TemporaryDirectory(prefix="crest-engine-") as temporary:
+    if args.stage:
+        staging = args.stage.resolve()
+        try:
+            staging.mkdir(parents=True)
+        except FileExistsError:
+            raise SystemExit(f"The Chromium engine staging directory already exists: {staging}") from None
+        temporary_context = nullcontext(staging)
+    else:
+        temporary_context = tempfile.TemporaryDirectory(prefix="crest-engine-")
+    with temporary_context as temporary:
+        temporary = Path(temporary)
         archive = Path(temporary) / asset
         if mac:
             run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", browser, archive)
@@ -179,11 +208,19 @@ def publish(args):
                        "architectures": list(lock["architectures"])}
         else:
             target = chromium_host.profile(host, lock)["performanceBuildArguments"]["target_cpu"]
-            details = {"host": host, "configuration": "performance", "architectures": [target]}
-        provenance.write_text(json.dumps({"schemaVersion": 1, "engineKey": key,
+            details = {"configuration": "performance", "architectures": [target]}
+        metadata = {"schemaVersion": 1, "host": host, "engineKey": key, "archiveName": asset,
             "chromium": lock["chromium"]["version"], "sourceArchiveSHA256": lock["chromium"]["sourceArchiveSha256"],
-            **details, "archiveSHA256": digest, "sourceCommit": source_commit}, indent=2) + "\n",
-            encoding="utf-8", newline="\n")
+            **details, "archiveSHA256": digest, "sourceCommit": source_commit}
+        provenance.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8", newline="\n")
+        if args.stage:
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a") as stream:
+                    stream.write(f"archive={archive}\n")
+                    stream.write(f"provenance={provenance}\n")
+                    stream.write(f"staging={temporary}\n")
+            print(f"Staged {asset} for its trusted workflow to attest.")
+            return
         purpose = ("an unpublished candidate for review. Release packaging never reads it; a maintainer publishes "
                    f"the engine as `{chromium_engine.release_tag(key)}`" if args.candidate else "for release packaging")
         hosted = "Crest's native host" if mac else f"Crest's desktop host, for {host}"
@@ -208,6 +245,74 @@ def publish(args):
         print(f"Published {tag}.")
         if mac:
             remove_candidate(args.repository, candidate)
+
+
+def publish_staged(args):
+    """Publish only bytes whose trusted host workflow has already attested them."""
+    repo = Path(__file__).resolve().parents[2]
+    host = args.host
+    key = chromium_engine.engine_key(repo, host)
+    tag, asset = chromium_engine.release_tag(key, host), chromium_engine.asset_name(key, host)
+    staging = args.publish_staged.resolve()
+    archive = staging / asset
+    checksum = staging / f"{asset}.sha256"
+    provenance = staging / f"{asset}.json"
+    try:
+        metadata = read_json(provenance)
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"Cannot read staged Chromium engine provenance: {error}") from None
+    digest = sha256(archive)
+    source_commit = run("git", "-C", repo, "rev-parse", "HEAD", capture_output=True).stdout.strip()
+    expected = {
+        "schemaVersion": 1,
+        "host": host,
+        "engineKey": key,
+        "archiveName": asset,
+        "archiveSHA256": digest,
+        "sourceCommit": source_commit,
+    }
+    if not all(metadata.get(name) == value for name, value in expected.items()):
+        raise SystemExit("The staged Chromium engine provenance does not match this source and archive")
+    try:
+        if checksum.read_text(encoding="utf-8") != f"{digest}  {asset}\n":
+            raise SystemExit("The staged Chromium engine checksum does not match its archive")
+        chromium_attestation.verify_archive(archive, provenance, args.repository, source_commit, host, repo)
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from None
+
+    existing = subprocess.run(
+        ["gh", "release", "view", tag, "--repo", args.repository, "--json", "assets,isDraft,body"],
+        capture_output=True, text=True)
+    release = json.loads(existing.stdout) if existing.returncode == 0 else None
+    if release and not release["isDraft"]:
+        names = {item["name"] for item in release["assets"]}
+        if key not in release["body"] or not {asset, f"{asset}.sha256", f"{asset}.json"} <= names:
+            raise SystemExit("Published engine release is incomplete or has a different full key; refusing to overwrite it")
+        with tempfile.TemporaryDirectory(prefix="crest-published-engine-") as temporary:
+            run("gh", "release", "download", tag, "--repo", args.repository,
+                "--pattern", asset, "--dir", temporary)
+            if sha256(Path(temporary) / asset) != digest:
+                raise SystemExit("Published engine bytes differ from the trusted build; refusing to attest or replace them")
+        print(f"{tag} is already published with the trusted engine.")
+        if host == chromium_engine.MAC:
+            remove_candidate(args.repository, chromium_engine.candidate_tag(key))
+        return
+
+    hosted = "Crest's native host" if host == chromium_engine.MAC else f"Crest's desktop host, for {host}"
+    notes = (f"Chromium {metadata['chromium']} with {hosted}, for release packaging.\n\n"
+             f"Engine key `{key}`, computed by `Scripts/control-plane/chromium_engine.py` over the "
+             f"engine inputs of commit `{source_commit}`.\n"
+             "This is not an installable browser; releases package it with Crest's UI and sign it.")
+    if existing.returncode != 0:
+        run("gh", "release", "create", tag, "--repo", args.repository, "--draft", "--prerelease", "--latest=false",
+            "--title", f"Crest Chromium engine {key[:16]}", "--notes", notes)
+    # Only an unpublished draft can be resumed or replaced. The release becomes
+    # visible to app packaging after every attested asset has uploaded.
+    run("gh", "release", "upload", tag, archive, checksum, provenance, "--repo", args.repository, "--clobber")
+    run("gh", "release", "edit", tag, "--repo", args.repository, "--draft=false", "--latest=false")
+    print(f"Published {tag}.")
+    if host == chromium_engine.MAC:
+        remove_candidate(args.repository, chromium_engine.candidate_tag(key))
 
 
 # Every host but the Mac builds its one architecture in the output preparation made.

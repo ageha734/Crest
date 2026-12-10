@@ -232,7 +232,8 @@ Windows Hello, it follows the platform.
   `xcodegen generate`; never hand-edit the Xcode project.
 - **Engine inputs need a maintainer.** Changes under
   `CrestEngines/Chromium` (patches, overlay, the host header, the
-  control-plane prepare, apply, configure and build scripts) require a
+  control-plane prepare, apply, configure, build, publish and attestation
+  scripts, and each host's trusted build workflow) require a
   prebuilt engine that only maintainers can publish. Each host's engine is
   keyed only on what it compiles: desktop shell code belongs in
   `Layers/Desktop` and Windows-only code in `Layers/Windows`, never in the

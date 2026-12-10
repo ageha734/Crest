@@ -411,11 +411,13 @@ class PublicationTests(unittest.TestCase):
         key = "a" * 64
         asset = asset_name(key)
         release = {"draft": False, "body": f"Engine key `{key}`", "assets": [
-            {"name": name, "size": 100, "state": "uploaded"} for name in (asset, f"{asset}.sha256")]}
+            {"name": name, "size": 100, "state": "uploaded"}
+            for name in (asset, f"{asset}.sha256", f"{asset}.json")]}
         self.assertTrue(release_ready(release, key))
         self.assertFalse(release_ready(None, key))
         self.assertFalse(release_ready(release | {"draft": True}, key))
         for incomplete in (release | {"assets": release["assets"][:1]},
+                           release | {"assets": release["assets"][:-1]},
                            release | {"body": "a" * 16 + "b" * 48},
                            release | {"assets": [item | {"state": "new"} for item in release["assets"]]},
                            release | {"assets": [item | {"size": 0} for item in release["assets"]]}):

@@ -19,8 +19,9 @@ class EngineHostTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.repo = Path(self.directory.name)
-        for name in chromium_engine.COMMON_INPUTS + chromium_engine.HOST_INPUTS[MAC]:
-            if not name.endswith((".json", ".h", ".py")):
+        inputs = chromium_engine.COMMON_INPUTS + chromium_engine.HOST_INPUTS[MAC] + chromium_engine.HOST_INPUTS[WINDOWS]
+        for name in inputs:
+            if not name.endswith((".json", ".h", ".py", ".yml")):
                 continue
             self.write(name, "{}\n" if name.endswith(".json") else "// input\n")
         engine = chromium_engine.ENGINE
@@ -63,7 +64,7 @@ class EngineHostTests(unittest.TestCase):
         # finds its engine under a key no other machine computes.
         self.write(f"{chromium_engine.LAYERS}/Desktop/Overlay/chrome/app/theme/crest/BRANDING", "COMPANY=Crest\n")
         self.assertEqual(chromium_engine.engine_key(self.repo, WINDOWS),
-                         "eb11641b270ead01105f87fea16e003b78945397ab33540970bb8f1d1d6bf07b")
+                         "37068ec30651db449371fc0aa812679a37541d584010cafa1f25b0b2f8c7ead3")
 
     def test_a_shared_change_rekeys_every_host(self):
         mac, windows = self.keys()

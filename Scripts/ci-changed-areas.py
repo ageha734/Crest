@@ -65,6 +65,7 @@ PRODUCTS = (
                 "Scripts/control-plane/apply-chromium-host.py", "Scripts/control-plane/configure-chromium.py",
                 "Scripts/control-plane/build-chromium-baseline.py", "Scripts/control-plane/chromium_engine.py",
                 "Scripts/control-plane/chromium_host.py", "Scripts/control-plane/chromium_artifact.py",
+                "Scripts/control-plane/chromium_attestation.py",
                 "Scripts/control-plane/publish-chromium-engine.py")),
     (APPLE, ("CrestShared/", "CrestNative/", "project.yml", "Scripts/bootstrap.sh",
              "Scripts/control-plane/build-apple-core.py", "Scripts/control-plane/package-apple-core.py",

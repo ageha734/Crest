@@ -56,11 +56,26 @@ jobs:
           BUILD_ENABLED: ${{ github.repository != 'ageha734/Crest' && vars.CHROMIUM_CI_ENABLED }}
         run: python3 Scripts/control-plane/resolve-chromium-upstream.py
 
+  published-engine:
+    name: Build the pinned engine
+    needs: resolve
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      needs.resolve.outputs.operation == 'build'
+    uses: ./.github/workflows/chromium-engine.yml
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    with:
+      source_sha: ${{ needs.resolve.outputs.base_sha }}
+
   engine:
     needs: resolve
     if: >-
       github.repository != 'ageha734/Crest' &&
-      (needs.resolve.outputs.operation != 'check')
+      needs.resolve.outputs.operation == 'update'
     # Only trusted dispatches and the integration branch reach this persistent Mac.
     # Never add a pull_request or pull_request_target trigger to this job.
     runs-on: [self-hosted, macOS, ARM64, crest-chromium]
@@ -118,7 +133,7 @@ jobs:
           python Scripts/control-plane/publish-chromium-update.py "${args[@]}"
       - name: Prepare and compile the engine
         id: build
-        if: needs.resolve.outputs.operation == 'build' || steps.plan.outputs.blocked == 'false'
+        if: steps.plan.outputs.blocked == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           OPERATION: ${{ needs.resolve.outputs.operation }}
@@ -134,15 +149,6 @@ jobs:
             if [[ "$MAJOR" == true ]]; then args+=(--allow-major --replace-published-pinned); fi
           fi
           python Scripts/control-plane/chromium-fork.py "${args[@]}"
-      - name: Publish the pinned engine
-        if: needs.resolve.outputs.operation == 'build'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ENGINE_SOURCE: ${{ steps.build.outputs.source }}
-        run: |
-          python Scripts/control-plane/publish-chromium-engine.py \
-            --source "$ENGINE_SOURCE" --ninja "$CREST_CHROMIUM_WORKSPACE/tools/bin/ninja" \
-            --repository "$GITHUB_REPOSITORY"
       - name: Hold the engine as a draft candidate
         id: candidate
         # Release packaging asks only for the published engine's tag, so it never reads this draft.

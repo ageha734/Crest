@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "chromium-engine-attestation",
+      "category": "internal",
+      "message": "Chromium engines are independently authenticated before release signing.",
+      "platforms": ["mac", "windows"]
+    }
+  ]
+}

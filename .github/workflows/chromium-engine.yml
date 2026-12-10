@@ -17,19 +17,45 @@ jobs:
     name: Find matching published engine
     runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
-      ready: ${{ steps.engine.outputs.ready }}
+      ready: ${{ steps.trust.outputs.ready }}
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Inspect engine release
         id: engine
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Scripts/control-plane/chromium_artifact.py
+      - name: Verify engine attestation
+        id: trust
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_READY: ${{ steps.engine.outputs.ready }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_READY" != true ]]; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          engine_root="$RUNNER_TEMP/crest-engine"
+          engine_tag="$(python3 Scripts/control-plane/chromium_engine.py tag)"
+          engine_asset="$(python3 Scripts/control-plane/chromium_engine.py asset)"
+          mkdir -p "$engine_root"
+          if gh release download "$engine_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$engine_asset" --pattern "${engine_asset}.json" --dir "$engine_root" \
+              && python3 Scripts/control-plane/chromium_attestation.py \
+                "$engine_root/$engine_asset" "$engine_root/${engine_asset}.json" \
+                --repository "$GITHUB_REPOSITORY" --release-source "$SOURCE_SHA"; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Require an enabled builder for a missing engine
-        if: steps.engine.outputs.ready != 'true'
+        if: steps.trust.outputs.ready != 'true'
         env:
           BUILD_ENABLED: ${{ vars.CHROMIUM_CI_ENABLED }}
         run: |
@@ -49,6 +75,9 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
       CREST_CHROMIUM_WORKSPACE: ${{ vars.CHROMIUM_WORKSPACE }}
       CHROMIUM_SDK: ${{ vars.CHROMIUM_SDK }}
@@ -57,9 +86,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Check managed build tools
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
+          test "$GITHUB_SHA" = "$SOURCE_SHA"
           test -n "$CREST_CHROMIUM_WORKSPACE"
           test -d "$CHROMIUM_SDK"
           test -x "$CREST_CHROMIUM_WORKSPACE/tools/bin/python"
@@ -73,14 +106,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOBS: ${{ vars.CHROMIUM_BUILD_JOBS || '8' }}
         run: python Scripts/control-plane/chromium-fork.py build --sdk "$CHROMIUM_SDK" --jobs "$JOBS"
-      - name: Publish the engine
+      - name: Stage the engine
+        id: engine
         env:
           GH_TOKEN: ${{ github.token }}
           ENGINE_SOURCE: ${{ steps.build.outputs.source }}
         run: |
           python Scripts/control-plane/publish-chromium-engine.py \
             --source "$ENGINE_SOURCE" --ninja "$CREST_CHROMIUM_WORKSPACE/tools/bin/ninja" \
-            --repository "$GITHUB_REPOSITORY"
+            --repository "$GITHUB_REPOSITORY" --host mac-arm64 \
+            --stage "$RUNNER_TEMP/crest-engine-attestation"
+      - name: Attest the engine
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.engine.outputs.archive }}
+      - name: Attest the engine provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.engine.outputs.provenance }}
+      - name: Publish the attested engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python Scripts/control-plane/publish-chromium-engine.py \
+            --publish-staged "${{ steps.engine.outputs.staging }}" \
+            --repository "$GITHUB_REPOSITORY" --host mac-arm64
 
   ready:
     name: Require the published engine
@@ -93,8 +143,21 @@ jobs:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
           ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify release is ready for packaging
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 Scripts/control-plane/chromium_artifact.py --require
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          python3 Scripts/control-plane/chromium_artifact.py --require
+          engine_root="$RUNNER_TEMP/crest-engine"
+          engine_tag="$(python3 Scripts/control-plane/chromium_engine.py tag)"
+          engine_asset="$(python3 Scripts/control-plane/chromium_engine.py asset)"
+          mkdir -p "$engine_root"
+          gh release download "$engine_tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$engine_asset" --pattern "${engine_asset}.json" --dir "$engine_root"
+          python3 Scripts/control-plane/chromium_attestation.py \
+            "$engine_root/$engine_asset" "$engine_root/${engine_asset}.json" \
+            --repository "$GITHUB_REPOSITORY" --release-source "$SOURCE_SHA"
