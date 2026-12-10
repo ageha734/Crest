@@ -24,7 +24,9 @@ jobs:
   build:
     # A skipped release pushed nothing. A failed or cancelled one may have,
     # and publishing the branch again is harmless.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped'
+    if: >-
+      github.repository != 'ageha734/Crest' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped')
     runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       contents: read

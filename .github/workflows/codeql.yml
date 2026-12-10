@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   swift:
+    if: github.repository != 'ageha734/Crest'
     name: Swift security analysis
     runs-on: xcode-27
     timeout-minutes: 60
