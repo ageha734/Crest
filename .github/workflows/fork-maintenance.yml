@@ -24,43 +24,94 @@ jobs:
       contents: read
     env:
       GITHUB_TOKEN: ${{ github.token }}
-    defaults:
-      run:
-        shell: bash
     steps:
-      - name: Read disabled workflows
-        id: before
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)" = fork-ci
-          disabled=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "disabled_manually") | .path' | jq -Rnc '[inputs]')
-          echo "disabled=$disabled" >> "$GITHUB_OUTPUT"
+      - name: Read fork configuration
+        id: repo
+        uses: &rest octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        with:
+          route: GET /repos/ageha734/Crest
+      - name: Reject unexpected default branch
+        if: fromJSON(steps.repo.outputs.data).default_branch != 'fork-ci'
+        run: exit 1
+      - name: Read ci.yml
+        id: ci
+        uses: *rest
+        with: &read-ci
+          route: GET /repos/ageha734/Crest/actions/workflows/ci.yml
       - name: Disable ci.yml
-        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/ci.yml') }}
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        id: disable_ci
+        if: fromJSON(steps.ci.outputs.data).state != 'disabled_manually'
+        uses: *rest
         with:
           route: PUT /repos/ageha734/Crest/actions/workflows/ci.yml/disable
+      - name: Confirm ci.yml after a change
+        id: verify_ci
+        if: steps.disable_ci.outcome == 'success'
+        uses: *rest
+        with: *read-ci
+      - name: Read content-filter.yml
+        id: filter
+        uses: *rest
+        with: &read-filter
+          route: GET /repos/ageha734/Crest/actions/workflows/content-filter.yml
       - name: Disable content-filter.yml
-        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/content-filter.yml') }}
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        id: disable_filter
+        if: fromJSON(steps.filter.outputs.data).state != 'disabled_manually'
+        uses: *rest
         with:
           route: PUT /repos/ageha734/Crest/actions/workflows/content-filter.yml/disable
+      - name: Confirm content-filter.yml after a change
+        id: verify_filter
+        if: steps.disable_filter.outcome == 'success'
+        uses: *rest
+        with: *read-filter
+      - name: Read release.yml
+        id: release
+        uses: *rest
+        with: &read-release
+          route: GET /repos/ageha734/Crest/actions/workflows/release.yml
       - name: Disable release.yml
-        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/release.yml') }}
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        id: disable_release
+        if: fromJSON(steps.release.outputs.data).state != 'disabled_manually'
+        uses: *rest
         with:
           route: PUT /repos/ageha734/Crest/actions/workflows/release.yml/disable
+      - name: Confirm release.yml after a change
+        id: verify_release
+        if: steps.disable_release.outcome == 'success'
+        uses: *rest
+        with: *read-release
+      - name: Read update-feeds.yml
+        id: feeds
+        uses: *rest
+        with: &read-feeds
+          route: GET /repos/ageha734/Crest/actions/workflows/update-feeds.yml
       - name: Disable update-feeds.yml
-        if: ${{ !contains(fromJSON(steps.before.outputs.disabled), '.github/workflows/update-feeds.yml') }}
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
+        id: disable_feeds
+        if: fromJSON(steps.feeds.outputs.data).state != 'disabled_manually'
+        uses: *rest
         with:
           route: PUT /repos/ageha734/Crest/actions/workflows/update-feeds.yml/disable
-      - name: Verify workflow states and write the summary
-        run: |
-          for file in ci.yml content-filter.yml release.yml update-feeds.yml; do
-            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file" --jq .state)" = disabled_manually
-            echo "- Disabled $file" >> "$GITHUB_STEP_SUMMARY"
-          done
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fork-validation.yml" --jq .state)" = active
+      - name: Confirm update-feeds.yml after a change
+        id: verify_feeds
+        if: steps.disable_feeds.outcome == 'success'
+        uses: *rest
+        with: *read-feeds
+      - name: Read fork validation status
+        id: validation
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/actions/workflows/fork-validation.yml
+      - name: Fail if workflow policy was not enforced
+        if: >-
+          fromJSON(steps.validation.outputs.data).state != 'active' ||
+          fromJSON(steps.verify_ci.outputs.data || steps.ci.outputs.data).state != 'disabled_manually' ||
+          fromJSON(steps.verify_filter.outputs.data || steps.filter.outputs.data).state != 'disabled_manually' ||
+          fromJSON(steps.verify_release.outputs.data || steps.release.outputs.data).state != 'disabled_manually' ||
+          fromJSON(steps.verify_feeds.outputs.data || steps.feeds.outputs.data).state != 'disabled_manually'
+        run: exit 1
+      - name: Report verified workflows
+        run: echo 'Disabled ci.yml, content-filter.yml, release.yml and update-feeds.yml. Fork validation is active.' >> "$GITHUB_STEP_SUMMARY"
 
   sync:
     needs: policy
@@ -70,24 +121,33 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - name: Compare the mirror and integration branch with upstream
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          sha=$(gh api repos/crest-browser/Crest/git/ref/heads/main --jq .object.sha)
-          mirror=$(gh api "$repo/compare/main...$sha?per_page=1" --jq .status)
-          case "$mirror" in identical|ahead) ;; *) echo "::error::Fork main has independent commits"; exit 1 ;; esac
-          ahead=$(gh api "$repo/compare/fork-ci...$sha?per_page=1" --jq .ahead_by)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "mirror=$mirror" >> "$GITHUB_OUTPUT"
-          echo "ahead=$ahead" >> "$GITHUB_OUTPUT"
-          echo "Mirror: $mirror. Upstream commits to integrate: $ahead." >> "$GITHUB_STEP_SUMMARY"
+      - name: Read upstream main
+        id: source
+        uses: *rest
+        with:
+          route: GET /repos/crest-browser/Crest/git/ref/heads/main
+      - name: Compare the mirror with upstream
+        id: mirror
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/compare/{basehead}
+          basehead: main...${{ fromJSON(steps.source.outputs.data).object.sha }}
+          per_page: 1
+      - name: Reject independent commits on the mirror
+        if: fromJSON(steps.mirror.outputs.data).behind_by != 0
+        run: exit 1
+      - name: Compare the integration branch with upstream
+        id: integration
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/compare/{basehead}
+          basehead: fork-ci...${{ fromJSON(steps.source.outputs.data).object.sha }}
+          per_page: 1
       - name: Mint a token scoped to this fork
-        if: steps.plan.outputs.mirror == 'ahead' || steps.plan.outputs.ahead != '0'
+        if: fromJSON(steps.mirror.outputs.data).ahead_by > 0 || fromJSON(steps.integration.outputs.data).ahead_by > 0
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -98,38 +158,79 @@ jobs:
           permission-workflows: write
           permission-pull-requests: write
       - name: Fast-forward fork main
-        if: steps.plan.outputs.mirror == 'ahead'
+        if: fromJSON(steps.mirror.outputs.data).ahead_by > 0
+        uses: *rest
+        env: &sync-token
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          route: PATCH /repos/ageha734/Crest/git/refs/heads/main
+          sha: ${{ toJSON(fromJSON(steps.source.outputs.data).object.sha) }}
+          force: false
+      - name: Read the mirror before integrating
+        id: tip
+        if: &pending fromJSON(steps.integration.outputs.data).ahead_by > 0
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/git/ref/heads/main
+      - name: Reject a mirror that moved during synchronization
+        if: steps.tip.outcome == 'success' && fromJSON(steps.tip.outputs.data).object.sha != fromJSON(steps.source.outputs.data).object.sha
+        run: exit 1
+      - name: Find the integration PR
+        id: open
+        if: *pending
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/pulls
+          head: "ageha734:main"
+          base: fork-ci
+          state: open
+          per_page: 1
+      - name: Open an integration PR
+        id: created
+        if: steps.open.outcome == 'success' && !fromJSON(steps.open.outputs.data)[0].number
+        uses: *rest
+        env: *sync-token
+        with:
+          route: POST /repos/ageha734/Crest/pulls
+          base: fork-ci
+          head: main
+          title: Sync fork-ci with upstream main
+          body: >-
+            "Bring the protected upstream mirror into fork-ci.\n\n## AI usage\n\n- [ ] AI tools helped produce this change.\n- [ ] I ran the `crest-contribution` skill for this change."
+      - name: Read merge eligibility of an existing integration PR
+        id: pull
+        if: steps.open.outcome == 'success' && fromJSON(steps.open.outputs.data)[0].number
+        uses: *rest
+        with:
+          route: GET /repos/ageha734/Crest/pulls/{pull_number}
+          pull_number: ${{ fromJSON(steps.open.outputs.data)[0].number }}
+      - name: Reject conflicts or a changed integration PR
+        if: >-
+          steps.pull.outcome == 'success' && (
+          fromJSON(steps.pull.outputs.data).mergeable_state == 'dirty' ||
+          fromJSON(steps.pull.outputs.data).head.repo.full_name != github.repository ||
+          fromJSON(steps.pull.outputs.data).head.ref != 'main' ||
+          fromJSON(steps.pull.outputs.data).head.sha != fromJSON(steps.source.outputs.data).object.sha ||
+          fromJSON(steps.pull.outputs.data).base.ref != 'fork-ci')
+        run: exit 1
+      - name: Merge the checked integration PR
+        id: merged
+        if: >-
+          steps.pull.outcome == 'success' && !fromJSON(steps.pull.outputs.data).draft &&
+          fromJSON(steps.pull.outputs.data).mergeable_state == 'clean'
+        uses: *rest
+        env: *sync-token
+        with:
+          route: PUT /repos/ageha734/Crest/pulls/{pull_number}/merge
+          pull_number: ${{ fromJSON(steps.pull.outputs.data).number }}
+          sha: ${{ toJSON(fromJSON(steps.source.outputs.data).object.sha) }}
+          merge_method: merge
+      - name: Fail if GitHub declined the merge
+        if: steps.merged.outcome == 'success' && !fromJSON(steps.merged.outputs.data).merged
+        run: exit 1
+      - name: Report mirror and integration status
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          SHA: ${{ steps.plan.outputs.sha }}
-        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$SHA" -F force=false --silent
-      - name: Open or merge the integration PR after checks pass
-        if: steps.plan.outputs.ahead != '0'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ steps.plan.outputs.sha }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$SHA"
-          pr=$(gh api -X GET "repos/$GH_REPO/pulls" -f head=ageha734:main -f base=fork-ci -f state=open --jq '.[0].number // empty')
-          if [[ -z "$pr" ]]; then
-            gh pr create --base fork-ci --head main --title 'Sync fork-ci with upstream main' \
-              --body-file - >> "$GITHUB_STEP_SUMMARY" <<'BODY'
-          Bring the protected upstream mirror into fork-ci.
-
-          ## AI usage
-
-          - [ ] AI tools helped produce this change.
-          - [ ] I ran the `crest-contribution` skill for this change.
-          BODY
-          else
-            state=$(gh pr view "$pr" --json baseRefName,headRefName,headRefOid,isCrossRepository,mergeStateStatus,isDraft |
-              jq -er --arg sha "$SHA" 'select(.baseRefName == "fork-ci" and .headRefName == "main" and .headRefOid == $sha and (.isCrossRepository | not)) |
-                if .isDraft then "DRAFT" else .mergeStateStatus end')
-            echo "Sync PR #$pr: $state" >> "$GITHUB_STEP_SUMMARY"
-            case "$state" in
-              CLEAN) gh pr merge "$pr" --merge --match-head-commit "$SHA" ;;
-              DIRTY) echo "::error::Resolve the sync conflict on fork-ci"; exit 1 ;;
-            esac
-          fi
+          SHA: ${{ fromJSON(steps.source.outputs.data).object.sha }}
+          PR_URL: ${{ fromJSON(steps.created.outputs.data || steps.pull.outputs.data || '{}').html_url }}
+          MERGE_STATE: ${{ steps.merged.outcome == 'success' && 'merged' || fromJSON(steps.pull.outputs.data || '{}').mergeable_state || 'up to date or newly opened' }}
+        run: printf 'Mirror %s. Integration %s %s\n' "$SHA" "$MERGE_STATE" "$PR_URL" >> "$GITHUB_STEP_SUMMARY"

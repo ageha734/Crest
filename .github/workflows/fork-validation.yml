@@ -61,13 +61,19 @@ jobs:
           persist-credentials: false
 
       - name: Verify the sync head is already in upstream main
+        id: upstream
         if: env.MIRROR_SYNC == 'true'
+        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
-          MIRROR_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          status=$(gh api "repos/crest-browser/Crest/compare/$MIRROR_SHA...main?per_page=1" --jq .status)
-          [[ "$status" == identical || "$status" == ahead ]]
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          route: GET /repos/crest-browser/Crest/compare/{basehead}
+          basehead: ${{ github.event.pull_request.head.sha }}...main
+          per_page: 1
+
+      - name: Reject commits outside upstream main
+        if: steps.upstream.outcome == 'success' && !contains(fromJSON('["identical","ahead"]'), fromJSON(steps.upstream.outputs.data).status)
+        run: exit 1
 
       - name: Check that the pull request keeps the version and adds its notes
         if: env.MIRROR_SYNC != 'true'
