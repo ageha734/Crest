@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "id": "safari-plist-import-limits",
+      "category": "fixed",
+      "message": "Safari imports now reject malformed files that claim impossible collection sizes.",
+      "platforms": ["mac"]
+    }
+  ]
+}
