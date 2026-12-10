@@ -43,6 +43,8 @@ internal sealed record CredentialFile(CredentialFileFormat Format, IReadOnlyList
         } catch (DecoderFallbackException) {
             throw Invalid(CredentialFileFlaw.NotText);
         }
+        bool spreadsheetEncodingMarked = text.StartsWith(CredentialExportFile.SpreadsheetEncodingMarker);
+        if (spreadsheetEncodingMarked) text = text[1..];
         IReadOnlyList<IReadOnlyList<string>> rows;
         try {
             rows = Reader.Read(text);
@@ -59,6 +61,7 @@ internal sealed record CredentialFile(CredentialFileFormat Format, IReadOnlyList
         int? note = CredentialFileColumn.Note.Index(headers);
         int? code = CredentialFileColumn.OneTimeCode.Index(headers);
         var format = CredentialFileFormat.Detected(headers.ToHashSet(StringComparer.Ordinal));
+        bool restoresSpreadsheetEncoding = CredentialExportFile.UsesSpreadsheetEncoding(spreadsheetEncodingMarked, rows[0]);
         if (rows.Count - 1 > MaximumRows) throw Invalid(CredentialFileFlaw.TooManyRows);
         if (rows.Count == 1) throw Invalid(CredentialFileFlaw.NoRows);
 
@@ -71,7 +74,9 @@ internal sealed record CredentialFile(CredentialFileFormat Format, IReadOnlyList
                 rejections.Add(new(rowNumber, CredentialRowFlaw.MalformedRow));
                 continue;
             }
-            string Field(int column) => column < row.Count ? row[column] : "";
+            string Field(int column) => column < row.Count
+                ? restoresSpreadsheetEncoding ? CsvWriter.Restore(row[column]) : row[column]
+                : "";
             string? Optional(int? column) => column is { } at && Field(at) is { Length: > 0 } value ? value : null;
             if (!TryOrigin(Field(site), out var origin, out var flaw)) {
                 rejections.Add(new(rowNumber, flaw));
