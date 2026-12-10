@@ -357,6 +357,10 @@ private final class BrowserSidebarDragAutoscrollObserverView: NSView {
         wheelScroll.onActivityChange = { [weak visibleBand] isActive in
             visibleBand?.setWheelScrolling(isActive)
         }
+        wheelScroll.onTrailChange = { [weak visibleBand] trail in
+            visibleBand?.setWheelTrail(trail)
+        }
+        wheelScroll.maximumTrail = BrowserSidebarVisibleBand.maximumWheelTrail
         if let scrollView = connectedClipView?.enclosingScrollView { scrollViewport.scrollView = scrollView }
         self.viewport = viewport
         let dragChanged = self.isDragging != isDragging

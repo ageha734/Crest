@@ -397,12 +397,15 @@ private struct BrowserSidebarRecycledTabRun: View {
                 let localMaxY = visibleRange.upperBound - runFrame.minY
                 let overscanHeight = CGFloat(Self.overscanRows) * rowStride
                 let isNearViewport = localMaxY >= -overscanHeight && localMinY <= totalHeight + overscanHeight
+                let wheelTrail = visibleBand.viewport.wheelTrail
                 return (
                     pool,
                     slotAssignments(
                         poolSize: pool,
                         localMinY: localMinY,
+                        localMaxY: localMaxY,
                         isNearViewport: isNearViewport,
+                        trailRows: Int((wheelTrail / rowStride).rounded(.awayFromZero)),
                         projection: projection
                     )
                 )
@@ -538,10 +541,16 @@ private struct BrowserSidebarRecycledTabRun: View {
         return (slots, nil, 0..<items.count)
     }
 
+    /// Which item each of `poolSize` slots draws: the rows on screen, those
+    /// `overscanRows` beyond it, and, while a wheel's glide draws the run
+    /// `trailRows` behind where it has scrolled (negative above), the rows it
+    /// still passes over in place of those on its other side.
     private func slotAssignments(
         poolSize: Int,
         localMinY: CGFloat,
+        localMaxY: CGFloat,
         isNearViewport: Bool,
+        trailRows: Int,
         projection: DragProjection
     ) -> (slots: [Int?], overflow: Int?, visibleRange: Range<Int>) {
         var slots = [Int?](repeating: nil, count: poolSize)
@@ -566,7 +575,19 @@ private struct BrowserSidebarRecycledTabRun: View {
                 rowStride: rowStride
             ) : 0
         if !projection.isActive || projection.liftedSet.isEmpty {
-            let idealStart = firstVisible - Self.overscanRows
+            var idealStart = firstVisible - Self.overscanRows
+            if isNearViewport, trailRows != 0 {
+                // The window still covers the screen.
+                let lastVisible = projection.firstVisibleItemIndex(
+                    at: localMaxY,
+                    itemCount: items.count,
+                    rowStride: rowStride
+                )
+                idealStart =
+                    trailRows < 0
+                    ? max(idealStart + trailRows, lastVisible - windowCount + 1)
+                    : min(firstVisible, max(idealStart, lastVisible + trailRows - windowCount + 1))
+            }
             let maxStart = max(0, items.count - windowCount)
             let windowStart = min(max(0, idealStart), maxStart)
             let windowEnd = windowStart + windowCount - 1

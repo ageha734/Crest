@@ -49,6 +49,11 @@ final class BrowserSidebarVisibleBand {
     @MainActor
     final class Viewport {
         fileprivate(set) var visibleRange: ClosedRange<CGFloat>?
+        /// How far behind where the list has scrolled a mouse wheel's glide
+        /// draws it, in steps of `viewportQuantizationStep`: negative above,
+        /// positive below, and zero at rest. Recycled runs lend their spare
+        /// rows to that side while the glide plays.
+        fileprivate(set) var wheelTrail: CGFloat = 0
     }
 
     // MARK: - Static Variables
@@ -66,6 +71,11 @@ final class BrowserSidebarVisibleBand {
     /// between them keeps a folder at the edge from changing at every step.
     private static let releaseDistance: CGFloat = 2
     private static let drawDistance: CGFloat = 1
+
+    /// How far behind where it has scrolled a mouse wheel's glide may draw the
+    /// list: no more than the spare rows a recycled run keeps beyond the
+    /// screen, whatever its rows' height.
+    static let maximumWheelTrail: CGFloat = 5 * viewportQuantizationStep
 
     // MARK: - Variables
 
@@ -154,6 +164,16 @@ final class BrowserSidebarVisibleBand {
         let wasScrolling = isActivelyScrolling
         isGestureScrolling = active
         if wasScrolling && !isActivelyScrolling { flushDeferredHover() }
+    }
+
+    /// Follows how far behind where the list has scrolled a mouse wheel's
+    /// glide draws it, in the content's coordinates, so the rows the glide
+    /// passes over stay ready; zero once it lands.
+    func setWheelTrail(_ trail: CGFloat) {
+        let step = Self.viewportQuantizationStep
+        let reach = Self.maximumWheelTrail
+        let next = min(max((trail / step).rounded(.awayFromZero) * step, -reach), reach)
+        if next != viewport.wheelTrail { viewport.wheelTrail = next }
     }
 
     func setWheelScrolling(_ active: Bool) {
