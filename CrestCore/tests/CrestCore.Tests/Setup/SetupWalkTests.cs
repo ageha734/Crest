@@ -57,7 +57,7 @@ public sealed partial class BrowserContractsTests {
         Assert.NotNull(onYourSpace.Walk.EditedSpaceId);
 
         var reviewed = Flowing(device.Send(new ReviewImport(ImportSource.Arc,
-            ReadSpaces(ImportedSpace("Work", ImportedTab("https://work.example/"))), [])));
+            ReadSpaces(ImportedSpace("Work", ImportedTab("https://work.example/"))), [], [])));
 
         Assert.Equal([SetupWalkStep.Bring, SetupWalkStep.Spaces, SetupWalkStep.Home],
             reviewed.Walk.Chips.Select(chip => chip.Step));
@@ -82,8 +82,9 @@ public sealed partial class BrowserContractsTests {
         device.Send(new OfferImportSources([ImportSource.Chrome]));
         device.Send(new ToggleImportSource(ImportSource.Chrome));
         device.Send(new ContinueImport());
-        var reviewed = Flowing(device.Send(new ReviewImport(ImportSource.Chrome,
-            ReadSpaces(ImportedSpace("Fixture", ImportedTab("https://fixture.example/"))), [new("Fixture", "fixture.example")])));
+        var imported = ReadSpaces(ImportedSpace("Fixture", ImportedTab("https://fixture.example/")));
+        var reviewed = Flowing(device.Send(new ReviewImport(ImportSource.Chrome, imported,
+            [new("fixture-profile", "fixture.example")], [new("fixture-profile", [imported[0].Id])])));
 
         Assert.Equal(0, Assert.IsType<SetupImportReview>(reviewed.Review).IncludedPasswordCount);
     }
@@ -123,7 +124,7 @@ public sealed partial class BrowserContractsTests {
             reading.Walk.Forward);
 
         var work = ImportedSpace("Work", ImportedTab("https://work.example/"));
-        var reviewed = Flowing(device.Send(new ReviewImport(ImportSource.Arc, ReadSpaces(work), [])));
+        var reviewed = Flowing(device.Send(new ReviewImport(ImportSource.Arc, ReadSpaces(work), [], [])));
         Assert.Equal(new SetupOfferedButton(SetupButton.StartBrowsing, IsEnabled: true, new SetupFinishMove(ImportsFirst: true)),
             reviewed.Walk.Forward);
 

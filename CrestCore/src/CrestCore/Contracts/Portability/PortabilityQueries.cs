@@ -31,17 +31,21 @@ public sealed record ImportBrowserApp(string BundleIdentifier, string Name);
 public sealed record ImportFoundBrowser(string BundleIdentifier, string Name, string DataFolder, ImportData Data);
 
 /// The Spaces an import would bring, in order, each with new identities, the
-/// way `ImportSpaces` takes them, the extensions each of those Spaces offers,
-/// for those that offer any, and what the read left out, in the order it met
-/// it.
-public sealed record ImportedSpaces(IReadOnlyList<SpaceState> Spaces, IReadOnlyList<ImportSpaceExtensions> Extensions,
-    IReadOnlyList<ImportLeftOut> LeftOut);
+/// way `ImportSpaces` takes them, which Spaces came from each stable source
+/// profile, the extensions each Space offers, for those that offer any, and
+/// what the read left out, in the order it met it.
+public sealed record ImportedSpaces(IReadOnlyList<SpaceState> Spaces, IReadOnlyList<ImportProfileSpaces> ProfileSpaces,
+    IReadOnlyList<ImportSpaceExtensions> Extensions, IReadOnlyList<ImportLeftOut> LeftOut);
 
 /// A profile or Space an import could not bring, or brought only in part, by
 /// the `Name` the person knows it by, and the `Reason` it was left out, such
 /// as `SessionOverLimits` for one past what a workspace or a Space keeps or
 /// `BookmarksOverLimits` for bookmarks that did not all fit.
 public sealed record ImportLeftOut(string Name, Rejection Reason);
+
+/// The stable source profile `ProfileId` and the imported Spaces it produced.
+/// One profile can produce several Spaces when the source names its own.
+public sealed record ImportProfileSpaces(string ProfileId, IReadOnlyList<Guid> SpaceIds);
 
 /// The extensions another browser had installed where the Space `SpaceId`
 /// comes from, in the order the browser lists them by name.

@@ -156,7 +156,8 @@ internal sealed partial class InstalledBrowser {
 
     private static IReadOnlyList<ImportProfile> ArcProfiles(ImportFolder folder) =>
         folder.File("StorableSidebar.json") is { } sidebar
-            ? [new ImportProfile("arc", ImportSource.Arc.Title, null, sidebar, folder.Child("User Data").Child(ChromiumDefaultProfile).Path)] : [];
+            ? [new ImportProfile(ChromiumDefaultProfile, ImportSource.Arc.Title, null, sidebar,
+                folder.Child("User Data").Child(ChromiumDefaultProfile).Path)] : [];
 
     /// Zen's profiles that keep a session, each named as the person named it,
     /// the one used last first. A folder holding a session itself is the one
@@ -313,6 +314,7 @@ internal sealed partial class InstalledBrowser {
     public ImportedSpaces Read(IReadOnlyList<ImportProfile> profiles, ImportSpaceNames names, IIdSource ids,
         DateTimeOffset now, string? boundary = null, bool readsExtensions = true) {
         List<SpaceState> spaces = [];
+        List<ImportProfileSpaces> profileSpaces = [];
         List<ImportSpaceExtensions> extensions = [];
         List<ImportLeftOut> leftOut = [];
         foreach (var profile in profiles) {
@@ -328,16 +330,18 @@ internal sealed partial class InstalledBrowser {
                 }
                 var named = SessionDraft.Spaces(drafts, Source, names, ids, now, room, leftOut);
                 spaces.AddRange(named.Select(made => made.Space));
+                if (named.Count > 0) profileSpaces.Add(new(profile.Id, [.. named.Select(made => made.Space.Id)]));
                 if (readsExtensions) AddExtensions(extensions, profile, named.Select(made => (made.Space, made.Draft.Profile)), boundary);
             } else if (room == 0) {
                 leftOut.Add(new(profile.Name, new SessionOverLimits()));
             } else if (ProfileSpace(profile, names, ids, now, leftOut, boundary) is { } space) {
                 spaces.Add(space);
+                profileSpaces.Add(new(profile.Id, [space.Id]));
                 if (readsExtensions) AddExtensions(extensions, profile, [(space, null)], boundary);
             }
         }
         if (spaces.Count == 0) throw new Rejected(leftOut.LastOrDefault()?.Reason ?? new SessionHasNoTabs());
-        return new(spaces, extensions, leftOut);
+        return new(spaces, profileSpaces, extensions, leftOut);
     }
 
     /// The Space `profile` brings, named after it: the tabs of its open

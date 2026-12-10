@@ -31,6 +31,7 @@ struct LiveBrowserOnboardingImportReader: BrowserOnboardingImportReading {
             payload: payload,
             imported: imported.spaces,
             passwordCandidates: passwordCandidates,
+            profileSpaces: imported.profileSpaces,
             extensions: imported.extensions,
             extensionIcons: icons,
             leftOut: imported.leftOut

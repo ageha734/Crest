@@ -17954,14 +17954,14 @@ extension ImportPasswordRoutes {
 
 extension ImportPasswordSource {
     init(from reader: inout WireReader) throws(WireError) {
-        let profileName = try reader.readString()
+        let profileID = try reader.readString()
         let host = try reader.readString()
         let isSecure = try reader.readBool()
-        self.init(profileName: profileName, host: host, isSecure: isSecure)
+        self.init(profileID: profileID, host: host, isSecure: isSecure)
     }
 
     func encode(into writer: inout WireWriter) {
-        writer.writeString(profileName)
+        writer.writeString(profileID)
         writer.writeString(host)
         writer.writeBool(isSecure)
     }
@@ -18051,6 +18051,28 @@ extension ImportProfile {
             writer.writeString(present0)
         } else {
             writer.writePresence(false)
+        }
+    }
+}
+
+extension ImportProfileSpaces {
+    init(from reader: inout WireReader) throws(WireError) {
+        let profileID = try reader.readString()
+        let spaceIDsCount = try reader.readCount()
+        var spaceIDs: [UUID] = []
+        spaceIDs.reserveCapacity(spaceIDsCount)
+        for _ in 0..<spaceIDsCount {
+            let spaceIDsElement = try reader.readUUID()
+            spaceIDs.append(spaceIDsElement)
+        }
+        self.init(profileID: profileID, spaceIDs: spaceIDs)
+    }
+
+    func encode(into writer: inout WireWriter) {
+        writer.writeString(profileID)
+        writer.writeCount(spaceIDs.count)
+        for element0 in spaceIDs {
+            writer.writeUUID(element0)
         }
     }
 }
@@ -18204,6 +18226,13 @@ extension ImportedSpaces {
             let spacesElement = try SpaceState(from: &reader)
             spaces.append(spacesElement)
         }
+        let profileSpacesCount = try reader.readCount()
+        var profileSpaces: [ImportProfileSpaces] = []
+        profileSpaces.reserveCapacity(profileSpacesCount)
+        for _ in 0..<profileSpacesCount {
+            let profileSpacesElement = try ImportProfileSpaces(from: &reader)
+            profileSpaces.append(profileSpacesElement)
+        }
         let extensionsCount = try reader.readCount()
         var extensions: [ImportSpaceExtensions] = []
         extensions.reserveCapacity(extensionsCount)
@@ -18218,12 +18247,16 @@ extension ImportedSpaces {
             let leftOutElement = try ImportLeftOut(from: &reader)
             leftOut.append(leftOutElement)
         }
-        self.init(spaces: spaces, extensions: extensions, leftOut: leftOut)
+        self.init(spaces: spaces, profileSpaces: profileSpaces, extensions: extensions, leftOut: leftOut)
     }
 
     func encode(into writer: inout WireWriter) {
         writer.writeCount(spaces.count)
         for element0 in spaces {
+            element0.encode(into: &writer)
+        }
+        writer.writeCount(profileSpaces.count)
+        for element0 in profileSpaces {
             element0.encode(into: &writer)
         }
         writer.writeCount(extensions.count)
@@ -29892,6 +29925,13 @@ extension ReviewImport {
             let passwordsElement = try ImportPasswordSource(from: &reader)
             passwords.append(passwordsElement)
         }
+        let profileSpacesCount = try reader.readCount()
+        var profileSpaces: [ImportProfileSpaces] = []
+        profileSpaces.reserveCapacity(profileSpacesCount)
+        for _ in 0..<profileSpacesCount {
+            let profileSpacesElement = try ImportProfileSpaces(from: &reader)
+            profileSpaces.append(profileSpacesElement)
+        }
         let extensions: [ImportSpaceExtensions]?
         if try reader.readPresence() {
             let extensionsValueCount = try reader.readCount()
@@ -29925,7 +29965,7 @@ extension ReviewImport {
         } else {
             title = nil
         }
-        self.init(source: source, spaces: spaces, passwords: passwords, extensions: extensions, leftOut: leftOut, title: title)
+        self.init(source: source, spaces: spaces, passwords: passwords, profileSpaces: profileSpaces, extensions: extensions, leftOut: leftOut, title: title)
     }
 
     func encode(into writer: inout WireWriter) {
@@ -29936,6 +29976,10 @@ extension ReviewImport {
         }
         writer.writeCount(passwords.count)
         for element0 in passwords {
+            element0.encode(into: &writer)
+        }
+        writer.writeCount(profileSpaces.count)
+        for element0 in profileSpaces {
             element0.encode(into: &writer)
         }
         if let present0 = extensions {
@@ -33525,6 +33569,13 @@ extension SetupOfferedButton {
 extension SetupReviewSpace {
     init(from reader: inout WireReader) throws(WireError) {
         let source = try SpaceState(from: &reader)
+        let sourceProfileID: String?
+        if try reader.readPresence() {
+            let sourceProfileIDValue = try reader.readString()
+            sourceProfileID = sourceProfileIDValue
+        } else {
+            sourceProfileID = nil
+        }
         let included = try reader.readBool()
         let destinationID: UUID?
         if try reader.readPresence() {
@@ -33595,11 +33646,17 @@ extension SetupReviewSpace {
             let broughtExtensionsElement = try ImportExtension(from: &reader)
             broughtExtensions.append(broughtExtensionsElement)
         }
-        self.init(source: source, included: included, destinationID: destinationID, customization: customization, includedTabIDs: includedTabIDs, duplicateTabIDs: duplicateTabIDs, matchedTabIDs: matchedTabIDs, placements: placements, includesPasswords: includesPasswords, passwordCount: passwordCount, insecurePasswordCount: insecurePasswordCount, extensions: extensions, includedExtensionIDs: includedExtensionIDs, joinsGroupOf: joinsGroupOf, shownName: shownName, bringsPasswords: bringsPasswords, broughtExtensions: broughtExtensions)
+        self.init(source: source, sourceProfileID: sourceProfileID, included: included, destinationID: destinationID, customization: customization, includedTabIDs: includedTabIDs, duplicateTabIDs: duplicateTabIDs, matchedTabIDs: matchedTabIDs, placements: placements, includesPasswords: includesPasswords, passwordCount: passwordCount, insecurePasswordCount: insecurePasswordCount, extensions: extensions, includedExtensionIDs: includedExtensionIDs, joinsGroupOf: joinsGroupOf, shownName: shownName, bringsPasswords: bringsPasswords, broughtExtensions: broughtExtensions)
     }
 
     func encode(into writer: inout WireWriter) {
         source.encode(into: &writer)
+        if let present0 = sourceProfileID {
+            writer.writePresence(true)
+            writer.writeString(present0)
+        } else {
+            writer.writePresence(false)
+        }
         writer.writeBool(included)
         if let present0 = destinationID {
             writer.writePresence(true)

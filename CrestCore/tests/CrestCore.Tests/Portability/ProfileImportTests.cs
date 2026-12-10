@@ -67,13 +67,16 @@ public sealed partial class BrowserContractsTests {
     public void AProfileBringsItsBookmarksAndOpenTabsAsOneSpaceNamedForIt() {
         string root = ImportFixture("chrome-profile", "");
         using var app = Importer();
-        var spaces = app.Query(new ReadImport(ImportSource.Chrome, [
+        var read = app.Query(new ReadImport(ImportSource.Chrome, [
             new("Default", "Personal", Path.Combine(root, "Default", "Bookmarks"), Path.Combine(root, "Default", "Sessions", "Session_1")),
             new("Profile 1", "Work", null, Path.Combine(root, "Profile 1", "Sessions", "Session_1")),
             new("Profile 2", "Locked", Path.Combine(root, "Profile 2", "Bookmarks"), Path.Combine(root, "Profile 2", "Sessions", "Session_1"))
-        ])).Spaces;
+        ]));
+        var spaces = read.Spaces;
 
         Assert.Equal(["Personal", "Work", "Locked"], spaces.Select(space => space.Settings.Name));
+        Assert.Equal([("Default", spaces[0].Id), ("Profile 1", spaces[1].Id), ("Profile 2", spaces[2].Id)],
+            read.ProfileSpaces.Select(profile => (profile.ProfileId, profile.SpaceIds.Single())));
         Assert.All(spaces, space => Assert.Equal(("globe", SpaceAccent.Orange), (space.Settings.Symbol, space.Settings.Accent)));
         // Every bookmark root holding a link becomes a folder, the named ones
         // after Chrome's own in the order of their keys; an empty root, as

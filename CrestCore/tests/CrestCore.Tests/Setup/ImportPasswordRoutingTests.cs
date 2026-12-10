@@ -20,8 +20,12 @@ public sealed partial class BrowserContractsTests {
         var work = ImportedSpace("Work", ImportedTab("https://mail.example/"));
         var home = ImportedSpace("Home", ImportedTab("https://bank.example/"));
         var reading = ImportedSpace("Reading", ImportedTab("https://news.example/"));
-        ImportPasswordSource[] passwords = [new("Work", "site.example"), new("Home", "other.example"), new("Reading", "news.example"),
-            new("Elsewhere", "BANK.example"), new("Elsewhere", "unknown.example")];
+        var imported = ReadSpaces(work, home, reading);
+        ImportProfileSpaces[] profiles = [new("work-profile", [imported[0].Id]), new("home-profile", [imported[1].Id]),
+            new("reading-profile", [imported[2].Id])];
+        ImportPasswordSource[] passwords = [new("work-profile", "site.example"), new("home-profile", "other.example"),
+            new("reading-profile", "news.example"), new("elsewhere-profile", "BANK.example"),
+            new("elsewhere-profile", "unknown.example")];
         device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser));
         device.Send(new OfferImportSources([ImportSource.Chrome]));
         device.Send(new ToggleImportSource(ImportSource.Chrome));
@@ -29,7 +33,7 @@ public sealed partial class BrowserContractsTests {
 
         // Chrome's Spaces are its profiles: a password goes to its own
         // profile's Space and to no other, even one holding its site.
-        var review = Flowing(device.Send(new ReviewImport(ImportSource.Chrome, ReadSpaces(work, home, reading), passwords))).Review!;
+        var review = Flowing(device.Send(new ReviewImport(ImportSource.Chrome, imported, passwords, profiles))).Review!;
         Assert.Equal([1, 1, 1], review.Spaces.Select(space => space.PasswordCount));
         Assert.Equal(locked.Id, review.Spaces[2].DestinationId);
         device.Send(new ChooseImportDestination(SpaceId(home), open.Id));
@@ -56,12 +60,13 @@ public sealed partial class BrowserContractsTests {
         using var device = new TestDevice(session);
         var spaces = ReadSpaces(ImportedSpace("Work", ImportedTab("https://mail.example/")),
             ImportedSpace("Home", ImportedTab("https://bank.example/")));
-        ImportPasswordSource[] passwords = [new("Home", "bank.example"), new("Work", "mail.example")];
+        ImportProfileSpaces[] profiles = [new("work-profile", [spaces[0].Id]), new("home-profile", [spaces[1].Id])];
+        ImportPasswordSource[] passwords = [new("home-profile", "bank.example"), new("work-profile", "mail.example")];
         device.Send(new StartSetup(device.Workspace, SetupEntry.ImportBrowser));
         device.Send(new OfferImportSources([ImportSource.Chrome]));
         device.Send(new ToggleImportSource(ImportSource.Chrome));
         device.Send(new ContinueImport());
-        device.Send(new ReviewImport(ImportSource.Chrome, spaces, passwords));
+        device.Send(new ReviewImport(ImportSource.Chrome, spaces, passwords, profiles));
         var open = device.Authority.Current.Spaces[1];
         device.Send(new ChooseImportDestination(spaces[0].Id, open.Id));
 
@@ -72,11 +77,43 @@ public sealed partial class BrowserContractsTests {
             device.Query(new ImportPasswordDestinations(device.Workspace, passwords)).Routes.Select(route => route.SpaceIds));
 
         // Arc's Spaces are its own: a password goes to each Space holding its
-        // site, a subdomain of it or a domain it is a subdomain of.
+        // site, a subdomain of it or a domain it is a subdomain of, within
+        // the stable source profile that produced those Spaces.
         var arc = ReadSpaces(ImportedSpace("Mail", ImportedTab("https://mail.example.com/")),
             ImportedSpace("Root", ImportedTab("https://example.com/")));
+        var arcProfiles = ImportSource.Arc.ProfileIds([new("arc-profile", [.. arc.Select(space => space.Id)])], arc);
         var counts = ImportSource.Arc.PasswordCounts(
-            [new("Arc", "example.com"), new("Arc", "accounts.example.com"), new("Arc", "notexample.com")], arc);
+            [new("arc-profile", "example.com"), new("arc-profile", "accounts.example.com"),
+                new("arc-profile", "notexample.com")], arc, arcProfiles);
         Assert.Equal((1, 2), (counts.GetValueOrDefault(arc[0].Id), counts.GetValueOrDefault(arc[1].Id)));
+    }
+
+    [Fact]
+    public void PasswordProfilesIgnoreDisplayNamesAndAmbiguousProvenance() {
+        var spaces = ReadSpaces(
+            ImportedSpace("Same", ImportedTab("https://first.example/")),
+            ImportedSpace("Same", ImportedTab("https://second.example/")),
+            ImportedSpace("Third", ImportedTab("https://third.example/")),
+            ImportedSpace("Fourth", ImportedTab("https://fourth.example/")));
+        ImportProfileSpaces[] provenance = [
+            new("first-profile", [spaces[0].Id]),
+            new("second-profile", [spaces[1].Id]),
+            new("duplicate-profile", [spaces[2].Id]),
+            new("duplicate-profile", [spaces[3].Id])
+        ];
+
+        var profiles = ImportSource.Chrome.ProfileIds(provenance, spaces);
+        var counts = ImportSource.Chrome.PasswordCounts([
+            new("first-profile", "second.example"),
+            new("second-profile", "first.example"),
+            new("missing-profile", "first.example"),
+            new("duplicate-profile", "third.example")
+        ], spaces, profiles);
+
+        Assert.Equal(2, profiles.Count);
+        Assert.Equal(1, counts.GetValueOrDefault(spaces[0].Id));
+        Assert.Equal(1, counts.GetValueOrDefault(spaces[1].Id));
+        Assert.False(counts.ContainsKey(spaces[2].Id));
+        Assert.False(counts.ContainsKey(spaces[3].Id));
     }
 }

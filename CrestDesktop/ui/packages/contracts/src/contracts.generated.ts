@@ -17529,7 +17529,7 @@ export interface ImportPasswordRoutes {
 }
 
 export interface ImportPasswordSource {
-    readonly profileName: string;
+    readonly profileId: string;
     readonly host: string;
     readonly isSecure: boolean;
 }
@@ -17554,6 +17554,11 @@ export interface ImportProfile {
     readonly bookmarksPath: string | null;
     readonly sessionPath: string | null;
     readonly profilePath: string | null;
+}
+
+export interface ImportProfileSpaces {
+    readonly profileId: string;
+    readonly spaceIds: readonly string[];
 }
 
 export interface ImportReviewedSpaces {
@@ -17598,6 +17603,7 @@ export interface ImportedCredential {
 
 export interface ImportedSpaces {
     readonly spaces: readonly SpaceState[];
+    readonly profileSpaces: readonly ImportProfileSpaces[];
     readonly extensions: readonly ImportSpaceExtensions[];
     readonly leftOut: readonly ImportLeftOut[];
 }
@@ -22410,6 +22416,7 @@ export interface ReviewImport {
     readonly source: ImportSource;
     readonly spaces: readonly SpaceStateSeed[];
     readonly passwords: readonly ImportPasswordSource[];
+    readonly profileSpaces: readonly ImportProfileSpaces[];
     readonly extensions: readonly ImportSpaceExtensions[] | null;
     readonly leftOut: readonly ImportLeftOut[] | null;
     readonly title: string | null;
@@ -23867,6 +23874,7 @@ export interface SetupOfferedButton {
 
 export interface SetupReviewSpace {
     readonly source: SpaceState;
+    readonly sourceProfileId: string | null;
     readonly included: boolean;
     readonly destinationId: string | null;
     readonly customization: SpaceCustomization;
@@ -44551,13 +44559,13 @@ export function writeImportPasswordRoutes(writer: WireWriter, value: ImportPassw
 }
 
 export function readImportPasswordSource(reader: WireReader): ImportPasswordSource {
-    const profileName = reader.readString();
+    const profileId = reader.readString();
     const host = reader.readString();
     const isSecure = reader.readBool();
-    return { profileName, host, isSecure };
+    return { profileId, host, isSecure };
 }
 export function writeImportPasswordSource(writer: WireWriter, value: ImportPasswordSource): void {
-    writer.writeString(value.profileName);
+    writer.writeString(value.profileId);
     writer.writeString(value.host);
     writer.writeBool(value.isSecure);
 }
@@ -44610,6 +44618,19 @@ export function writeImportProfile(writer: WireWriter, value: ImportProfile): vo
         writer.writeString(value.profilePath);
     } else {
         writer.writePresence(false);
+    }
+}
+
+export function readImportProfileSpaces(reader: WireReader): ImportProfileSpaces {
+    const profileId = reader.readString();
+    const spaceIds = reader.readList(() => reader.readGuid());
+    return { profileId, spaceIds };
+}
+export function writeImportProfileSpaces(writer: WireWriter, value: ImportProfileSpaces): void {
+    writer.writeString(value.profileId);
+    writer.writeCount(value.spaceIds.length);
+    for (const spaceIdsItem of value.spaceIds) {
+        writer.writeGuid(spaceIdsItem);
     }
 }
 
@@ -44700,14 +44721,19 @@ export function writeImportedCredential(writer: WireWriter, value: ImportedCrede
 
 export function readImportedSpaces(reader: WireReader): ImportedSpaces {
     const spaces = reader.readList(() => readSpaceState(reader));
+    const profileSpaces = reader.readList(() => readImportProfileSpaces(reader));
     const extensions = reader.readList(() => readImportSpaceExtensions(reader));
     const leftOut = reader.readList(() => readImportLeftOut(reader));
-    return { spaces, extensions, leftOut };
+    return { spaces, profileSpaces, extensions, leftOut };
 }
 export function writeImportedSpaces(writer: WireWriter, value: ImportedSpaces): void {
     writer.writeCount(value.spaces.length);
     for (const spacesItem of value.spaces) {
         writeSpaceState(writer, spacesItem);
+    }
+    writer.writeCount(value.profileSpaces.length);
+    for (const profileSpacesItem of value.profileSpaces) {
+        writeImportProfileSpaces(writer, profileSpacesItem);
     }
     writer.writeCount(value.extensions.length);
     for (const extensionsItem of value.extensions) {
@@ -51536,10 +51562,11 @@ export function readReviewImport(reader: WireReader): ReviewImport {
     const source = readImportSource(reader);
     const spaces = reader.readList(() => readSpaceStateSeed(reader));
     const passwords = reader.readList(() => readImportPasswordSource(reader));
+    const profileSpaces = reader.readList(() => readImportProfileSpaces(reader));
     const extensions = (reader.readPresence() ? reader.readList(() => readImportSpaceExtensions(reader)) : null);
     const leftOut = (reader.readPresence() ? reader.readList(() => readImportLeftOut(reader)) : null);
     const title = (reader.readPresence() ? reader.readString() : null);
-    return { $kind: "ReviewImport", source, spaces, passwords, extensions, leftOut, title };
+    return { $kind: "ReviewImport", source, spaces, passwords, profileSpaces, extensions, leftOut, title };
 }
 export function writeReviewImport(writer: WireWriter, value: ReviewImport): void {
     writeImportSource(writer, value.source);
@@ -51550,6 +51577,10 @@ export function writeReviewImport(writer: WireWriter, value: ReviewImport): void
     writer.writeCount(value.passwords.length);
     for (const passwordsItem of value.passwords) {
         writeImportPasswordSource(writer, passwordsItem);
+    }
+    writer.writeCount(value.profileSpaces.length);
+    for (const profileSpacesItem of value.profileSpaces) {
+        writeImportProfileSpaces(writer, profileSpacesItem);
     }
     if (value.extensions !== null && value.extensions !== undefined) {
         writer.writePresence(true);
@@ -53610,6 +53641,7 @@ export function writeSetupOfferedButton(writer: WireWriter, value: SetupOfferedB
 
 export function readSetupReviewSpace(reader: WireReader): SetupReviewSpace {
     const source = readSpaceState(reader);
+    const sourceProfileId = (reader.readPresence() ? reader.readString() : null);
     const included = reader.readBool();
     const destinationId = (reader.readPresence() ? reader.readGuid() : null);
     const customization = readSpaceCustomization(reader);
@@ -53626,10 +53658,16 @@ export function readSetupReviewSpace(reader: WireReader): SetupReviewSpace {
     const shownName = reader.readString();
     const bringsPasswords = reader.readBool();
     const broughtExtensions = reader.readList(() => readImportExtension(reader));
-    return { source, included, destinationId, customization, includedTabIds, duplicateTabIds, matchedTabIds, placements, includesPasswords, passwordCount, insecurePasswordCount, extensions, includedExtensionIds, joinsGroupOf, shownName, bringsPasswords, broughtExtensions };
+    return { source, sourceProfileId, included, destinationId, customization, includedTabIds, duplicateTabIds, matchedTabIds, placements, includesPasswords, passwordCount, insecurePasswordCount, extensions, includedExtensionIds, joinsGroupOf, shownName, bringsPasswords, broughtExtensions };
 }
 export function writeSetupReviewSpace(writer: WireWriter, value: SetupReviewSpace): void {
     writeSpaceState(writer, value.source);
+    if (value.sourceProfileId !== null && value.sourceProfileId !== undefined) {
+        writer.writePresence(true);
+        writer.writeString(value.sourceProfileId);
+    } else {
+        writer.writePresence(false);
+    }
     writer.writeBool(value.included);
     if (value.destinationId !== null && value.destinationId !== undefined) {
         writer.writePresence(true);

@@ -161,6 +161,7 @@ export class SetupImportModel {
                     source,
                     spaces: imported.spaces,
                     passwords: [],
+                    profileSpaces: imported.profileSpaces,
                     extensions: imported.extensions,
                     leftOut: imported.leftOut,
                     title: null,
