@@ -3,18 +3,18 @@ namespace CrestCore.Contracts;
 /// What the person chose for one Space an import brings, and what those
 /// choices mean: whether it comes in, the existing Space it joins or none for
 /// a new Space, the name and look it takes, the tabs it brings and the
-/// placements they move to, its saved passwords and how many of them are for
-/// sites without a secure scheme, and the extensions it offers
-/// with those left on. `DuplicateTabIds` are its tabs the destination
+/// placements they move to, the stable source profile its saved passwords
+/// came from and how many of them are for sites without a secure scheme, and
+/// the extensions it offers with those left on. `DuplicateTabIds` are its tabs the destination
 /// already holds, which it leaves out until the person asks for them;
 /// `MatchedTabIds` are the destination's tabs it matches. `JoinsGroupOf` is
 /// the primary of the workspace's group the Space comes into, when it joins a
 /// Space of that group or comes in with a Space it shared a session with
 /// that does.
-public sealed record SetupReviewSpace(SpaceState Source, bool Included, Guid? DestinationId, SpaceCustomization Customization,
-    IReadOnlyList<Guid> IncludedTabIds, IReadOnlyList<Guid> DuplicateTabIds, IReadOnlyList<Guid> MatchedTabIds,
-    IReadOnlyList<TabPlacementChoice> Placements, bool IncludesPasswords, int PasswordCount, int InsecurePasswordCount,
-    IReadOnlyList<ImportExtension> Extensions,
+public sealed record SetupReviewSpace(SpaceState Source, string? SourceProfileId, bool Included, Guid? DestinationId,
+    SpaceCustomization Customization, IReadOnlyList<Guid> IncludedTabIds, IReadOnlyList<Guid> DuplicateTabIds,
+    IReadOnlyList<Guid> MatchedTabIds, IReadOnlyList<TabPlacementChoice> Placements, bool IncludesPasswords, int PasswordCount,
+    int InsecurePasswordCount, IReadOnlyList<ImportExtension> Extensions,
     IReadOnlyList<string> IncludedExtensionIds, Guid? JoinsGroupOf) {
     #region Variables
 
@@ -52,11 +52,11 @@ public sealed record SetupReviewSpace(SpaceState Source, bool Included, Guid? De
     /// `passwordCount` saved passwords that belong with it, `insecurePasswordCount`
     /// of them for sites without a secure scheme, offering `offered`, all of
     /// them left on.
-    internal static SetupReviewSpace Started(SpaceState space, SpaceState? match, bool included, int passwordCount,
-        int insecurePasswordCount, IReadOnlyList<ImportExtension> offered, SetupLook look) {
+    internal static SetupReviewSpace Started(SpaceState space, string? sourceProfileId, SpaceState? match, bool included,
+        int passwordCount, int insecurePasswordCount, IReadOnlyList<ImportExtension> offered, SetupLook look) {
         ArgumentNullException.ThrowIfNull(look);
         var duplicates = match is null ? [] : space.TabsAlsoIn(match).ToHashSet();
-        return new(space, included, match?.Id, match?.Customization ?? look.Applying(space.Customization),
+        return new(space, sourceProfileId, included, match?.Id, match?.Customization ?? look.Applying(space.Customization),
             included ? [.. space.Tabs.Where(tab => !duplicates.Contains(tab.Id)).Select(tab => tab.Id)] : [], [], [], [],
             IncludesPasswords: true, passwordCount, insecurePasswordCount, offered, [.. offered.Select(extension => extension.ExtensionId)], JoinsGroupOf: null);
     }

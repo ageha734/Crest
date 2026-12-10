@@ -339,6 +339,7 @@ final class BrowserOnboardingFlow {
                 ReviewImport(
                     source: application, spaces: output.imported.map(\.seed),
                     passwords: output.passwordCandidates.map(\.routingSource),
+                    profileSpaces: output.profileSpaces,
                     // An engine that runs no extensions is offered none to install.
                     extensions: extensionInstaller == nil ? [] : output.extensions,
                     leftOut: output.leftOut,

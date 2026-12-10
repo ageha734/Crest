@@ -65,7 +65,9 @@ public sealed partial class BrowserContractsTests {
         device.Send(new OfferImportSources([ImportSource.Arc]));
         device.Send(new ToggleImportSource(ImportSource.Arc));
         device.Send(new ContinueImport());
-        return Flowing(device.Send(new ReviewImport(ImportSource.Arc, ReadSpaces(spaces), []))).Review!;
+        var imported = ReadSpaces(spaces);
+        return Flowing(device.Send(new ReviewImport(ImportSource.Arc, imported, [],
+            [new("arc-profile", [.. imported.Select(space => space.Id)])]))).Review!;
     }
 
     [Fact]
@@ -246,7 +248,7 @@ public sealed partial class BrowserContractsTests {
             Named("Work").Tabs.Select(tab => (tab.Url, tab.Placement)));
         // The group stays open here, so its new Sub-Spaces open with it.
         device.Send(new RenameTab(device.Workspace, SpaceId(work), Named("Work").Tabs[1].Id, "Renamed"));
-        ImportPasswordSource[] passwords = [new("Arc", "shared.example"), new("Arc", "notes.example")];
+        ImportPasswordSource[] passwords = [new("arc-profile", "shared.example"), new("arc-profile", "notes.example")];
         Assert.Equal([[reading], [reading]],
             device.Query(new ImportPasswordDestinations(device.Workspace, passwords)).Routes.Select(route => route.SpaceIds));
     }

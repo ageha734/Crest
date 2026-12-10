@@ -18910,7 +18910,7 @@ public static class ContractCodec {
     public static void WriteImportPasswordSource(WireWriter writer, ImportPasswordSource value) {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
-        writer.WriteString(value.ProfileName);
+        writer.WriteString(value.ProfileId);
         writer.WriteString(value.Host);
         writer.WriteBool(value.IsSecure);
     }
@@ -18975,6 +18975,23 @@ public static class ContractCodec {
             writer.WriteString(presentProfilePath);
         } else {
             writer.WritePresence(false);
+        }
+    }
+
+    public static ImportProfileSpaces ReadImportProfileSpaces(WireReader reader) {
+        ArgumentNullException.ThrowIfNull(reader);
+        return new ImportProfileSpaces(
+            reader.ReadString(),
+            reader.ReadList(() => reader.ReadGuid()));
+    }
+
+    public static void WriteImportProfileSpaces(WireWriter writer, ImportProfileSpaces value) {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+        writer.WriteString(value.ProfileId);
+        writer.WriteCount(value.SpaceIds.Count);
+        foreach (var itemSpaceIds in value.SpaceIds) {
+            writer.WriteGuid(itemSpaceIds);
         }
     }
 
@@ -19087,6 +19104,7 @@ public static class ContractCodec {
         ArgumentNullException.ThrowIfNull(reader);
         return new ImportedSpaces(
             reader.ReadList(() => ReadSpaceState(reader)),
+            reader.ReadList(() => ReadImportProfileSpaces(reader)),
             reader.ReadList(() => ReadImportSpaceExtensions(reader)),
             reader.ReadList(() => ReadImportLeftOut(reader)));
     }
@@ -19097,6 +19115,10 @@ public static class ContractCodec {
         writer.WriteCount(value.Spaces.Count);
         foreach (var itemSpaces in value.Spaces) {
             WriteSpaceState(writer, itemSpaces);
+        }
+        writer.WriteCount(value.ProfileSpaces.Count);
+        foreach (var itemProfileSpaces in value.ProfileSpaces) {
+            WriteImportProfileSpaces(writer, itemProfileSpaces);
         }
         writer.WriteCount(value.Extensions.Count);
         foreach (var itemExtensions in value.Extensions) {
@@ -27601,6 +27623,7 @@ public static class ContractCodec {
             ReadImportSource(reader),
             reader.ReadList(() => ReadSpaceStateSeed(reader)),
             reader.ReadList(() => ReadImportPasswordSource(reader)),
+            reader.ReadList(() => ReadImportProfileSpaces(reader)),
             reader.ReadPresence() ? (IReadOnlyList<ImportSpaceExtensions>?)reader.ReadList(() => ReadImportSpaceExtensions(reader)) : null,
             reader.ReadPresence() ? (IReadOnlyList<ImportLeftOut>?)reader.ReadList(() => ReadImportLeftOut(reader)) : null,
             reader.ReadPresence() ? (string?)reader.ReadString() : null);
@@ -27617,6 +27640,10 @@ public static class ContractCodec {
         writer.WriteCount(value.Passwords.Count);
         foreach (var itemPasswords in value.Passwords) {
             WriteImportPasswordSource(writer, itemPasswords);
+        }
+        writer.WriteCount(value.ProfileSpaces.Count);
+        foreach (var itemProfileSpaces in value.ProfileSpaces) {
+            WriteImportProfileSpaces(writer, itemProfileSpaces);
         }
         if (value.Extensions is { } presentExtensions) {
             writer.WritePresence(true);
@@ -30967,6 +30994,7 @@ public static class ContractCodec {
         ArgumentNullException.ThrowIfNull(reader);
         var value = new SetupReviewSpace(
             ReadSpaceState(reader),
+            reader.ReadPresence() ? (string?)reader.ReadString() : null,
             reader.ReadBool(),
             reader.ReadPresence() ? (Guid?)reader.ReadGuid() : null,
             ReadSpaceCustomization(reader),
@@ -30990,6 +31018,12 @@ public static class ContractCodec {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
         WriteSpaceState(writer, value.Source);
+        if (value.SourceProfileId is { } presentSourceProfileId) {
+            writer.WritePresence(true);
+            writer.WriteString(presentSourceProfileId);
+        } else {
+            writer.WritePresence(false);
+        }
         writer.WriteBool(value.Included);
         if (value.DestinationId is { } presentDestinationId) {
             writer.WritePresence(true);

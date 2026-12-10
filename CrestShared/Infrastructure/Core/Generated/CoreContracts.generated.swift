@@ -7970,7 +7970,7 @@ struct ImportPasswordRoutes: Equatable, Sendable {
 }
 
 struct ImportPasswordSource: Equatable, Sendable {
-    var profileName: String
+    var profileID: String
     var host: String
     var isSecure: Bool
 }
@@ -7993,6 +7993,11 @@ struct ImportProfile: Equatable, Sendable, Identifiable {
     var bookmarksPath: String?
     var sessionPath: String?
     var profilePath: String?
+}
+
+struct ImportProfileSpaces: Equatable, Sendable {
+    let profileID: String
+    let spaceIDs: [UUID]
 }
 
 struct ImportReviewedSpaces: Intent, ImportWorkspace, SessionIntent, Equatable, Sendable {
@@ -8029,6 +8034,7 @@ struct ImportedCredential: Equatable, Sendable {
 
 struct ImportedSpaces: Equatable, Sendable {
     let spaces: [SpaceState]
+    let profileSpaces: [ImportProfileSpaces]
     let extensions: [ImportSpaceExtensions]
     let leftOut: [ImportLeftOut]
 }
@@ -11303,6 +11309,7 @@ struct ReviewImport: Intent, SetupFlowIntent, Equatable, Sendable {
     let source: ImportSource
     let spaces: [SpaceState.Seed]
     let passwords: [ImportPasswordSource]
+    let profileSpaces: [ImportProfileSpaces]
     let extensions: [ImportSpaceExtensions]?
     let leftOut: [ImportLeftOut]?
     let title: String?
@@ -12264,6 +12271,7 @@ struct SetupOfferedButton: Equatable, Sendable {
 
 struct SetupReviewSpace: Equatable, Sendable {
     let source: SpaceState
+    let sourceProfileID: String?
     let included: Bool
     let destinationID: UUID?
     let customization: SpaceCustomization

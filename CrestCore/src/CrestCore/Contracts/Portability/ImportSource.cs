@@ -191,27 +191,56 @@ public sealed class ImportSource {
     #region Actions - Passwords
 
     /// How many of `passwords` belong with each of `spaces`, by Space. A
-    /// browser whose Spaces are its profiles gives a password to its own
-    /// profile's Space and to no other; one that names its own Spaces gives it
-    /// to every Space holding its site, or a site one of them is a subdomain
-    /// of. A browser that keeps no passwords routes none.
-    internal IReadOnlyDictionary<Guid, int> PasswordCounts(IReadOnlyList<ImportPasswordSource> passwords, IReadOnlyList<SpaceState> spaces) {
+    /// browser whose Spaces are its profiles gives a password to its exact
+    /// source profile's Space and to no other; one that names its own Spaces
+    /// gives it to every Space from that profile holding its site, or a site
+    /// one of them is a subdomain of. A browser that keeps no passwords routes
+    /// none.
+    internal IReadOnlyDictionary<Guid, int> PasswordCounts(IReadOnlyList<ImportPasswordSource> passwords,
+        IReadOnlyList<SpaceState> spaces, IReadOnlyDictionary<Guid, string> profiles) {
         ArgumentNullException.ThrowIfNull(passwords);
+        ArgumentNullException.ThrowIfNull(spaces);
+        ArgumentNullException.ThrowIfNull(profiles);
         var sites = SpaceSites.Of(spaces);
         var counts = new Dictionary<Guid, int>();
         foreach (var password in passwords)
-            foreach (var spaceId in SpacesFor(password, spaces, sites))
+            foreach (var spaceId in SpacesFor(password, spaces, sites, profiles))
                 counts[spaceId] = counts.GetValueOrDefault(spaceId) + 1;
         return counts;
     }
 
     /// The Spaces among `spaces` that `password` belongs with.
     internal IEnumerable<Guid> SpacesFor(ImportPasswordSource password, IReadOnlyList<SpaceState> spaces,
-        IReadOnlyDictionary<Guid, SpaceSites> sites) {
+        IReadOnlyDictionary<Guid, SpaceSites> sites, IReadOnlyDictionary<Guid, string> profiles) {
         if (!SuppliesPasswords) return [];
-        if (NamesItsSpaces) return spaces.Where(space => sites[space.Id].Holds(password.Host)).Select(space => space.Id);
-        var profile = spaces.FirstOrDefault(space => string.Equals(space.Settings.Name, password.ProfileName, StringComparison.Ordinal));
-        return profile is null ? [] : [profile.Id];
+        var matching = spaces.Where(space => profiles.TryGetValue(space.Id, out var profileId)
+            && string.Equals(profileId, password.ProfileId, StringComparison.Ordinal)).ToArray();
+        if (NamesItsSpaces)
+            return matching.Where(space => sites[space.Id].Holds(password.Host)).Select(space => space.Id);
+        return matching.Length == 1 ? [matching[0].Id] : [];
+    }
+
+    /// The unambiguous source profile of each imported Space. Empty profile
+    /// identities, repeated profile records, overlapping Space claims and
+    /// records that do not describe `spaces` are left unmapped, so no saved
+    /// password can route through them.
+    internal IReadOnlyDictionary<Guid, string> ProfileIds(IReadOnlyList<ImportProfileSpaces> profiles,
+        IReadOnlyList<SpaceState> spaces) {
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentNullException.ThrowIfNull(spaces);
+        var spaceIds = spaces.Select(space => space.Id).ToHashSet();
+        var shaped = profiles
+            .Where(profile => !string.IsNullOrEmpty(profile.ProfileId) && profile.SpaceIds.Count > 0
+                && profile.SpaceIds.Distinct().Count() == profile.SpaceIds.Count && profile.SpaceIds.All(spaceIds.Contains))
+            .ToArray();
+        var repeatedProfiles = shaped.GroupBy(profile => profile.ProfileId, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        var repeatedSpaces = shaped.SelectMany(profile => profile.SpaceIds).GroupBy(spaceId => spaceId)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+        return shaped.Where(profile => !repeatedProfiles.Contains(profile.ProfileId)
+                && !profile.SpaceIds.Any(repeatedSpaces.Contains))
+            .SelectMany(profile => profile.SpaceIds.Select(spaceId => (SpaceId: spaceId, profile.ProfileId)))
+            .ToDictionary(entry => entry.SpaceId, entry => entry.ProfileId);
     }
 
     #endregion

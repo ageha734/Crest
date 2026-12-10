@@ -25,11 +25,13 @@ public sealed partial record SetupImportReview {
     /// all of them left on, and `leftOut` is what the read could not bring. A
     /// Space that comes in new wears `look`.
     internal static SetupImportReview Started(ImportSource source, IReadOnlyList<SpaceState> spaces,
-        IReadOnlyDictionary<Guid, int> passwords, IReadOnlyDictionary<Guid, int> insecurePasswords,
+        IReadOnlyDictionary<Guid, string> profiles, IReadOnlyDictionary<Guid, int> passwords,
+        IReadOnlyDictionary<Guid, int> insecurePasswords,
         IReadOnlyList<ImportSpaceExtensions> extensions, IReadOnlyList<ImportLeftOut> leftOut,
         SessionState session, SetupLook look) {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(spaces);
+        ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(passwords);
         ArgumentNullException.ThrowIfNull(insecurePasswords);
         ArgumentNullException.ThrowIfNull(extensions);
@@ -48,7 +50,8 @@ public sealed partial record SetupImportReview {
             if (match is not null) joined.Add(match.Id);
             bool included = match is not null || created < room;
             if (included && match is null) created++;
-            reviews.Add(SetupReviewSpace.Started(space, match, included, passwords.GetValueOrDefault(space.Id),
+            reviews.Add(SetupReviewSpace.Started(space, profiles.GetValueOrDefault(space.Id), match, included,
+                passwords.GetValueOrDefault(space.Id),
                 insecurePasswords.GetValueOrDefault(space.Id), offers.GetValueOrDefault(space.Id) ?? [], look));
         }
         return new SetupImportReview(source, reviews, [], spaces.FirstOrDefault()?.Id, leftOut, room).Analyzed(session);
@@ -184,11 +187,13 @@ public sealed partial record SetupImportReview {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(isLocked);
         var reviewed = Spaces.Select(space => space.Source).ToArray();
+        var profiles = Spaces.Where(space => space.SourceProfileId is not null)
+            .ToDictionary(space => space.Source.Id, space => space.SourceProfileId!);
         var destinations = Spaces.Where(space => space.BringsPasswords)
             .ToDictionary(space => space.Source.Id, space => space.DestinationId ?? space.Source.Id);
         var open = session.Spaces.Where(space => !isLocked(space)).Select(space => space.Id).ToHashSet();
         var sites = SpaceSites.Of(reviewed);
-        return new([.. passwords.Select(password => new ImportPasswordRoute([.. Source.SpacesFor(password, reviewed, sites)
+        return new([.. passwords.Select(password => new ImportPasswordRoute([.. Source.SpacesFor(password, reviewed, sites, profiles)
             .Where(destinations.ContainsKey).Select(spaceId => session.GroupOf(destinations[spaceId])?.Primary.Id ?? destinations[spaceId])
             .Distinct().Where(open.Contains)]))]);
     }

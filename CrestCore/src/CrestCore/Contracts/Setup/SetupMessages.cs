@@ -145,9 +145,10 @@ public sealed record SetupBusy : Rejection {
 
 #region Models
 
-/// Where a password another browser keeps belongs: the profile it was saved
-/// in and its site's host, and whether that site uses a secure scheme. The
-/// password itself never crosses for routing.
-public sealed record ImportPasswordSource(string ProfileName, string Host, bool IsSecure = true);
+/// Where a password another browser keeps belongs: the stable source profile
+/// it was saved in and its site's host, and whether that site uses a secure
+/// scheme. The password and the profile's display name never cross for
+/// routing.
+public sealed record ImportPasswordSource(string ProfileId, string Host, bool IsSecure = true);
 
 #endregion

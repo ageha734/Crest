@@ -3,10 +3,11 @@ using CrestCore.Domain;
 
 namespace CrestCore.Contracts;
 
-/// The Spaces `Source` brings, as `ReadImport` answered them, with where each
-/// of its saved passwords belongs, from which setup counts the passwords that
-/// belong with each Space, the extensions each Space offers to install, and
-/// what the read left out, which the review shows. Setup reviews them: each
+/// The Spaces `Source` brings, as `ReadImport` answered them, the stable source
+/// profile behind each Space, and where each saved password belongs, from
+/// which setup counts the passwords that belong with each Space, the
+/// extensions each Space offers to install, and what the read left out, which
+/// the review shows. Setup reviews them: each
 /// Space joins the existing Space of the same name, leaving out the tabs that
 /// Space holds, or else comes in as a new Space while the workspace has room
 /// for it, and the person looks at the first.
@@ -15,7 +16,8 @@ namespace CrestCore.Contracts;
 /// split repair would rewrite.
 [MessageLimit(MessageLimitAttribute.SessionBytes)]
 public sealed record ReviewImport(ImportSource Source, IReadOnlyList<SpaceState> Spaces, IReadOnlyList<ImportPasswordSource> Passwords,
-    IReadOnlyList<ImportSpaceExtensions>? Extensions = null, IReadOnlyList<ImportLeftOut>? LeftOut = null, string? Title = null)
+    IReadOnlyList<ImportProfileSpaces> ProfileSpaces, IReadOnlyList<ImportSpaceExtensions>? Extensions = null,
+    IReadOnlyList<ImportLeftOut>? LeftOut = null, string? Title = null)
     : SetupFlowIntent {
     #region Actions - Device
 
@@ -32,10 +34,13 @@ public sealed record ReviewImport(ImportSource Source, IReadOnlyList<SpaceState>
             SplitMember.RequireWellFormed([.. space.Tabs.Select(tab =>
                 new SplitMember(tab.SplitGroupId, tab.Placement, tab.FolderId))]);
         var passwords = device.Platform.SupportsAutofill ? Passwords : [];
+        var profiles = Source.ProfileIds(ProfileSpaces, Spaces);
+        var passwordCounts = Source.PasswordCounts(passwords, Spaces, profiles);
+        var insecurePasswordCounts = Source.PasswordCounts(
+            [.. passwords.Where(password => !password.IsSecure)], Spaces, profiles);
         return flow with {
             Phase = SetupPhase.Reviewing,
-            Review = SetupImportReview.Started(Source, Spaces, Source.PasswordCounts(passwords, Spaces),
-                Source.PasswordCounts([.. passwords.Where(password => !password.IsSecure)], Spaces),
+            Review = SetupImportReview.Started(Source, Spaces, profiles, passwordCounts, insecurePasswordCounts,
                 Extensions ?? [], LeftOut ?? [], session, flow.Look) with { BrowserTitle = Title },
             Failure = null
         };
