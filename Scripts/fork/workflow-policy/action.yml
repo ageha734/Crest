@@ -1,0 +1,24 @@
+name: Enforce fork workflow policy
+description: Disable upstream build and release workflows and verify that fork validation stays active.
+
+runs:
+  using: composite
+  steps:
+    - name: Disable legacy build and publication workflows across the fork
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        repo="repos/ageha734/Crest"
+        test "$(gh api "$repo" --jq .default_branch)" = fork-ci
+        for file in ci.yml content-filter.yml release.yml update-feeds.yml; do
+          path="$repo/actions/workflows/$file"
+          state=$(gh api "$path" --jq .state)
+          if [[ "$state" != disabled_manually ]]; then
+            gh api --method PUT "$path/disable"
+          fi
+          test "$(gh api "$path" --jq .state)" = disabled_manually
+          echo "- Disabled $file" >> "$GITHUB_STEP_SUMMARY"
+        done
+        test "$(gh api "$repo/actions/workflows/fork-validation.yml" --jq .state)" = active
