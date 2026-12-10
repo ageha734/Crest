@@ -17,12 +17,12 @@ import SwiftUI
 final class BrowserSpaceManagerStageView: NSView {
     // MARK: - Types
 
-    typealias CardPiece = BrowserSpaceManagerHostedPiece<BrowserSpaceBoardCardRoot>
-    typealias TrayPiece = BrowserSpaceManagerHostedPiece<BrowserSpaceBoardTrayRoot>
-    typealias NewSpacePiece = BrowserSpaceManagerHostedPiece<BrowserSpaceBoardNewSpaceCardRoot>
-    typealias SettingsPiece = BrowserSpaceManagerHostedPiece<BrowserSpaceManagerOutset<BrowserSpaceManagerSettings>>
-    typealias BarPiece = BrowserSpaceManagerHostedPiece<BrowserSpaceManagerBar>
-    typealias CanvasPiece = BrowserSpaceManagerHostedPiece<BrowserSpaceManagerCanvas>
+    typealias CardPiece = BrowserStageHostedPiece<BrowserSpaceBoardCardRoot>
+    typealias TrayPiece = BrowserStageHostedPiece<BrowserSpaceBoardTrayRoot>
+    typealias NewSpacePiece = BrowserStageHostedPiece<BrowserSpaceBoardNewSpaceCardRoot>
+    typealias SettingsPiece = BrowserStageHostedPiece<BrowserSpaceManagerOutset<BrowserSpaceManagerSettings>>
+    typealias BarPiece = BrowserStageHostedPiece<BrowserSpaceManagerBar>
+    typealias CanvasPiece = BrowserStageHostedPiece<BrowserSpaceManagerCanvas>
 
     /// The board's scroll view, which scrolls only while the board lets it.
     /// Its scroller lies over the cards' foot whatever scrollers the person
@@ -106,11 +106,11 @@ final class BrowserSpaceManagerStageView: NSView {
 
     private var scene: BrowserSpaceManagerStageScene?
     /// Moves the window wherever nothing of the Space manager covers it.
-    private let ground = BrowserSpaceManagerStagePiece()
+    private let ground = BrowserStagePiece()
     private let canvas: CanvasPiece
     /// The board under the bar: the cards' scroll view and a Space's
     /// settings, which fade together as the Space manager goes.
-    private let board = BrowserSpaceManagerStagePiece()
+    private let board = BrowserStagePiece()
     private let scrollView = BoardScrollView()
     private let strip = Strip()
     /// Reads where the board shows the cards in the window, for the sidebar's
@@ -125,7 +125,7 @@ final class BrowserSpaceManagerStageView: NSView {
     /// Whether a Space's settings are to be built on the next turn.
     private var awaitsSettings = false
     /// Pieces fading out, taken away once they settle.
-    private var leaving: [BrowserSpaceManagerStagePiece] = []
+    private var leaving: [BrowserStagePiece] = []
     private let bar: BarPiece
     private let keys = BrowserSpaceManagerKeysView()
     private lazy var wheel = BrowserSpaceBoardWheel(scrollView: scrollView)
@@ -156,10 +156,10 @@ final class BrowserSpaceManagerStageView: NSView {
         1 / Double(max(60, window?.screen?.maximumFramesPerSecond ?? 60))
     }
 
-    private var pieces: [BrowserSpaceManagerStagePiece] {
-        var pieces: [BrowserSpaceManagerStagePiece] = [ground, canvas, board, bar]
-        pieces += Array(cards.values) as [BrowserSpaceManagerStagePiece]
-        pieces += Array(trays.values) as [BrowserSpaceManagerStagePiece]
+    private var pieces: [BrowserStagePiece] {
+        var pieces: [BrowserStagePiece] = [ground, canvas, board, bar]
+        pieces += Array(cards.values) as [BrowserStagePiece]
+        pieces += Array(trays.values) as [BrowserStagePiece]
         if let newSpaceCard { pieces.append(newSpaceCard) }
         if let settings { pieces.append(settings) }
         return pieces + leaving
@@ -365,7 +365,7 @@ final class BrowserSpaceManagerStageView: NSView {
         let firstPlace = isRightToLeft ? scrolled + viewport.width - margin - cardSize.width : scrolled + margin
         let slides = !motion.fades && motion.crossfade != nil
 
-        func place(_ piece: BrowserSpaceManagerStagePiece, at index: Int, id: UUID?, isNew: Bool) {
+        func place(_ piece: BrowserStagePiece, at index: Int, id: UUID?, isNew: Bool) {
             let lead = margin + CGFloat(index) * stride
             let rest = NSRect(
                 x: isRightToLeft ? contentWidth - lead - cardSize.width : lead, y: margin, width: cardSize.width,

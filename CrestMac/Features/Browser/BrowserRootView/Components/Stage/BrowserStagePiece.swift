@@ -2,8 +2,8 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// A part of the Space manager that Core Animation moves: a card, a group's
-/// card, a Space's settings, the canvas, the board or the bar.
+/// A part of a stage that Core Animation moves, such as a card of the Space
+/// manager or the command palette.
 ///
 /// It lies at rest where its frame puts it, which is where its content is laid
 /// out and takes presses. Its springs say how far from there it shows, how
@@ -11,7 +11,7 @@ import SwiftUI
 /// its layer at the display's full rate, so nothing inside it is laid out or
 /// drawn again while it moves, and the app's own frame clock never paces it.
 @MainActor
-class BrowserSpaceManagerStagePiece: NSView {
+class BrowserStagePiece: NSView {
     // MARK: - Static Variables
 
     /// The keys of the piece's move and fade among its layer's animations.
@@ -188,16 +188,22 @@ class BrowserSpaceManagerStagePiece: NSView {
     }
 }
 
-/// A piece of the Space manager whose content SwiftUI draws in a hosting view
-/// of its own, standing out past the piece by `outset` on every side so a
-/// shadow has room, and taking presses only over the piece itself.
+/// A piece of a stage whose content SwiftUI draws in a hosting view of its
+/// own, standing out past the piece by `outset` on every side so a shadow has
+/// room, and taking presses only over the piece itself, or only over the part
+/// of it its content says it stands in.
 @MainActor
-final class BrowserSpaceManagerHostedPiece<Content: View>: BrowserSpaceManagerStagePiece {
+final class BrowserStageHostedPiece<Content: View>: BrowserStagePiece {
     // MARK: - Variables
 
     let host: BrowserShellStageRegionHostingView<Content>
     /// How far the hosting view stands out past the piece on every side.
     let outset: CGFloat
+    /// Where in the piece its content stands and takes presses, or nil for
+    /// all of the piece.
+    var pressRegion: NSRect? {
+        didSet { placeHitRegion() }
+    }
 
     // MARK: - Initializers
 
@@ -214,12 +220,27 @@ final class BrowserSpaceManagerHostedPiece<Content: View>: BrowserSpaceManagerSt
 
     required init?(coder: NSCoder) { nil }
 
+    // MARK: - Actions - Hits
+
+    /// A piece with a press region lets a press anywhere else through to
+    /// what lies under it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self && pressRegion != nil ? nil : hit
+    }
+
     // MARK: - Actions - Layout
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         let frame = bounds.insetBy(dx: -outset, dy: -outset)
         if host.frame != frame { host.frame = frame }
-        host.hitRegion = NSRect(x: outset, y: outset, width: bounds.width, height: bounds.height)
+        placeHitRegion()
+    }
+
+    /// Lets the hosting view take presses over the press region, or over the
+    /// whole piece.
+    private func placeHitRegion() {
+        host.hitRegion = (pressRegion ?? bounds).offsetBy(dx: outset, dy: outset)
     }
 }
