@@ -35,7 +35,7 @@ enum BrowserFaviconResourceLoader {
         userAgent: String? = nil,
         session requestedSession: URLSession? = nil
     ) async -> Resource? {
-        guard let url = publicResourceURL(url) else { return nil }
+        guard let url = await publicHTTPSResourceURL(url) else { return nil }
         var request = URLRequest(
             url: url,
             cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
@@ -82,36 +82,37 @@ enum BrowserFaviconResourceLoader {
         }
     }
 
-    private static func publicResourceURL(_ url: URL) -> URL? {
-        guard url.webScheme != nil,
+    /// A public HTTPS URL whose resolved addresses cannot reach the local network.
+    /// Default server-trust handling authenticates every connection to this hostname.
+    private static func publicHTTPSResourceURL(_ url: URL) async -> URL? {
+        guard url.scheme?.lowercased() == "https",
             var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
             components.host != nil
         else { return nil }
         components.user = nil
         components.password = nil
         components.fragment = nil
-        return components.url
+        guard let url = components.url, await BrowserSiteIconStore.mayFetch(url) else { return nil }
+        return url
     }
 
-    private final class PublicResourceDelegate: NSObject, URLSessionTaskDelegate {
+    private final class PublicResourceDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(
             _ session: URLSession,
             task: URLSessionTask,
             willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) {
-            guard let url = request.url.flatMap(BrowserFaviconResourceLoader.publicResourceURL) else {
-                completionHandler(nil)
-                return
-            }
+            newRequest request: URLRequest
+        ) async -> URLRequest? {
+            guard let requestedURL = request.url,
+                let url = await BrowserFaviconResourceLoader.publicHTTPSResourceURL(requestedURL)
+            else { return nil }
             var request = request
             request.url = url
             request.httpShouldHandleCookies = false
             for header in ["Cookie", "Referer", "Authorization", "Proxy-Authorization"] {
                 request.setValue(nil, forHTTPHeaderField: header)
             }
-            completionHandler(request)
+            return request
         }
 
         func urlSession(

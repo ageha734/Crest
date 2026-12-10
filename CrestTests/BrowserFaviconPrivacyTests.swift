@@ -52,14 +52,10 @@ final class BrowserFaviconPrivacyTests: XCTestCase {
         for request in requests {
             let cookie = request.headers["cookie", default: ""]
             XCTAssertNil(request.headers["referer"], request.description)
+            XCTAssertNotNil(request.headers["sec-fetch-mode"], request.description)
             XCTAssertFalse(cookie.contains("spaceB="), request.description)
             XCTAssertFalse(cookie.contains("strictOther="), request.description)
             XCTAssertFalse(cookie.contains("laxOther="), request.description)
-            // WebKit permits Secure cookies on trustworthy localhost HTTP.
-            // Native fallback requests must never carry them.
-            if request.headers["sec-fetch-mode"] == nil {
-                XCTAssertFalse(cookie.contains("secureOnly="), request.description)
-            }
             if request.host.hasPrefix("child.") {
                 XCTAssertFalse(cookie.contains("hostOnly="), request.description)
             }
@@ -73,27 +69,24 @@ final class BrowserFaviconPrivacyTests: XCTestCase {
         withExtendedLifetime(otherSpace) {}
     }
 
-    func testNativeFallbackOmitsURLCredentialsCookiesAndReferrersAcrossRedirects() async throws {
+    func testNativeFallbackRejectsPlaintextAndLocalAddressesBeforeRequest() async throws {
         let server = try BrowserPrivacyHTTPServer()
         try await server.start()
         defer { server.stop() }
-        let url = URL(
-            string:
-                "http://fixture-user:fixture-password@parent.localhost:\(server.port)/credential-icon-redirect#fragment"
-        )!
-        let data = await BrowserFaviconFallbackLoader.download(url)
-        XCTAssertNotNil(data)
-        let denied = await BrowserFaviconFallbackLoader.download(
-            server.url(host: "parent.localhost", path: "/auth-icon"))
-        XCTAssertNil(denied)
-        let requests = server.requests
-        attach(requests.map(\.description).joined(separator: "\n"), name: "Native credentials wire requests")
-        XCTAssertTrue(requests.contains { $0.host.hasPrefix("child.") })
-        for request in requests {
-            XCTAssertNil(request.headers["referer"], request.description)
-            XCTAssertNil(request.headers["cookie"], request.description)
-            XCTAssertNil(request.headers["authorization"], request.description)
+
+        for url in [
+            URL(
+                string:
+                    "http://fixture-user:fixture-password@parent.localhost:\(server.port)/credential-icon-redirect#fragment"
+            )!,
+            URL(string: "https://127.0.0.1/favicon.ico")!,
+            URL(string: "https://[::1]/favicon.ico")!,
+            URL(string: "https://0x7f.1/favicon.ico")!,
+        ] {
+            let data = await BrowserFaviconFallbackLoader.download(url)
+            XCTAssertNil(data, url.absoluteString)
         }
+        XCTAssertTrue(server.requests.isEmpty)
     }
 
     private func makeWebView() -> WKWebView {
