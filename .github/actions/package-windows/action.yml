@@ -10,12 +10,9 @@ inputs:
   marketing_version:
     description: The release's version; by default the version git gives the checked-out commit
     default: ""
-  certificate:
-    description: Optional Authenticode certificate (base64 PFX)
-    default: ""
-  certificate_password:
-    description: Password for the signing certificate
-    default: ""
+  stage_only:
+    description: Stage the unsigned Application folder without compiling or testing Setup
+    default: "false"
 runs:
   using: composite
   steps:
@@ -78,28 +75,6 @@ runs:
         npm ci --no-audit --no-fund
         npm run build
 
-    - name: Import the signing certificate
-      shell: pwsh
-      env:
-        SIGNING_CERTIFICATE_BASE64: ${{ inputs.certificate }}
-        SIGNING_CERTIFICATE_PASSWORD: ${{ inputs.certificate_password }}
-      run: |
-        if (-not $env:SIGNING_CERTIFICATE_BASE64) { return }
-        $pfx = Join-Path $env:RUNNER_TEMP 'crest-windows/signing.pfx'
-        try {
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE_BASE64))
-          $options = @{}
-          if ($env:SIGNING_CERTIFICATE_PASSWORD) {
-            $options.Password = ConvertTo-SecureString $env:SIGNING_CERTIFICATE_PASSWORD -AsPlainText -Force
-          }
-          $certs = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My @options
-          $cert = @($certs | Where-Object HasPrivateKey)
-          if ($cert.Count -ne 1) { throw "Expected one Authenticode signing key in the PFX" }
-          "CREST_SIGNING_THUMBPRINT=$($cert[0].Thumbprint)" >> $env:GITHUB_ENV
-        } finally {
-          Remove-Item -LiteralPath $pfx -ErrorAction SilentlyContinue
-        }
-
     - name: Package Setup
       shell: bash
       env:
@@ -107,6 +82,7 @@ runs:
         RELEASE_BUILD_NUMBER: ${{ inputs.build_number }}
         RELEASE_CHANNEL: development
         RELEASE_VERSION: ${{ inputs.marketing_version }}
+        STAGE_ONLY: ${{ inputs.stage_only }}
       run: |
         set -euo pipefail
         root="$(cygpath -u "$RUNNER_TEMP")/crest-windows"
@@ -123,22 +99,17 @@ runs:
         if [[ -n "$RELEASE_VERSION" ]]; then
           arguments+=(--version "$RELEASE_VERSION")
         fi
-        if [[ -n "${CREST_SIGNING_THUMBPRINT:-}" ]]; then
-          signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*x64/signtool.exe' | sort | tail -1)"
-          test -n "$signtool"
-          arguments+=(--sign "\"$(cygpath -w "$signtool")\" sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /sha1 $CREST_SIGNING_THUMBPRINT \$f")
-        else
-          echo "::warning::Setup is unsigned; Windows SmartScreen warns before it runs."
+        if [[ "$STAGE_ONLY" == true ]]; then
+          arguments+=(--stage-only)
         fi
         python Scripts/package-windows.py "${arguments[@]}"
-        (cd "$root/out" && sha256sum "$name.exe" > "Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256")
-
-    - name: Remove the signing key
-      if: always() && env.CREST_SIGNING_THUMBPRINT != ''
-      shell: pwsh
-      run: Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:CREST_SIGNING_THUMBPRINT" -DeleteKey
+        if [[ "$STAGE_ONLY" != true ]]; then
+          echo "::warning::Setup is unsigned; Windows SmartScreen warns before it runs."
+          (cd "$root/out" && sha256sum "$name.exe" > "Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256")
+        fi
 
     - name: Smoke-test the installed app
+      if: inputs.stage_only != 'true'
       shell: pwsh
       env:
         ASSET_BASE: ${{ inputs.asset_base }}

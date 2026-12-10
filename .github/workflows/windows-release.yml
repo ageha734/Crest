@@ -24,18 +24,19 @@ on:
         type: string
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  artifact-metadata: write
+  contents: read
 
 jobs:
-  package:
+  build:
     if: github.repository != 'ageha734/Crest'
-    name: Package and publish for Windows
-    runs-on: blacksmith-4vcpu-windows-2025
+    name: Build unsigned Windows products
+    runs-on: windows-2025
     timeout-minutes: 90
-    environment: production
+    permissions:
+      contents: read
+    outputs:
+      products_digest: ${{ steps.products.outputs.products_digest }}
+      publish: ${{ steps.feed.outputs.publish }}
     env:
       PYTHONUTF8: "1"
       RELEASE_ASSET_BASE: ${{ inputs.asset_base }}
@@ -66,11 +67,323 @@ jobs:
           asset_base: ${{ inputs.asset_base }}
           build_number: ${{ inputs.build_number }}
           marketing_version: ${{ inputs.marketing_version }}
-          certificate: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
-          certificate_password: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+          stage_only: "true"
+
+      - name: Archive the unsigned Windows products
+        if: steps.feed.outputs.publish == 'true'
+        id: products
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(cygpath -u "$RUNNER_TEMP")/crest-windows"
+          archive="$(cygpath -u "$RUNNER_TEMP")/crest-windows-products.tar"
+          tar -cf "$archive" -C "$root/out" Application
+          echo "products_digest=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.feed.outputs.publish == 'true'
+        with:
+          name: crest-windows-products
+          path: ${{ runner.temp }}/crest-windows-products.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      - name: Remove generated build data
+        if: always()
+        shell: bash
+        run: rm -rf "$(cygpath -u "$RUNNER_TEMP")/crest-windows" "$(cygpath -u "$RUNNER_TEMP")/crest-windows-products.tar"
+
+  sign:
+    name: Sign Windows products
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+    outputs:
+      signed_digest: ${{ steps.signed.outputs.signed_digest }}
+    env:
+      PYTHONUTF8: "1"
+      RELEASE_ASSET_BASE: ${{ inputs.asset_base }}
+      RELEASE_BUILD_NUMBER: ${{ inputs.build_number }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      RELEASE_VERSION: ${{ inputs.marketing_version }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Recover an immutable signed Setup
+        id: existing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$(cygpath -u "$RUNNER_TEMP")/crest-windows/out"
+          installer="Installer-${RELEASE_ASSET_BASE}-windows-x64.exe"
+          checksum="Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256"
+          mkdir -p "$out"
+          if ! release="$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,targetCommitish \
+              --jq '[.isDraft, .isPrerelease, .targetCommitish] | @tsv')"; then
+            echo "recovered=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          IFS=$'\t' read -r draft prerelease target <<< "$release"
+          if [[ "$prerelease" != true ]]; then
+            echo "Expected a Windows prerelease at $RELEASE_TAG." >&2
+            exit 1
+          fi
+          if [[ "$draft" == true ]]; then
+            test "$target" = "$SOURCE_SHA"
+            echo "recovered=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$(git ls-remote origin "refs/tags/$RELEASE_TAG" | cut -f1)" = "$SOURCE_SHA"
+          gh release download "$RELEASE_TAG" --clobber --dir "$out" --pattern "$installer" --pattern "$checksum"
+          (cd "$out" && sha256sum "$installer" | cmp - "$checksum")
+          python Scripts/release_attestation.py "$out/$installer" --repository "$GITHUB_REPOSITORY" \
+            --source-digest "$SOURCE_SHA" --workflow windows-release.yml
+          echo "recovered=true" >> "$GITHUB_OUTPUT"
+
+      - name: Receive the unsigned Windows products
+        if: steps.existing.outputs.recovered != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crest-windows-products
+          path: ${{ runner.temp }}/crest-windows-products
+
+      - name: Verify the unsigned Windows products
+        if: steps.existing.outputs.recovered != 'true'
+        shell: bash
+        env:
+          PRODUCTS_DIGEST: ${{ needs.build.outputs.products_digest }}
+        run: |
+          set -euo pipefail
+          products="$(cygpath -u "$RUNNER_TEMP")/crest-windows-products"
+          printf '%s  %s\n' "$PRODUCTS_DIGEST" "$products/crest-windows-products.tar" | sha256sum -c -
+          tar -xf "$products/crest-windows-products.tar" -C "$products"
+
+      - name: Ensure Inno Setup
+        if: steps.existing.outputs.recovered != 'true'
+        shell: pwsh
+        run: |
+          $find = {
+            @("$env:ProgramFiles\Inno Setup 7", "${env:ProgramFiles(x86)}\Inno Setup 6") |
+              ForEach-Object { Join-Path $_ "ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          $iscc = & $find
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = & $find
+          }
+          if (-not $iscc) { throw "Inno Setup's ISCC.exe is missing" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.existing.outputs.recovered != 'true'
+        with:
+          node-version: 24
+
+      - name: Import the Windows signing certificate
+        if: steps.existing.outputs.recovered != 'true'
+        shell: pwsh
+        env:
+          SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_CERTIFICATE_BASE64) { throw "The Windows signing certificate is missing" }
+          $pfx = Join-Path $env:RUNNER_TEMP 'crest-windows/signing.pfx'
+          try {
+            [IO.Directory]::CreateDirectory((Split-Path $pfx)) | Out-Null
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE_BASE64))
+            $options = @{}
+            if ($env:SIGNING_CERTIFICATE_PASSWORD) {
+              $options.Password = ConvertTo-SecureString $env:SIGNING_CERTIFICATE_PASSWORD -AsPlainText -Force
+            }
+            $certs = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My @options
+            $cert = @($certs | Where-Object HasPrivateKey)
+            if ($cert.Count -ne 1) { throw "Expected one Authenticode signing key in the PFX" }
+            "CREST_SIGNING_THUMBPRINT=$($cert[0].Thumbprint)" >> $env:GITHUB_ENV
+          } finally {
+            Remove-Item -LiteralPath $pfx -ErrorAction SilentlyContinue
+          }
+
+      - name: Package the signed Windows Setup
+        if: steps.existing.outputs.recovered != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(cygpath -u "$RUNNER_TEMP")/crest-windows"
+          products="$(cygpath -u "$RUNNER_TEMP")/crest-windows-products/Application"
+          name="Installer-${RELEASE_ASSET_BASE}-windows-x64"
+          signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*x64/signtool.exe' | sort | tail -1)"
+          test -n "$signtool"
+          sign_command="\"$(cygpath -w "$signtool")\" sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /sha1 $CREST_SIGNING_THUMBPRINT \$f"
+          python Scripts/package-windows.py \
+            --staged "$products" \
+            --build "$RELEASE_BUILD_NUMBER" \
+            --channel development \
+            --version "$RELEASE_VERSION" \
+            --output "$root/out" \
+            --name "$name" \
+            --sign "$sign_command"
+          (cd "$root/out" && sha256sum "$name.exe" > "Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256")
+          "$signtool" verify /pa /all "$root/out/$name.exe"
+
+      - name: Smoke-test the signed app
+        if: steps.existing.outputs.recovered != 'true'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP/crest-windows/out/Installer-$env:RELEASE_ASSET_BASE-windows-x64.exe"
+          $setup = Start-Process $installer -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup failed with exit code $($setup.ExitCode)" }
+          node Scripts/smoke-windows.mjs
+
+      - name: Remove the Windows signing key
+        if: always() && env.CREST_SIGNING_THUMBPRINT != ''
+        shell: pwsh
+        run: Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:CREST_SIGNING_THUMBPRINT" -DeleteKey
+
+      - name: Archive the signed Windows Setup
+        id: signed
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(cygpath -u "$RUNNER_TEMP")/crest-windows"
+          installer="Installer-${RELEASE_ASSET_BASE}-windows-x64.exe"
+          archive="$(cygpath -u "$RUNNER_TEMP")/crest-windows-signed.tar"
+          tar -cf "$archive" -C "$root/out" "$installer" "Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256"
+          echo "signed_digest=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crest-windows-signed
+          path: ${{ runner.temp }}/crest-windows-signed.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      - name: Remove generated signing data
+        if: always()
+        shell: bash
+        run: |
+          rm -rf \
+            "$(cygpath -u "$RUNNER_TEMP")/crest-windows" \
+            "$(cygpath -u "$RUNNER_TEMP")/crest-windows-products" \
+            "$(cygpath -u "$RUNNER_TEMP")/crest-windows-signed.tar"
+
+  update_sign:
+    name: Sign the Windows update
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    outputs:
+      release_digest: ${{ steps.release.outputs.release_digest }}
+    env:
+      RELEASE_ASSET_BASE: ${{ inputs.asset_base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crest-windows-signed
+          path: ${{ runner.temp }}/crest-windows-signed
+
+      - name: Receive the Authenticode-signed Setup
+        shell: bash
+        env:
+          SIGNED_DIGEST: ${{ needs.sign.outputs.signed_digest }}
+        run: |
+          set -euo pipefail
+          signed="$RUNNER_TEMP/crest-windows-signed/crest-windows-signed.tar"
+          out="$RUNNER_TEMP/crest-windows/out"
+          printf '%s  %s\n' "$SIGNED_DIGEST" "$signed" | sha256sum -c -
+          mkdir -p "$out"
+          tar -xf "$signed" -C "$out"
+
+      - name: Sign the Windows update and archive the release
+        id: release
+        shell: bash
+        env:
+          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/crest-windows"
+          installer="Installer-${RELEASE_ASSET_BASE}-windows-x64.exe"
+          signature="Signature-${RELEASE_ASSET_BASE}-windows-x64.exe.ed25519"
+          archive="$RUNNER_TEMP/crest-windows-release.tar"
+          printf '%s' "$SPARKLE_EDDSA_PRIVATE_KEY" \
+            | python Scripts/windows_update_feed.py sign "$root/out/$installer" --key-file - > "$root/out/$signature"
+          tar -cf "$archive" -C "$root/out" \
+            "$installer" "Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256" "$signature"
+          echo "release_digest=$(sha256sum "$archive" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crest-windows-release
+          path: ${{ runner.temp }}/crest-windows-release.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      - name: Remove generated update-signing data
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/crest-windows" "$RUNNER_TEMP/crest-windows-signed" "$RUNNER_TEMP/crest-windows-release.tar"
+
+  publish:
+    name: Publish for Windows
+    needs: update_sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      RELEASE_ASSET_BASE: ${{ inputs.asset_base }}
+      RELEASE_BUILD_NUMBER: ${{ inputs.build_number }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      RELEASE_VERSION: ${{ inputs.marketing_version }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: crest-windows-release
+          path: ${{ runner.temp }}/crest-windows-release
+
+      - name: Receive the signed Windows release
+        shell: bash
+        env:
+          RELEASE_DIGEST: ${{ needs.update_sign.outputs.release_digest }}
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/crest-windows-release/crest-windows-release.tar"
+          out="$RUNNER_TEMP/crest-windows/out"
+          printf '%s  %s\n' "$RELEASE_DIGEST" "$release" | sha256sum -c -
+          mkdir -p "$out"
+          tar -xf "$release" -C "$out"
 
       - name: Stage Setup and checksum on the Windows prerelease
-        if: steps.feed.outputs.publish == 'true'
         id: release
         shell: bash
         env:
@@ -78,7 +391,7 @@ jobs:
           PREVIOUS_COMMIT: ${{ inputs.previous_commit }}
         run: |
           set -euo pipefail
-          out="$(cygpath -u "$RUNNER_TEMP")/crest-windows/out"
+          out="$RUNNER_TEMP/crest-windows/out"
           installer="Installer-${RELEASE_ASSET_BASE}-windows-x64.exe"
           checksum="Checksum-${RELEASE_ASSET_BASE}-windows-x64.exe.sha256"
           release_info() {
@@ -138,12 +451,10 @@ jobs:
           gh release edit "$RELEASE_TAG" --draft=false --latest=false
 
       - name: Publish the signed Windows feed
-        if: steps.feed.outputs.publish == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_CHANNEL: development
-          SPARKLE_EDDSA_PRIVATE_KEY: ${{ secrets.SPARKLE_EDDSA_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           retry_github() {
@@ -157,9 +468,10 @@ jobs:
             done
           }
           installer_name="Installer-${RELEASE_ASSET_BASE}-windows-x64.exe"
-          installer="$(cygpath -u "$RUNNER_TEMP")/crest-windows/out/$installer_name"
+          installer="$RUNNER_TEMP/crest-windows/out/$installer_name"
+          signature="$RUNNER_TEMP/crest-windows/out/Signature-${RELEASE_ASSET_BASE}-windows-x64.exe.ed25519"
           feed=appcast-development-windows.xml
-          updates="$(cygpath -u "$RUNNER_TEMP")/crest-windows/updates"
+          updates="$RUNNER_TEMP/crest-windows/updates"
           # Check the public tag before offering any installer through the feed.
           test "$(git ls-remote origin "refs/tags/$RELEASE_TAG" | cut -f1)" = "$SOURCE_SHA"
           git init --initial-branch=updates "$updates"
@@ -179,8 +491,8 @@ jobs:
                 --source-sha "$SOURCE_SHA" --build-number "$RELEASE_BUILD_NUMBER")" || return 1
               if [[ "$current" != true ]]; then return 0; fi
             fi
-            printf '%s' "$SPARKLE_EDDSA_PRIVATE_KEY" | python Scripts/windows_update_feed.py publish "$installer" \
-              --key-file - \
+            python Scripts/windows_update_feed.py publish "$installer" \
+              --signature-file "$signature" \
               --feed "$updates/$feed" \
               --output "$updates/$feed" \
               --version "$RELEASE_VERSION" \
@@ -204,4 +516,4 @@ jobs:
       - name: Remove generated release data
         if: always()
         shell: bash
-        run: rm -rf "$(cygpath -u "$RUNNER_TEMP")/crest-windows"
+        run: rm -rf "$RUNNER_TEMP/crest-windows" "$RUNNER_TEMP/crest-windows-release"

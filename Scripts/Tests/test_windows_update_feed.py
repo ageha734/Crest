@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ElementTree
+from unittest import mock
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "Scripts"))
@@ -86,6 +87,33 @@ class FeedTests(unittest.TestCase):
             feed.feed_item("0.10.7", 7, "stable", "http://example.invalid/7.exe", 10, "c2lnbmF0dXJl", None, 0)
         # A local build's test serves its own feed from this device.
         feed.feed_item("0.10.8", 8, "stable", "http://127.0.0.1:8765/8.exe", 10, "c2lnbmF0dXJl", None, 0)
+
+    def test_publish_accepts_only_a_matching_detached_signature(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            installer = root / "Setup.exe"
+            signature = root / "Setup.exe.ed25519"
+            output = root / "appcast.xml"
+            installer.write_bytes(MESSAGE)
+            signature.write_text(base64.b64encode(SIGNATURE).decode(), encoding="utf-8")
+            arguments = [
+                "windows_update_feed.py", "publish", str(installer),
+                "--signature-file", str(signature),
+                "--public-key", base64.b64encode(PUBLIC_KEY).decode(),
+                "--output", str(output),
+                "--version", "0.10.9",
+                "--build", "9",
+                "--channel", "development",
+                "--url", "https://example.invalid/Setup.exe",
+            ]
+            with mock.patch.object(sys, "argv", arguments):
+                self.assertEqual(feed.main(), 0)
+            enclosure = ElementTree.parse(output).getroot().find("channel/item/enclosure")
+            self.assertEqual(enclosure.get(f"{{{feed.SPARKLE}}}edSignature"), base64.b64encode(SIGNATURE).decode())
+
+            installer.write_bytes(b"changed")
+            with mock.patch.object(sys, "argv", arguments):
+                self.assertEqual(feed.main(), 1)
 
 
 if __name__ == "__main__":
