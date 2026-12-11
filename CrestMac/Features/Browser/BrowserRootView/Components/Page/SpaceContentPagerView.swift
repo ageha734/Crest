@@ -25,7 +25,8 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
         func glide(from offset: CGFloat, along spring: Spring) {
             guard let pager else { return }
             pager.layer?.glideSublayers(
-                from: offset, along: spring, step: BrowserStagePiece.frameStep(on: pager.window?.screen))
+                from: CGSize(width: 0, height: offset), along: spring,
+                step: BrowserStagePiece.frameStep(on: pager.window?.screen))
         }
     }
 
@@ -336,7 +337,7 @@ final class SpaceContentPagerView<Content: View & Equatable>: NSView {
                     {
                         window?.makeFirstResponder(nil)
                     }
-                    host.hostingView.rootView = root
+                    host.root = root
                     if previous == .inactive, contentPresentation != .inactive {
                         // Admit the destination before moving its first frame
                         // into view, without refreshing roots on progress ticks.

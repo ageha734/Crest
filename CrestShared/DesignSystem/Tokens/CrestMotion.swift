@@ -257,11 +257,12 @@ enum CrestMotion {
     static var spaceManagerGather: Animation { .easeOut(duration: spaceManagerGatherTransition) }
     static var spaceManagerFocus: Animation { .spring(spaceManagerFocusSpring) }
     /// The springs under the Peek scrim's fade, the window chrome's move as
-    /// the address bar changes place and the Space manager's motions, for
-    /// the Mac's stage, which plays them with Core Animation rather than
-    /// SwiftUI.
+    /// the address bar changes place, the Space manager's motions and the
+    /// sidebar strip's slide to the Library, for the Mac's stage, which plays
+    /// them with Core Animation rather than SwiftUI.
     static var quickPeekEntranceSpring: Spring { .smooth(duration: quickPeekEntranceTransition) }
     static var chromeSpring: Spring { .smooth(duration: chromeTransition) }
+    static var spaceSwipeSpring: Spring { .snappy(duration: spaceSwipeTransition, extraBounce: 0) }
     static var spaceBoardDealSpring: Spring { Spring(duration: spaceBoardDealTransition, bounce: 0.12) }
     static var spaceManagerCrossfadeSpring: Spring { .smooth(duration: spaceManagerCrossfadeTransition) }
     static var spaceManagerFocusSpring: Spring { Spring(duration: spaceManagerFocusTransition, bounce: 0.1) }

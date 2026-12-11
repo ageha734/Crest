@@ -123,7 +123,8 @@ final class SpacePagerViewport<Content: View>: NSView, SpacePagerChooser {
         defer { addressBandHeight = band.height }
         guard let before = addressBandHeight, before != band.height, let spring = band.spring else { return }
         layer?.glideSublayers(
-            from: before - band.height, along: spring, step: BrowserStagePiece.frameStep(on: window?.screen))
+            from: CGSize(width: 0, height: before - band.height), along: spring,
+            step: BrowserStagePiece.frameStep(on: window?.screen))
     }
 
     func update(
@@ -942,7 +943,7 @@ final class SpacePagerViewport<Content: View>: NSView, SpacePagerChooser {
             if let host = hosts[key] {
                 let changed = refreshingAll || space.id == id || builtSelections[key] != isSelected
                 if refreshContent && changed || host.hostingView.rootView.assignment != key {
-                    host.hostingView.rootView = makeRoot(space, isSelected)
+                    host.root = makeRoot(space, isSelected)
                     builtSelections[key] = isSelected
                 }
             } else {
