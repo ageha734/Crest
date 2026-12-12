@@ -1,0 +1,363 @@
+import AppKit
+import SwiftUI
+
+/// What the native sidebar list tells the window's reorder state, and what it
+/// does for a lift: where its rows and sections lie, so a lift finds them; how
+/// far it has scrolled, so their frames follow; the scrolling a lift held at
+/// either edge asks for; and the reveal of a tab the window just opened.
+///
+/// Tab rows are registered as runs of one height each, from the list's own
+/// layout, so no row measures itself. A folder or a split measures itself in
+/// the list's content, as it always has.
+@MainActor
+final class SidebarListReorder {
+    // MARK: - Static Variables
+
+    /// Thickness of the bands inside the list that advance it while a lift is
+    /// held at either vertical edge.
+    private static let autoscrollEdgeBand: CGFloat = 56
+    /// Most the list moves in one display frame at the outer edge of a band.
+    private static let autoscrollMaximumStep: CGFloat = 14
+    private static let revealTopMargin = CrestSpacing.small
+    private static let revealBottomMargin: CGFloat = CrestLayout.minimumHitTarget
+    /// How many times a reveal looks for its row, which may not be laid out
+    /// yet: first in the next turn, then while the list draws the way to it.
+    private static let revealAttempts = 6
+    private static let revealFirstWait: Duration = .milliseconds(40)
+    private static let revealRetryWait: Duration = .milliseconds(260)
+    /// How many looks a reveal waits for its row before it moves the list
+    /// toward where the row is estimated to fall.
+    private static let revealEstimateAttempts = 2
+
+    // MARK: - Variables
+
+    weak var list: SidebarListView?
+    private weak var state: BrowserSidebarReorderState?
+    private var space: BrowserSpaceRuntimeAssignment?
+    /// The registry's run for each run of tab rows, by where the run falls
+    /// among the list's runs.
+    private var runIDs: [UUID] = []
+    private var registeredRunCount = 0
+    /// The registry's zone for each section, and the zone it last took.
+    private var zones: [BrowserSidebarReorderSection: (id: UUID, zone: BrowserSidebarReorderZone)] = [:]
+    private var pointerObserverID: UUID?
+    private var pointer = CGPoint.zero
+    private var isDragging = false
+    private var lastOriginY: CGFloat?
+    private lazy var autoscrollClock = BrowserDragAutoscrollClock { [weak self] scale in
+        self?.advanceScroll(scale: scale)
+    }
+    private var takenRevealID: UUID?
+    private var revealing: Task<Void, Never>?
+
+    /// How far the list moves each frame for where the pointer holds the
+    /// lift: toward the start near the top, toward the end near the foot,
+    /// and not at all once the pointer leaves the list for fixed chrome.
+    private var autoscrollStep: CGFloat {
+        guard let viewport = list?.viewportFrame, !viewport.isEmpty, viewport.contains(pointer) else { return 0 }
+        let topDistance = pointer.y - viewport.minY
+        if topDistance < Self.autoscrollEdgeBand {
+            return -Self.autoscrollMaximumStep * (1 - topDistance / Self.autoscrollEdgeBand)
+        }
+        let bottomDistance = viewport.maxY - pointer.y
+        if bottomDistance < Self.autoscrollEdgeBand {
+            return Self.autoscrollMaximumStep * (1 - bottomDistance / Self.autoscrollEdgeBand)
+        }
+        return 0
+    }
+
+    // MARK: - Actions - Registering
+
+    /// Takes the reorder state and Space the list now draws for.
+    func configure() {
+        guard let list, let configuration = list.configuration else { return }
+        let state = configuration.interaction.sidebarReorderState
+        let space = BrowserSpaceRuntimeAssignment(space: configuration.context.space)
+        if state !== self.state || space != self.space {
+            unregister()
+            self.state = state
+            self.space = space
+            state.register(
+                scrollContentOriginProvider: { [weak self] in self?.liveContentOrigin() }, for: list.regionID)
+            registerScrollRegion()
+        }
+    }
+
+    /// Lets the registry go of everything the list registered.
+    func disconnect() {
+        autoscrollClock.stop()
+        stopObservingPointer()
+        revealing?.cancel()
+        unregister()
+        state = nil
+        space = nil
+    }
+
+    func registerScrollRegion() {
+        guard let list, let state, let space, !list.viewportFrame.isEmpty else { return }
+        state.register(scrollRegionFrame: list.viewportFrame, for: list.regionID)
+        if list.drag == nil { reportRows(of: list, in: space) }
+    }
+
+    /// Registers where the list's runs and sections now lie, follows a lift,
+    /// and takes a reveal the window asked for.
+    func didLayOut() {
+        guard let list, let state, let space else { return }
+        // A lift holds what was registered still; rows that make room for it
+        // are where the lift laid them, not where they rest.
+        if list.drag == nil {
+            registerRuns(of: list, in: state, space: space)
+            reportRows(of: list, in: space)
+        }
+        registerZones()
+        followDrag(state.isDragging)
+        takeReveal()
+    }
+
+    /// The list scrolled: a lift's rows move with it.
+    func didScroll() {
+        guard isDragging, let list, let state else { return }
+        let originY = list.scrollView.contentView.bounds.origin.y
+        defer { lastOriginY = originY }
+        guard let lastOriginY, lastOriginY != originY else { return }
+        state.scrollableContentDidMove(in: list.regionID, by: lastOriginY - originY)
+    }
+
+    private func registerRuns(
+        of list: SidebarListView, in state: BrowserSidebarReorderState, space: BrowserSpaceRuntimeAssignment
+    ) {
+        var runs: [BrowserSidebarReorderGeometry.VirtualRowRun] = []
+        var current: (section: BrowserSidebarReorderSection, frame: CGRect, ids: [BrowserSidebarReorderItemID])?
+        func close() {
+            guard let run = current, !run.ids.isEmpty else { return }
+            if runs.count == runIDs.count { runIDs.append(UUID()) }
+            var indexByID: [BrowserSidebarReorderItemID: Int] = [:]
+            for (index, id) in run.ids.enumerated() { indexByID[id] = index }
+            runs.append(
+                BrowserSidebarReorderGeometry.VirtualRowRun(
+                    id: runIDs[runs.count], space: space, section: run.section, scrollRegionID: list.regionID,
+                    frame: run.frame, rowStride: run.frame.height / CGFloat(run.ids.count), itemIDs: run.ids,
+                    itemIndexByID: indexByID, visibleIndices: 0..<run.ids.count))
+            current = nil
+        }
+        for (entry, frame) in list.laidOutEntries {
+            guard let item = entry.item, item.isTabRow, let section = entry.section else {
+                close()
+                continue
+            }
+            if let run = current, run.section == section, abs(run.frame.maxY - frame.minY) < 0.5,
+                abs(run.frame.height / CGFloat(run.ids.count) - frame.height) < 0.5
+            {
+                current?.frame.size.height += frame.height
+                current?.ids.append(item.id)
+            } else {
+                close()
+                current = (section, frame, [item.id])
+            }
+        }
+        close()
+        for run in runs { state.register(virtualRun: run) }
+        for index in runs.count..<max(runs.count, registeredRunCount) {
+            state.removeVirtualRun(for: runIDs[index], in: space)
+        }
+        registeredRunCount = runs.count
+    }
+
+    /// Tells the window where each tab row lies, in global coordinates, as a
+    /// row that measures itself does: a window torn off from another waits
+    /// for its tab's row to put that row under the pointer.
+    private func reportRows(of list: SidebarListView, in space: BrowserSpaceRuntimeAssignment) {
+        guard let windowDrop = list.configuration?.environment.browserSidebarWindowDrop,
+            let origin = liveContentOrigin()
+        else { return }
+        for (entry, frame) in list.laidOutEntries {
+            guard let item = entry.item, item.isTabRow, let section = entry.section else { continue }
+            windowDrop.didMeasureRow(
+                BrowserSidebarReorderRow(
+                    id: item.id, space: space, section: section, frame: frame.offsetBy(dx: origin.x, dy: origin.y),
+                    parentItemID: nil))
+        }
+    }
+
+    /// Registers each section as a drop zone while the list shows the Space
+    /// the person is on, from where it rests, so a lift finds them the moment
+    /// it starts, as it finds the rows; the registry holds those a lift lays
+    /// out anew. A section laid out as before keeps its registration, and
+    /// scrolling moves none, as they lie in the list's content.
+    func registerZones() {
+        guard let list, let state, let configuration = list.configuration else { return }
+        let environment = configuration.environment
+        guard environment.sidebarSpaceIsSelected != false else {
+            removeZones()
+            return
+        }
+        var frames: [BrowserSidebarReorderSection: CGRect] = [:]
+        for (entry, frame) in list.laidOutEntries {
+            guard let section = entry.section else { continue }
+            frames[section] = frames[section].map { $0.union(frame) } ?? frame
+        }
+        for (section, frame) in frames {
+            let zone = BrowserSidebarReorderZone(
+                target: .section(section), frame: frame, supportsTouch: false,
+                space: environment.sidebarSpacePresentation?.assignment)
+            guard zones[section]?.zone != zone else { continue }
+            let id = zones[section]?.id ?? UUID()
+            zones[section] = (id, zone)
+            state.register(
+                zone: zone, for: id, sidebarViewportID: environment.browserSidebarDropViewportID,
+                scrollRegionID: list.regionID, isContentRelative: true)
+        }
+        for (section, registered) in zones where frames[section] == nil {
+            state.removeZone(for: registered.id)
+            zones[section] = nil
+        }
+    }
+
+    private func removeZones() {
+        for registered in zones.values { state?.removeZone(for: registered.id) }
+        zones = [:]
+    }
+
+    private func unregister() {
+        guard let state else { return }
+        if let space {
+            for id in runIDs.prefix(registeredRunCount) { state.removeVirtualRun(for: id, in: space) }
+        }
+        registeredRunCount = 0
+        removeZones()
+        if let list {
+            state.register(scrollContentOriginProvider: nil, for: list.regionID)
+            state.removeScrollRegion(for: list.regionID)
+        }
+    }
+
+    /// Where the top of the list's content lies in the window, in SwiftUI's
+    /// global coordinates, as it has scrolled.
+    private func liveContentOrigin() -> CGPoint? {
+        guard let list, !list.viewportFrame.isEmpty else { return nil }
+        let clip = list.scrollView.contentView.bounds
+        return CGPoint(x: list.viewportFrame.minX - clip.origin.x, y: list.viewportFrame.minY - clip.origin.y)
+    }
+
+    // MARK: - Actions - Autoscrolling
+
+    private func followDrag(_ isDragging: Bool) {
+        guard isDragging != self.isDragging else { return }
+        self.isDragging = isDragging
+        lastOriginY = list?.scrollView.contentView.bounds.origin.y
+        if isDragging, let state {
+            pointer = state.pointer
+            pointerObserverID = state.addPointerObserver { [weak self] pointer in
+                self?.pointer = pointer
+                self?.updateAutoscroll()
+            }
+        } else {
+            stopObservingPointer()
+        }
+        updateAutoscroll()
+    }
+
+    private func stopObservingPointer() {
+        if let pointerObserverID { state?.removePointerObserver(pointerObserverID) }
+        pointerObserverID = nil
+    }
+
+    private func updateAutoscroll() {
+        guard let list, list.window != nil, isDragging, autoscrollStep != 0 else {
+            autoscrollClock.stop()
+            return
+        }
+        autoscrollClock.start(in: list)
+    }
+
+    private func advanceScroll(scale: CGFloat) {
+        guard let list, isDragging, list.scroll(by: autoscrollStep * scale) else {
+            autoscrollClock.stop()
+            return
+        }
+    }
+
+    // MARK: - Actions - Revealing
+
+    /// Brings a tab the window just opened in this Space into view, once,
+    /// unless the person is busy with the list or scrolling it.
+    private func takeReveal() {
+        guard let list, let configuration = list.configuration, let state else { return }
+        let interaction = configuration.interaction
+        let space = configuration.context.space
+        guard let request = interaction.revealRequest, request.spaceID == space.id, !request.isStale,
+            request.id != takenRevealID
+        else { return }
+        takenRevealID = request.id
+        interaction.revealRequest = nil
+        revealing?.cancel()
+        guard !isHeld(by: interaction) else { return }
+        let animates = interaction.tabPreview.isSidebarShown && !configuration.environment.accessibilityReduceMotion
+        let regionID = list.regionID
+        revealing = Task { @MainActor [weak self] in
+            for attempt in 0..<Self.revealAttempts {
+                // The row may have come in this same turn; the list lays it
+                // out and the row registers where it lies on the next.
+                try? await Task.sleep(for: attempt == 0 ? Self.revealFirstWait : Self.revealRetryWait)
+                guard let self, !Task.isCancelled, !isHeld(by: interaction),
+                    let location = request.location(in: space, reorder: state, scrollRegionID: regionID)
+                else { return }
+                switch location {
+                case .placed(let row, let viewport):
+                    reveal(row, in: viewport, animates: animates)
+                    return
+                case .leading(let row, let viewport, let fraction):
+                    // Once the row on the way is in view, the list goes to
+                    // where the row itself falls, so it draws the row.
+                    if !reveal(row, in: viewport, animates: animates) { revealNear(fraction, animates: animates) }
+                case .estimated(let fraction):
+                    guard attempt >= Self.revealEstimateAttempts else { continue }
+                    revealNear(fraction, animates: animates)
+                }
+            }
+        }
+    }
+
+    /// Whether the person is busy with the list in a way a reveal must not
+    /// move it under: scrolling it, dragging from it, naming a folder, or
+    /// typing in a field inside it.
+    private func isHeld(by interaction: BrowserSidebarInteractionState) -> Bool {
+        if list?.isMovedByPerson == true || interaction.sidebarReorderState.hasLiftInFlight
+            || interaction.tabDragState.item != nil
+            || interaction.folderDragState.item != nil || interaction.editingFolderRequest != nil
+        {
+            return true
+        }
+        guard let scrollView = list?.scrollView, let editor = scrollView.window?.firstResponder as? NSTextView,
+            editor.isFieldEditor, let field = editor.delegate as? NSView
+        else { return false }
+        return field.isDescendant(of: scrollView)
+    }
+
+    /// Moves the list only as far as `row`, in global coordinates, needs to
+    /// be in view, and answers whether it had to move.
+    @discardableResult
+    private func reveal(_ row: CGRect, in viewport: CGRect, animates: Bool) -> Bool {
+        guard let list else { return false }
+        let offset = list.scrollView.contentView.bounds.origin.y
+        let below = row.maxY + Self.revealBottomMargin - viewport.maxY
+        let above = viewport.minY + Self.revealTopMargin - row.minY
+        let delta: CGFloat
+        if below > 0.5 {
+            delta = min(below, -above)
+        } else if above > 0.5 {
+            delta = -above
+        } else {
+            return false
+        }
+        list.scroll(to: offset + delta, animates: animates)
+        return true
+    }
+
+    /// Centers the list on `fraction` of the way down its content.
+    private func revealNear(_ fraction: Double, animates: Bool) {
+        guard let list, let content = list.scrollView.documentView else { return }
+        let viewportHeight = list.scrollView.contentView.bounds.height
+        list.scroll(to: content.bounds.height * fraction - viewportHeight / 2, animates: animates)
+    }
+}

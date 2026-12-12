@@ -59,7 +59,6 @@ struct BrowserSidebarSplitGroupRow: View {
                 cancel: clearDeferredActions
             )
         )
-        .keepsSidebarFolderDrawn(hasPendingActions)
     }
 
     /// Whether a rename, an icon choice or a colour choice is under way,

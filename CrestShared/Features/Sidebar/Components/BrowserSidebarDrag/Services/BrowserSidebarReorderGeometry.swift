@@ -36,9 +36,9 @@ final class BrowserSidebarReorderGeometry {
         var isContentRelative = false
     }
 
-    /// Fixed-stride run of tab rows rendered through a recycled slot pool,
-    /// providing exact row geometry and hit targets without per-row geometry
-    /// observers or registration churn while scrolling.
+    /// A run of tab rows of one height that a list lays out itself, giving
+    /// each row's exact geometry and hit target without a geometry observer
+    /// per row or registration churn while scrolling.
     struct VirtualRowRun {
         let id: UUID
         let space: BrowserSpaceRuntimeAssignment
@@ -118,7 +118,7 @@ final class BrowserSidebarReorderGeometry {
     /// departing view never clears a surviving view's disabled state.
     @ObservationIgnored private var disabledSelectionRows:
         [BrowserSpaceRuntimeAssignment: [BrowserSidebarReorderItemID: Set<UUID>]] = [:]
-    /// Fixed-stride recycled tab runs, keyed by Space and run ID.
+    /// Runs of tab rows of one height, keyed by Space and run ID.
     @ObservationIgnored private var virtualRuns: [BrowserSpaceRuntimeAssignment: [UUID: VirtualRowRun]] = [:]
     @ObservationIgnored private var cachedFrozenRows:
         (space: BrowserSpaceRuntimeAssignment, revision: Int, rows: [BrowserSidebarReorderItemID: RegisteredRow])?
@@ -336,7 +336,7 @@ final class BrowserSidebarReorderGeometry {
         rowsRevision &+= 1
     }
 
-    func updateVirtualRunVisibleIndices(
+    private func updateVirtualRunVisibleIndices(
         _ visibleIndices: Range<Int>,
         for id: UUID,
         in space: BrowserSpaceRuntimeAssignment

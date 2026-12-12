@@ -195,15 +195,8 @@ final class BrowserSidebarExactAssignmentTests: XCTestCase {
 
         let rootView = VStack(spacing: 0) {
             Color.clear.frame(height: 100)
-            SpaceSidebarTabListScroll(browser: browser, space: liveSpace) {
+            SidebarListPane(context: listContext, tabListHover: BrowserSidebarTabListHover(), openNewTab: {}) {
                 Color.clear
-            } content: {
-                BrowserSidebarTabList(
-                    context: listContext,
-                    alwaysShowsSavedTabs: true,
-                    showsClearAction: false,
-                    openNewTab: {}
-                )
             }
         }
         .environment(interaction)

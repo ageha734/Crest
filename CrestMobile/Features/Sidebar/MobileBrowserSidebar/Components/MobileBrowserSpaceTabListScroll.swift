@@ -48,8 +48,8 @@ struct MobileBrowserSpaceTabListScroll<Content: View>: View {
                             )
                             .accessibilityHidden(true)
                     }
-                    .coordinateSpace(BrowserSidebarVisibleBand.contentSpace)
-                    .environment(\.browserSidebarScrollContentSpace, BrowserSidebarVisibleBand.contentSpace)
+                    .coordinateSpace(BrowserSidebarReorderSpace.scrollContent)
+                    .environment(\.browserSidebarScrollContentSpace, BrowserSidebarReorderSpace.scrollContent)
                 }
                 .environment(\.browserSidebarScrollRegionID, scrollRegionID)
                 .onScrollGeometryChange(for: CGRect.self) {

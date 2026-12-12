@@ -82,8 +82,13 @@ enum CrestMotion {
     static let colorPopTransition: TimeInterval = 0.3
     /// Applying or removing the persistent visual state of a drag source.
     static let dragSourceTransition: TimeInterval = 0.15
-    /// Shifting neighbouring sidebar rows and gaps to follow a live drag.
-    static let dragReorderTransition: TimeInterval = 0.11
+    /// Shifting neighbouring sidebar rows and gaps to follow a live drag:
+    /// long enough that rows still glide the last of the way once the frame
+    /// that moves them reaches the screen.
+    static let dragReorderTransition: TimeInterval = 0.22
+    /// The sidebar's selection highlight gliding from the row it left to the
+    /// row it took.
+    static let selectionGlideTransition: TimeInterval = 0.2
     /// Aligning a programmatically selected item within a scrolling picker.
     static let scrollAlignmentTransition: TimeInterval = 0.2
     /// A mouse wheel's tick easing a list to where it scrolls. Ticks that come
@@ -206,7 +211,6 @@ enum CrestMotion {
     /// looks and marks it changes.
     static var styleChange: Animation { .easeInOut(duration: styleChangeTransition) }
     static var dragSource: Animation { .snappy(duration: dragSourceTransition) }
-    static var dragReorder: Animation { .snappy(duration: dragReorderTransition, extraBounce: 0) }
     static var scrollAlignment: Animation {
         .snappy(duration: scrollAlignmentTransition, extraBounce: 0)
     }
@@ -263,6 +267,13 @@ enum CrestMotion {
     static var quickPeekEntranceSpring: Spring { .smooth(duration: quickPeekEntranceTransition) }
     static var chromeSpring: Spring { .smooth(duration: chromeTransition) }
     static var spaceSwipeSpring: Spring { .snappy(duration: spaceSwipeTransition, extraBounce: 0) }
+    /// The Mac sidebar list's rows coming, going and moving, and folders
+    /// opening and closing, and rows making room for a lift, which its native
+    /// list plays with Core Animation.
+    static var collectionSpring: Spring { .snappy(duration: collectionTransition) }
+    static var disclosureSpring: Spring { .snappy(duration: disclosureTransition) }
+    static var dragReorderSpring: Spring { .smooth(duration: dragReorderTransition) }
+    static var selectionGlideSpring: Spring { .snappy(duration: selectionGlideTransition) }
     static var spaceBoardDealSpring: Spring { Spring(duration: spaceBoardDealTransition, bounce: 0.12) }
     static var spaceManagerCrossfadeSpring: Spring { .smooth(duration: spaceManagerCrossfadeTransition) }
     static var spaceManagerFocusSpring: Spring { Spring(duration: spaceManagerFocusTransition, bounce: 0.1) }

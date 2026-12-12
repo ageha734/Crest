@@ -18,9 +18,7 @@ import QuartzCore
 /// out once per tick rather than on every frame, and the glide is not held to
 /// the frame rate macOS gives the app's own clock. The list hears how far
 /// behind where it has scrolled a glide draws it, so the rows the glide
-/// passes over stay ready, and a list that keeps only so many rows ready
-/// sets `maximumTrail`: a glide that would fall farther behind moves on to
-/// that distance at once, as AppKit's own steps do.
+/// passes over stay ready.
 ///
 /// Everything else stays AppKit's: trackpad gestures and their momentum, the
 /// scroll bar, a sideways wheel, and every tick while Reduce Motion is on,
@@ -87,14 +85,10 @@ final class BrowserSidebarWheelScroll {
 
     // MARK: - Variables
 
-    var onActivityChange: ((Bool) -> Void)?
     /// Follows how far behind where the list has scrolled a glide draws it,
     /// in the content's coordinates, which run down the list: negative while
     /// it draws rows above, positive below, and zero once it lands.
     var onTrailChange: ((CGFloat) -> Void)?
-    /// How far behind where the list has scrolled a glide may draw it, if the
-    /// list keeps only so many rows ready.
-    var maximumTrail: CGFloat?
     private weak var scrollView: NSScrollView?
     private var monitor: Any?
     private var glide: Glide?
@@ -215,10 +209,8 @@ final class BrowserSidebarWheelScroll {
         let distance = lines * scrollView.verticalLineScroll * (documentView.isFlipped ? -1 : 1)
         let landing = onPixels((glide?.target ?? placed) + distance, in: scrollView)
         let target = reachable(origin: landing, in: clipView)
-        // Where the list shows now, which a glide under way still moves, no
-        // farther behind where it lands than the list keeps rows ready.
-        let shown = glide?.origin(at: time) ?? placed
-        let current = maximumTrail.map { reach in min(max(shown, target - reach), target + reach) } ?? shown
+        // Where the list shows now, which a glide under way still moves.
+        let current = glide?.origin(at: time) ?? placed
         let remaining = target - current
         guard abs(remaining) > 0.5 else {
             // The tick leaves the list where it shows, such as one back the
@@ -261,7 +253,6 @@ final class BrowserSidebarWheelScroll {
         if wasIdle {
             scrollView.flashScrollers()
             watchBounds(of: clipView)
-            onActivityChange?(true)
         }
         scheduleSettling(at: glide.endTime)
         return true
@@ -356,7 +347,6 @@ final class BrowserSidebarWheelScroll {
         stopWatchingBounds()
         guard wasActive else { return }
         onTrailChange?(0)
-        onActivityChange?(false)
     }
 
     // MARK: - Actions - Watching

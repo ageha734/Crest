@@ -134,6 +134,29 @@ class BrowserStagePiece: NSView {
         return animation
     }
 
+    /// A keyframe animation of `keyPath` on `layer` lasting `duration`,
+    /// sampled each `step` with `value` at the time since it began. It
+    /// begins with the frame that first shows it, so a main thread busy
+    /// until that frame delays the motion rather than skipping its start,
+    /// and motions started together begin together, as SwiftUI's own do.
+    static func motion(
+        _ keyPath: String, on layer: CALayer, lasting duration: TimeInterval, step: TimeInterval,
+        value: (TimeInterval) -> Any
+    ) -> CAKeyframeAnimation {
+        let animation = keyframes(keyPath: keyPath, from: 0, to: duration, step: step, on: layer, value: value)
+        animation.beginTime = 0
+        return animation
+    }
+
+    /// How long the motion under `key` on `layer` has run at `time`: none
+    /// while it waits for the frame that first shows it, and nil once it
+    /// has ended.
+    static func elapsed(_ key: String, on layer: CALayer?, at time: TimeInterval) -> TimeInterval? {
+        guard let layer, let animation = layer.animation(forKey: key) else { return nil }
+        guard animation.beginTime > 0 else { return 0 }
+        return max(0, time - layer.convertTime(animation.beginTime, to: nil))
+    }
+
     /// How the piece's layer carries its content at `time`: away from its
     /// frame, grown from the middle of its leading edge.
     private func transform(at time: TimeInterval) -> CATransform3D {

@@ -169,8 +169,14 @@ private struct BrowserSidebarTabRowAppearance: ViewModifier {
     @Binding var isHovering: Bool
     var statusMarks: [BrowserTabStatusMark]? = nil
     @Environment(\.sidebarLayerDepth) private var depth
+    @Environment(\.browserSidebarRowDrawsSelection) private var drawsSelection
+    @Environment(\.browserSidebarRowShowsSelectedInk) private var showsSelectedInk
 
     func body(content: Content) -> some View {
+        // A row whose highlight the list draws reads as selected when the
+        // highlight reaches it, and lets the highlight alone show the press.
+        let readsSelected = drawsSelection ? configuration.isSelected : showsSelectedInk
+        let liesOnHighlight = !drawsSelection && configuration.isSelected
         content
             .background {
                 if statusMarks?.isEmpty != true {
@@ -190,14 +196,16 @@ private struct BrowserSidebarTabRowAppearance: ViewModifier {
                     appearance: BrowserDeviceAppearanceStore.shared.tabs,
                     accent: accent,
                     isPinned: false,
-                    isSelected: configuration.isSelected,
-                    isHovering: isHovering
-                        || (!configuration.isSplitGroupMember
-                            && BrowserSidebarSelection.showsSelected(
-                                .tab(configuration.tab.id), in: configuration.context))
+                    isSelected: readsSelected,
+                    isHovering: !liesOnHighlight
+                        && (isHovering
+                            || (!configuration.isSplitGroupMember
+                                && BrowserSidebarSelection.showsSelected(
+                                    .tab(configuration.tab.id), in: configuration.context))),
+                    drawsSelection: drawsSelection
                 )
             )
-            .modifier(BrowserSelectedTabRowAppearance(isSelected: configuration.isSelected))
+            .modifier(BrowserSelectedTabRowAppearance(isSelected: readsSelected))
     }
 
     private var accent: Color {
@@ -241,6 +249,15 @@ extension EnvironmentValues {
     /// sidebar, as a folder's card draws its tabs, joins it only while the
     /// sidebar shows no row of the same tab, which would otherwise share it.
     @Entry var browserSidebarRowJoinsReorder = true
+
+    /// Whether a tab row draws its own selected surface. The Mac's sidebar
+    /// list glides one highlight between its rows and draws it for them.
+    @Entry var browserSidebarRowDrawsSelection = true
+
+    /// Whether a row whose selected surface the list draws reads as
+    /// selected: the list turns the row's ink as its highlight arrives, so
+    /// the ink and the highlight change together.
+    @Entry var browserSidebarRowShowsSelectedInk = false
 }
 
 private struct BrowserSidebarCurrentTabNestTarget: ViewModifier {
