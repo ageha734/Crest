@@ -17,7 +17,7 @@ permissions:
 # Each run publishes the whole branch as it is, so runs wait their turn
 # rather than cancel one another.
 concurrency:
-  group: crest-update-feeds
+  group: crest-update-feeds-pages
   cancel-in-progress: false
 
 jobs:

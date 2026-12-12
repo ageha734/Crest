@@ -34,7 +34,6 @@ struct BrowserSidebarLoadedContent: View {
     @Environment(\.spacePagerPresentation) private var inheritedPagerPresentation
     @State private var standalonePagerPresentation = SpacePagerPresentation()
     @State private var sidebarBands = SpaceSidebarBands()
-    @State private var pagerSlideOffset: CGFloat = 0
     @State private var libraryFlyout = BrowserSidebarLibraryFlyoutPresentation()
 
     private var spacePagerPresentation: SpacePagerPresentation {
@@ -89,30 +88,18 @@ struct BrowserSidebarLoadedContent: View {
                 .coordinateSpace(.named(SpaceSidebarBands.page))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Keep the native AppKit pager out of per-frame layout resizes when
-            // the address bar moves; glide it on the GPU via `pagerSlideOffset`.
+            // The pager takes its new place at once as the address bar moves,
+            // and glides its pages there itself on Core Animation, so SwiftUI
+            // lays nothing out while they move.
             .transaction(value: addressBarPlacement) { transaction in
                 transaction.animation = nil
             }
-            .offset(y: pagerSlideOffset)
-            .onChange(of: addressBarPlacement) { oldPlacement, newPlacement in
-                guard oldPlacement != newPlacement, !reduceMotion else {
-                    pagerSlideOffset = 0
-                    return
-                }
-                // Slide from the previous chrome bottom to the new one on the GPU.
-                let delta: CGFloat =
-                    newPlacement.showsBarInPageCards
-                    ? BrowserChromeLayout.addressHeight : -BrowserChromeLayout.addressHeight
-                var instant = Transaction()
-                instant.disablesAnimations = true
-                withTransaction(instant) {
-                    pagerSlideOffset = delta
-                }
-                withAnimation(CrestMotion.chrome) {
-                    pagerSlideOffset = 0
-                }
-            }
+            .environment(
+                \.spacePagerAddressBand,
+                SpacePagerAddressBand(
+                    height: addressBarPlacement.showsBarInPageCards ? 0 : BrowserChromeLayout.addressHeight,
+                    spring: reduceMotion ? nil : CrestMotion.chromeSpring)
+            )
             .clipped()
             // The native Space pages clip at their own bounds, so the pager
             // reaches the glow's outset up under the chrome and each page

@@ -93,7 +93,7 @@ class BrowserStagePiece: NSView {
         layer.opacity = Float(shownOpacity(at: .infinity))
         let moving = [x.settlesAt, y.settlesAt, scale.settlesAt].compactMap(\.self).max()
         if let end = moving, end > time {
-            let motion = animation(keyPath: "sublayerTransform", from: time, to: end, step: step, on: layer) {
+            let motion = Self.keyframes(keyPath: "sublayerTransform", from: time, to: end, step: step, on: layer) {
                 NSValue(caTransform3D: self.transform(at: $0))
             }
             layer.add(motion, forKey: Self.motionKey)
@@ -101,7 +101,7 @@ class BrowserStagePiece: NSView {
             layer.removeAnimation(forKey: Self.motionKey)
         }
         if let end = opacity.settlesAt, end > time {
-            let fade = animation(keyPath: "opacity", from: time, to: end, step: step, on: layer) {
+            let fade = Self.keyframes(keyPath: "opacity", from: time, to: end, step: step, on: layer) {
                 NSNumber(value: Float(self.shownOpacity(at: $0)))
             }
             layer.add(fade, forKey: Self.fadeKey)
@@ -110,9 +110,16 @@ class BrowserStagePiece: NSView {
         }
     }
 
-    /// A keyframe animation of `keyPath` from `time` until `end`, sampled
-    /// each `step`, held at its first value until it starts.
-    private func animation(
+    /// The time between two frames on `screen`, the step a piece samples
+    /// its springs at.
+    static func frameStep(on screen: NSScreen?) -> TimeInterval {
+        1 / Double(max(60, screen?.maximumFramesPerSecond ?? 60))
+    }
+
+    /// A keyframe animation of `keyPath` on `layer` from `time` until `end`,
+    /// sampled each `step`, held at its first value until it starts, which
+    /// the render server plays at the display's full rate.
+    static func keyframes(
         keyPath: String, from time: TimeInterval, to end: TimeInterval, step: TimeInterval, on layer: CALayer,
         value: (TimeInterval) -> Any
     ) -> CAKeyframeAnimation {
@@ -125,6 +132,29 @@ class BrowserStagePiece: NSView {
         let rate = Float(1 / step)
         animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate)
         return animation
+    }
+
+    /// A keyframe animation of `keyPath` on `layer` lasting `duration`,
+    /// sampled each `step` with `value` at the time since it began. It
+    /// begins with the frame that first shows it, so a main thread busy
+    /// until that frame delays the motion rather than skipping its start,
+    /// and motions started together begin together, as SwiftUI's own do.
+    static func motion(
+        _ keyPath: String, on layer: CALayer, lasting duration: TimeInterval, step: TimeInterval,
+        value: (TimeInterval) -> Any
+    ) -> CAKeyframeAnimation {
+        let animation = keyframes(keyPath: keyPath, from: 0, to: duration, step: step, on: layer, value: value)
+        animation.beginTime = 0
+        return animation
+    }
+
+    /// How long the motion under `key` on `layer` has run at `time`: none
+    /// while it waits for the frame that first shows it, and nil once it
+    /// has ended.
+    static func elapsed(_ key: String, on layer: CALayer?, at time: TimeInterval) -> TimeInterval? {
+        guard let layer, let animation = layer.animation(forKey: key) else { return nil }
+        guard animation.beginTime > 0 else { return 0 }
+        return max(0, time - layer.convertTime(animation.beginTime, to: nil))
     }
 
     /// How the piece's layer carries its content at `time`: away from its

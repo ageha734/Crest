@@ -77,7 +77,7 @@ struct SpaceSidebarBrowsingContent: View {
             )
         )
 
-        SpaceSidebarTabListScroll(browser: browser, space: space) {
+        SidebarListPane(context: listContext, tabListHover: tabListHover, openNewTab: openNewTab) {
             BrowserSidebarBackgroundInteractionView(
                 editSpace: editSpace,
                 collapseAllFolders: { _ = tabActions.collapseAllFolders() },
@@ -100,15 +100,7 @@ struct SpaceSidebarBrowsingContent: View {
                     openNewTab: openNewTab
                 )
             )
-        } content: {
-            BrowserSidebarTabList(
-                context: listContext,
-                openNewTab: openNewTab
-            )
-            .equatable()
-            .environment(\.browserSidebarTabListHover, tabListHover)
         }
-        .onHover { tabListHover.isHovering = $0 }
         .background {
             BrowserSidebarSelectionReconciler(
                 context: listContext, interaction: sidebarInteraction)

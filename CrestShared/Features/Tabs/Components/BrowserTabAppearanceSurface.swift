@@ -24,6 +24,10 @@ struct BrowserTabAppearanceSurface: ViewModifier {
     let isPinned: Bool
     let isSelected: Bool
     let isHovering: Bool
+    /// Whether the surface draws its selected look itself. A list that glides
+    /// one highlight between its rows draws it under the row instead, and the
+    /// row keeps only what lies on it.
+    var drawsSelection = true
     var selectionEmphasis = false
     /// The corners of a control drawn as a tab is but shaped by its own
     /// container, such as a segment of a picker's well, or nil for a row's.
@@ -51,26 +55,27 @@ struct BrowserTabAppearanceSurface: ViewModifier {
         let fill = isPinned ? BrowserTabAppearance.intensity(appearance.pinFill) : 0
         let hover = isHovering ? BrowserTabAppearance.intensity(appearance.hoverFill) : 0
         let style = isSelected ? appearance.selectedTabStyle : .standard
+        let showsSelection = isSelected && drawsSelection
         content
             .environment(\.browserTabSelectionGround, selectionGround(style: style, fill: fill))
             .modifier(
                 CrestInteractiveSurfaceModifier(
-                    isSelected: isSelected, selectionEmphasis: selectionEmphasis,
+                    isSelected: showsSelection, selectionEmphasis: selectionEmphasis,
                     isHovering: isHovering, cornerRadius: radius, isPressed: false,
                     showsRestingSurface: isPinned,
                     selectedBorderColor: selectedBorder(style: style, showsBorder: showsBorder),
                     selectedBorderWidth: isPinned ? CrestLayout.pinnedAccentBorderWidth : 1,
-                    customSelectedFill: isSelected ? selectedFill(style: style, fill: fill) : nil,
+                    customSelectedFill: showsSelection ? selectedFill(style: style, fill: fill) : nil,
                     // Hover keeps its standard weight; the setting only decides how much of
                     // the accent is in it, from the neutral hover to the accent itself.
                     customHoverFill: hover > 0 && !reduceTransparency
                         ? Color.primary.mix(with: accent, by: hover).opacity(CrestOpacity.hover) : nil,
                     customRestingFill: isPinned && fill > 0 && !reduceTransparency ? accent.opacity(fill * 0.2) : nil,
                     restingBorderColor: showsBorder ? accent : .clear,
-                    selectionPaper: isSelected ? paper(style: style) : nil)
+                    selectionPaper: showsSelection ? paper(style: style) : nil)
             )
             .background {
-                if isSelected, appearance.pinGlow > 0, !reduceTransparency {
+                if showsSelection, appearance.pinGlow > 0, !reduceTransparency {
                     BrowserTabSelectionGlow(
                         cornerRadius: radius,
                         color: accent.opacity(BrowserTabAppearance.intensity(appearance.pinGlow) * 0.6)

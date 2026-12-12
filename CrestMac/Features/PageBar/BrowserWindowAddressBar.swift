@@ -4,9 +4,9 @@ import SwiftUI
 /// bar is on top: the sidebar's own navigation strip and address field, moved
 /// here rather than repeated, with equal room above and below them.
 ///
-/// The sidebar draws the same two controls under the same identities
-/// (``BrowserWindowChromeMorph``) while the address bar is in the sidebar, so
-/// changing placement carries them from one place to the other. A split's
+/// The sidebar draws the same two controls while the address bar is in the
+/// sidebar, and changing placement moves them from one place to the other
+/// (``BrowserWindowChromeMorph``). A split's
 /// cards carry bars of their own instead, so the window hides this one while
 /// its page shows a split. The bar's empty parts move the window, as the
 /// sidebar's strip does.
