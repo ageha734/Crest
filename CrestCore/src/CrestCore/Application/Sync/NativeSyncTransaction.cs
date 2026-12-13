@@ -37,17 +37,11 @@ internal sealed class NativeSyncTransaction : IDisposable {
 
     /// Takes the cloud's word that it saved `uploaded`; see
     /// `NativeSyncJournal.Acknowledge`.
-    internal void Acknowledge(IReadOnlyList<UploadedRecord> uploaded) {
-        Journal = Journal.Acknowledge(uploaded);
-        Journal.ValidateSize();
-    }
+    internal void Acknowledge(IReadOnlyList<UploadedRecord> uploaded) => Journal = Journal.Acknowledge(uploaded).Fitting();
 
     /// Takes `journal`, computed from this transaction's, as the journal it
     /// commits. Throws when the journal outgrows what sync keeps.
-    internal void Adopt(NativeSyncJournal journal) {
-        Journal = journal;
-        Journal.ValidateSize();
-    }
+    internal void Adopt(NativeSyncJournal journal) => Journal = journal.Fitting();
 
     /// Takes `journal`, computed from this transaction's and already checked
     /// against what sync keeps, as the journal it commits.
@@ -58,10 +52,8 @@ internal sealed class NativeSyncTransaction : IDisposable {
     /// emptied instead, and dating tombstones and marks `now` seconds since
     /// 2001.
     internal void Stage(SessionState session, SyncDeletionReason reason,
-        IReadOnlyDictionary<string, SyncDeletionReason> removals, double now, IReadOnlySet<string>? emptied = null) {
-        Journal = Journal.Stage(session, reason, now, removals, emptied);
-        Journal.ValidateSize();
-    }
+        IReadOnlyDictionary<string, SyncDeletionReason> removals, double now, IReadOnlySet<string>? emptied = null) =>
+        Journal = Journal.Stage(session, reason, now, removals, emptied).Fitting();
 
     internal bool Seal() => Owner.Seal(this);
 

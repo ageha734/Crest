@@ -143,6 +143,18 @@ final class BrowserCredentialFormTests: XCTestCase {
         XCTAssertFalse(staleReading)
     }
 
+    func testEachDocumentNamesItsFormsApart() async throws {
+        let html = "<form id='login'><input name='user'><input type='password'></form>"
+        let first = try await inspect("#login", in: credentialBridgeWebView(html: html))
+        let second = try await inspect("#login", in: credentialBridgeWebView(html: html))
+
+        let firstName = try XCTUnwrap(first?["formID"] as? String)
+        let secondName = try XCTUnwrap(second?["formID"] as? String)
+        XCTAssertNotEqual(firstName, secondName)
+        // The longest name the core takes a fill's form by.
+        XCTAssertLessThanOrEqual(firstName.utf8.count, 64)
+    }
+
     private func credentialBridgeWebView(
         html: String,
         receive: @escaping @MainActor (WKScriptMessage) -> Void = { _ in }

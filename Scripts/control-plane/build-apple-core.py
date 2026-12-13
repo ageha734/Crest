@@ -85,7 +85,7 @@ def main():
             return
         # The Swift models and codecs are generated from the same contract
         # records; a stale copy would misread the core, so refuse to build.
-        subprocess.run([dotnet, "run", "--project", "tools/CrestCore.Generator", "--nologo", "--",
+        subprocess.run([dotnet, "run", "--project", "tools/CrestCore.Generator", "--",
                         "--check", "--root", str(repo)], cwd=core, env=environment, check=True)
         if platform == "macosx":
             mac_core.publish(dotnet, output, architectures, environment, cross_checks)

@@ -231,8 +231,8 @@ public static class NativeSyncMaterializer {
 
     private static List<ArchivedTabState> Archive(Guid space, IReadOnlyList<SyncSessionRecord> records, SyncPreferences policy, SpaceState? local,
         IReadOnlyList<TabState> tabs) {
-        if (!policy.HistoryAndArchive) return [.. local?.ArchivedTabs ?? []];
         var active = tabs.Select(tab => tab.Id).ToHashSet();
+        if (!policy.HistoryAndArchive) return [.. (local?.ArchivedTabs ?? []).Where(archived => !active.Contains(archived.Tab.Id))];
         var byId = (local?.ArchivedTabs ?? []).ToDictionary(archived => archived.Tab.Id);
         var localOnly = byId.Values.Where(archived => !Portable(archived.Tab) && !active.Contains(archived.Tab.Id)).ToArray();
         var localOnlyIds = localOnly.Select(archived => archived.Tab.Id).ToHashSet();
@@ -241,8 +241,12 @@ public static class NativeSyncMaterializer {
             .OrderBy(archived => archived.Tab.OrderToken, StringComparer.Ordinal).ThenBy(archived => archived.Id.ToString("D"), StringComparer.Ordinal);
         var result = remote.Select(archived => {
             byId.TryGetValue(archived.Id, out var previous);
+            // A tab this device cleaned up that the person closed elsewhere is
+            // closed here too, or this device would pass the close on as its
+            // cleanup.
+            var kept = previous?.Reason is { IsCleanup: true } && !archived.Reason.IsCleanup ? null : previous?.Reason;
             return new ArchivedTabState(Tab(archived.Tab, previous?.Tab, archived: true), archived.ArchivedAt.Moment,
-                previous?.Reason ?? ArchiveReason.Received(archived.Reason.IsExplicitDeletion));
+                kept ?? ArchiveReason.Received(archived.Reason.IsExplicitDeletion));
         }).ToList();
         var projected = result.Select(archived => archived.Tab.Id).ToHashSet();
         var localTabs = (local?.Tabs ?? []).Where(Portable).ToDictionary(tab => tab.Id);

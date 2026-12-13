@@ -13,6 +13,7 @@ import unittest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 ARCHITECTURE_SCRIPT = REPOSITORY_ROOT / "Scripts" / "check-architecture.py"
 FORMAT_SCRIPT = REPOSITORY_ROOT / "Scripts" / "check-swift-format.sh"
+CACHE_HYGIENE_SCRIPT = REPOSITORY_ROOT / "Scripts" / "validate-cache-hygiene.sh"
 
 def load_architecture_module():
     spec = importlib.util.spec_from_file_location(
@@ -173,6 +174,102 @@ class SwiftFormatGuardTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()
+
+class CacheHygieneTests(unittest.TestCase):
+    CORE_SYMBOLS = "CrestCore.Native.dylib.dSYM"
+    MAC_CORE = "CrestCore/artifacts/mac-core"
+    CORE_RELEASE = "CrestCore/src/CrestCore.Native/bin/Release/net10.0"
+
+    def setUp(self) -> None:
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        # The script resolves its root, and macOS links /var to /private/var.
+        self.root = Path(temporary_directory.name).resolve() / "Crest [copy] one"
+        self.root.mkdir()
+
+    def make_directories(self, *paths: str) -> None:
+        for path in paths:
+            (self.root / path).mkdir(parents=True)
+
+    def rejected(self, root: str | None = None, cwd: Path | None = None) -> set[str]:
+        """The paths, relative to the root, that the check reports."""
+        result = subprocess.run(
+            ["zsh", str(CACHE_HYGIENE_SCRIPT), root or str(self.root)],
+            cwd=cwd, capture_output=True, text=True,
+        )
+        reported = {
+            str(Path(line.strip()).relative_to(self.root))
+            for line in result.stderr.splitlines()[1:]
+        }
+        self.assertEqual(result.returncode, 1 if reported else 0, result.stderr)
+        return reported
+
+    def test_core_debug_symbols_pass_where_the_core_builds(self) -> None:
+        self.make_directories(
+            *(f"{self.MAC_CORE}/publish-{runtime}/{self.CORE_SYMBOLS}"
+              for runtime in ("osx-arm64", "osx-x64")),
+            *(f"{self.MAC_CORE}/intermediates/bin/CrestCore.Native/release_{runtime}/native/{self.CORE_SYMBOLS}"
+              for runtime in ("osx-arm64", "osx-x64")),
+            *(f"{self.CORE_RELEASE}/{runtime}/native/{self.CORE_SYMBOLS}"
+              for runtime in ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64")),
+        )
+
+        self.assertEqual(self.rejected(), set())
+
+    def test_stray_products_are_rejected(self) -> None:
+        stray = {
+            "DerivedData",
+            "build",
+            ".build",
+            ".swiftpm",
+            "Results.xcresult",
+            "CrestMac/Tests.xctestproducts",
+            "out put/Crest.xcarchive",
+            "Crest.ipa",
+            "Crest.app.dSYM",
+            "Debug-Symbols.dSYM.zip",
+            # The core's symbols anywhere but its own build folders.
+            self.CORE_SYMBOLS,
+            f"CrestCore/{self.CORE_SYMBOLS}",
+            f"{self.MAC_CORE}/{self.CORE_SYMBOLS}",
+            f"{self.MAC_CORE}/publish-osx-arm64/extra/{self.CORE_SYMBOLS}",
+            f"{self.CORE_RELEASE}/osx-arm64/extra/native/{self.CORE_SYMBOLS}",
+            f"Copy/{self.MAC_CORE}/publish-osx-arm64/{self.CORE_SYMBOLS}",
+            # Other products inside the core's build folders.
+            f"{self.MAC_CORE}/publish-osx-arm64/Crest.app.dSYM",
+            f"{self.MAC_CORE}/publish-osx-arm64/{self.CORE_SYMBOLS}.zip",
+            f"{self.CORE_RELEASE}/osx-arm64/native/Crest.xcarchive",
+        }
+        self.make_directories(*stray)
+
+        self.assertEqual(self.rejected(), stray)
+        self.assertEqual(self.rejected(".", cwd=self.root), stray)
+        self.assertEqual(self.rejected(f"{self.root}/"), stray)
+
+    def test_only_linked_worktrees_are_skipped(self) -> None:
+        git = ["git", "-c", "user.name=Crest Tests", "-c", "user.email=crest-tests@example.com",
+               "-c", "commit.gpgsign=false"]
+        subprocess.run([*git, "init", "-q"], cwd=self.root, check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "fixture"], cwd=self.root, check=True)
+        worktree = ".claude/worktrees/other work"
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", worktree], cwd=self.root, check=True)
+        self.make_directories(
+            f"{worktree}/Nested/Crest.xcarchive",
+            ".claude/worktrees/leftover/Crest.xcarchive",
+            "Marked/Crest.xcarchive",
+        )
+        (self.root / "Marked/.git").write_text("")
+
+        self.assertEqual(
+            self.rejected(),
+            {".claude/worktrees/leftover/Crest.xcarchive", "Marked/Crest.xcarchive"},
+        )
+
+        # A linked worktree given as the root is checked itself.
+        self.assertEqual(
+            self.rejected(str(self.root / worktree)),
+            {f"{worktree}/Nested/Crest.xcarchive"},
+        )
 
 if __name__ == "__main__":
     unittest.main()

@@ -116,6 +116,7 @@ final class BrowserMacShell {
         BrowserMacDockTile.shared.start(following: application.browser.core)
         let background = application.launchesInBackground
         windows.openLaunchWindows(activation: background ? .background : .key)
+        running?.dockMenu.prepareSpaceIcons()
         menuBar.install()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let window = NSApp.keyWindow

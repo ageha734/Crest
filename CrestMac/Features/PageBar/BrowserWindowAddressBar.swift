@@ -4,9 +4,9 @@ import SwiftUI
 /// bar is on top: the sidebar's own navigation strip and address field, moved
 /// here rather than repeated, with equal room above and below them.
 ///
-/// The sidebar draws the same two controls under the same identities
-/// (``BrowserWindowChromeMorph``) while the address bar is in the sidebar, so
-/// changing placement carries them from one place to the other. A split's
+/// The sidebar draws the same two controls while the address bar is in the
+/// sidebar, and changing placement moves them from one place to the other
+/// (``BrowserWindowChromeMorph``). A split's
 /// cards carry bars of their own instead, so the window hides this one while
 /// its page shows a split. The bar's empty parts move the window, as the
 /// sidebar's strip does.
@@ -21,6 +21,9 @@ struct BrowserWindowAddressBar: View {
     let model: BrowserRootModel
     let space: SpaceModel
     let commandSurfaceNamespace: Namespace.ID
+    /// Whether the bar takes presses now: it shows, and nothing over the page
+    /// has the top of it.
+    let acceptsInput: Bool
 
     @Environment(\.browserWindowCornerRadius) private var windowCornerRadius
     @Environment(\.layoutDirection) private var layoutDirection
@@ -28,6 +31,7 @@ struct BrowserWindowAddressBar: View {
 
     var body: some View {
         let isLocked = model.spaceAccess.isLocked(space)
+        let guardsTitleBarInput = acceptsInput && !isLocked
         HStack(spacing: BrowserPageBarMetrics.pageCard.spacing) {
             if showsSidebarToggle {
                 sidebarToggle
@@ -46,10 +50,25 @@ struct BrowserWindowAddressBar: View {
                 spacing: BrowserPageBarMetrics.pageCard.spacing
             ) {
                 addressFieldSlot
+                    .background {
+                        if guardsTitleBarInput {
+                            BrowserWindowTitleBarControlArea()
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    // The field's area keeps the presses of everything in it.
+                    .environment(\.guardsTitleBarInput, false)
                 BrowserEngineToolbarAccessory(page: model.pages.activePage, space: space, browser: model.browser)
+                    .background {
+                        if guardsTitleBarInput {
+                            BrowserWindowTitleBarControlArea()
+                                .accessibilityHidden(true)
+                        }
+                    }
             }
             .layoutPriority(1)
         }
+        .environment(\.guardsTitleBarInput, guardsTitleBarInput)
         .padding(.leading, insets.leading + Self.horizontalPadding + windowControlsClearance)
         .padding(.trailing, insets.trailing + Self.horizontalPadding)
         .frame(maxWidth: .infinity)
@@ -114,7 +133,6 @@ struct BrowserWindowAddressBar: View {
             horizontalInset: 0
         )
         .modifier(SurfaceToneAppearance())
-        .background { BrowserWindowTitleBarControlArea() }
     }
 
     private var sidebarToggle: some View {

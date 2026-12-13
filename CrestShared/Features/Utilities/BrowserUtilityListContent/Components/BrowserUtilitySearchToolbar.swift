@@ -32,6 +32,8 @@ struct BrowserUtilitySearchToolbar: View {
     @FocusState private var isSearchFocused: Bool
     @State private var isMounted = false
     @State private var hasGrownCrest = false
+    /// How wide a Space's search is for its prompt, once measured.
+    @State private var promptWidth: CGFloat?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -97,14 +99,20 @@ struct BrowserUtilitySearchToolbar: View {
                         }
                     }
                     .accessibilityHidden(true)
-                TextField(prompt, text: $searchText)
+                TextField(prompt, text: $searchText, prompt: Text(verbatim: fittedPrompt))
                     .textFieldStyle(.plain)
                     .font(.callout)
                     // Centred as the address is, on the field rather than
                     // between its controls.
                     .multilineTextAlignment(.center)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        promptWidth = $0
+                    }
                     .padding(.leading, trailingWidth - (metrics.leadingGlyphSlot ?? 0))
                     .labelsHidden()
+                    .accessibilityLabel(prompt)
                     .focused($isSearchFocused)
                 if !searchText.isEmpty {
                     BrowserSidebarAddressClearButton(text: $searchText, font: metrics.clearControlFont)
@@ -143,6 +151,28 @@ struct BrowserUtilitySearchToolbar: View {
     private var prompt: String {
         guard let space else { return String(localized: surface.searchPrompt) }
         return surface.searchPrompt(in: space.name)
+    }
+
+    /// The prompt as the field has room for it, ending with an ellipsis when
+    /// the Space's name makes it too long. A Mac field cuts its prompt partway
+    /// through a letter, and a truncation mode would also keep the text typed
+    /// into it from scrolling.
+    private var fittedPrompt: String {
+        #if os(macOS)
+            guard let promptWidth else { return prompt }
+            let font = NSFont.preferredFont(forTextStyle: .callout)
+            func fits(_ line: String) -> Bool {
+                (line as NSString).size(withAttributes: [.font: font]).width <= promptWidth
+            }
+            guard !fits(prompt) else { return prompt }
+            var kept = prompt
+            while !kept.isEmpty {
+                kept.removeLast()
+                let line = kept.trimmingCharacters(in: .whitespaces) + "…"
+                if fits(line) { return line }
+            }
+        #endif
+        return prompt
     }
 
     /// Only a mounted field may consume pending input; acknowledgement prevents replay on a later mount.

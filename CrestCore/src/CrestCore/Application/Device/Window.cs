@@ -265,9 +265,14 @@ internal sealed class Window {
 
     /// Shows `space`, on the tab the window showed there while it still
     /// exists, else on the Space's fallback tab, one its sidebar shows.
-    public void ShowSpace(SpaceState space) {
+    /// When `ready` names the tabs that show without loading, hold the
+    /// unloaded cards of a focused unloaded tab while the desktop opens
+    /// the Space's Start Page.
+    public void ShowSpace(SpaceState space, IReadOnlySet<Guid>? ready = null) {
         ShownSpaceId = space.Id;
         tabs[space.Id] = Entering(space);
+        if (ready is not null && Tab(space.Id) is { } shown && !ready.Contains(shown))
+            heldUnloaded.UnionWith(Cards(space, shown).TabIds.Where(tabId => !ready.Contains(tabId)));
         Remember(space.Id);
     }
 

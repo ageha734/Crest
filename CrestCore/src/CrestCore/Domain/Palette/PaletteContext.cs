@@ -79,24 +79,9 @@ internal sealed class PaletteContext {
 
     #region Actions - Evidence
 
-    /// What ranking reads of a place whose row `row` shows `title` at `url`,
-    /// for `query`: how well the text matches it, or the page's own
-    /// `pageTitle` behind a name the person gave its tab, and whether it
-    /// starts the title or the address, or for an open or kept tab a name it
-    /// goes by: the site name its title ends with, or its page's own title;
-    /// how much the page was used, when its tab was, whether it is open or
-    /// kept, and what earlier picks add. Null when the text matches neither;
-    /// with nothing typed, as when the person narrowed the palette to a kind,
-    /// every place matches with no text points.
-    public PaletteEvidence? Evidence(PaletteQuery query, PaletteRow row, string title, string? url, DateTimeOffset? lastUsed = null,
-        bool isOpen = false, bool isKept = false, HistoryEntryState? entry = null, string? pageTitle = null, string? precomputedPlace = null) {
-        if (MatchPlace(query, title, url, pageTitle, precomputedPlace, hasPrecomputedPlace: precomputedPlace is not null) is not { } matched)
-            return null;
-        return Evidence(query, row, title, url, matched, lastUsed, isOpen, isKept, entry, pageTitle);
-    }
-
-    /// Evaluates whether `title` / `url` matches `query` without allocating a
-    /// `PaletteRow` or closure.
+    /// Scores the title, address and original page title before allocating a
+    /// row. Returns null when none match. An empty query matches every place
+    /// with zero text points.
     internal PlaceMatch? MatchPlace(PaletteQuery query, string title, string? url, string? pageTitle = null,
         string? precomputedPlace = null, bool hasPrecomputedPlace = false) {
         string? place = hasPrecomputedPlace ? precomputedPlace : (url is null ? null : PaletteMemory.Place(url));
@@ -109,7 +94,8 @@ internal sealed class PaletteContext {
         return score is { } matched ? new(matched, prefixes, prefixesTitle, place) : null;
     }
 
-    /// Builds full ranking evidence for a row that already passed `MatchPlace`.
+    /// Combines the text match with alternate names for open and saved tabs,
+    /// visit history, tab activity and earlier palette choices.
     internal PaletteEvidence Evidence(PaletteQuery query, PaletteRow row, string title, string? url, PlaceMatch matched,
         DateTimeOffset? lastUsed = null, bool isOpen = false, bool isKept = false, HistoryEntryState? entry = null,
         string? pageTitle = null) {

@@ -54,7 +54,7 @@ public sealed record NativeSyncSessionTransition {
         var next = journal;
         if (!replacing && local.DisposableSeedMarker is null)
             next = next.Stage(local, SyncDeletionReason.Superseded, seconds, removals, emptied);
-        next = replacing ? next.Replace(incoming) : next.Merge(incoming);
+        next = replacing ? next.Replace(incoming) : next.Merge(incoming, seconds);
         var records = NativeSyncEvaluator.ReconcileRecords(next.Records).Select(SyncSessionRecord.Read).ToArray();
         // Only accepted explicit Space tombstones authorize erasing a local
         // profile. Cleanup remains pending until that device acknowledges it.

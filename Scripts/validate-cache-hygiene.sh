@@ -7,6 +7,33 @@ if [[ ! -d "$repository_root" ]]; then
   print -u2 "Cache-hygiene root does not exist: $repository_root"
   exit 1
 fi
+repository_root="${repository_root:A}"
+cd "$repository_root"
+
+# The debug symbols NativeAOT leaves beside the core library it links, in the
+# ignored folders mac_core.py and `dotnet publish -c Release` build into.
+is_core_debug_symbols() {
+  [[ -d "$1" && ! -L "$1" ]] || return 1
+  case "$1" in
+    CrestCore/artifacts/mac-core/publish-osx-(arm64|x64)/CrestCore.Native.dylib.dSYM) ;;
+    CrestCore/artifacts/mac-core/intermediates/bin/CrestCore.Native/release_osx-(arm64|x64)/native/CrestCore.Native.dylib.dSYM) ;;
+    CrestCore/src/CrestCore.Native/bin/Release/net<->.<->/(osx-arm64|osx-x64|ios-arm64|iossimulator-arm64)/native/CrestCore.Native.dylib.dSYM) ;;
+    *) return 1 ;;
+  esac
+}
+
+# Whether a linked git worktree below the root holds the path. Its `.git` is a
+# file naming its entry in the repository's `worktrees` folder.
+is_in_nested_worktree() {
+  local directory="${1:h}"
+  while [[ "$directory" != . ]]; do
+    if [[ -f "$directory/.git" && "$(<"$directory/.git")" == "gitdir: "*/worktrees/* ]]; then
+      return 0
+    fi
+    directory="${directory:h}"
+  done
+  return 1
+}
 
 generated_paths=()
 generated_directories=(
@@ -24,10 +51,14 @@ for generated_directory in "${generated_directories[@]}"; do
 done
 
 while IFS= read -r generated_file; do
-  generated_paths+=("$generated_file")
+  generated_file="${generated_file#./}"
+  if is_core_debug_symbols "$generated_file" || is_in_nested_worktree "$generated_file"; then
+    continue
+  fi
+  generated_paths+=("$repository_root/$generated_file")
 done < <(
-  find "$repository_root" \
-    -path "$repository_root/.git" -prune -o \
+  find . \
+    -path ./.git -prune -o \
     \( \
       -name '*.xcresult' -o \
       -name '*.xctestproducts' -o \

@@ -176,6 +176,8 @@ private struct BrowserSidebarReorderRowGeometryObserver: ViewModifier {
     let windowDrop: BrowserSidebarWindowDrop?
     let usesVirtualRowGeometry: Bool
 
+    @Environment(\.browserSidebarSelectionStage) private var selectionStage
+
     @ViewBuilder
     func body(content: Content) -> some View {
         if usesVirtualRowGeometry {
@@ -197,7 +199,7 @@ private struct BrowserSidebarReorderRowGeometryObserver: ViewModifier {
                         frame: frame, parentItemID: parentItemID)
                 } action: { row in
                     guard let row else {
-                        state.removeRow(item.id, owner: identity)
+                        removeRow(item.id)
                         return
                     }
                     // While lifted, this row's reported frame follows the pointer.
@@ -211,14 +213,20 @@ private struct BrowserSidebarReorderRowGeometryObserver: ViewModifier {
                         isContentRelative: scrollContentSpace != nil
                     )
                     windowDrop?.didMeasureRow(globalRow)
+                    selectionStage?.rowDidMove?(item.id)
                 }
                 .onChange(of: item.id) { oldID, _ in
-                    state.removeRow(oldID, owner: identity)
+                    removeRow(oldID)
                 }
                 .onDisappear {
-                    state.removeRow(item.id, owner: identity)
+                    removeRow(item.id)
                 }
         }
+    }
+
+    private func removeRow(_ id: BrowserSidebarReorderItemID) {
+        state.removeRow(id, owner: identity)
+        selectionStage?.rowDidMove?(id)
     }
 }
 

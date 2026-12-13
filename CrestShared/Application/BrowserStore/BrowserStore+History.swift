@@ -38,12 +38,6 @@ extension BrowserStore {
         return sendRecords(ClearHistory(workspaceID: family.workspaceID, spaceID: assignment.spaceID, range: .allTime))
     }
 
-    /// Removes `address` from a Space's history, every visit to it.
-    @discardableResult
-    func removeHistoryAddress(_ address: String, in spaceID: UUID) -> Bool {
-        sendRecords(RemoveHistoryAddress(workspaceID: family.workspaceID, spaceID: spaceID, address: address))
-    }
-
     /// Applies every Space's tab, stored-record and download retention
     /// policies to a session that is already running, rather than only at
     /// launch. Windows share one session, and the core sweeps it at most once

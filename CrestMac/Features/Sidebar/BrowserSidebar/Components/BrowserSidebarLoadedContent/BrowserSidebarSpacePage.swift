@@ -91,7 +91,7 @@ struct BrowserSidebarSpacePage: View {
             spaceAccess: spaceAccess,
             capabilities: capabilities,
             openNewTab: openNewTab,
-            showHistory: chromeActions.presentHistory,
+            showHistory: { actions.presentHistory(BrowserSpaceRuntimeAssignment(space: pageSpace)) },
             commandSurfaceNamespace: commandSurfaceNamespace,
             tabPromotionNamespace: tabPromotionNamespace,
             editSpace: { actions.presentSpaceSettings(BrowserSpaceRuntimeAssignment(space: pageSpace)) },

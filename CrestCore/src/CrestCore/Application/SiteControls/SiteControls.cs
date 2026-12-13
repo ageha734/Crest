@@ -17,7 +17,6 @@ public sealed record SiteControls(Guid WindowId, Guid PageId, bool HasCertificat
         if (SiteControlTarget.VisiblePage(app, WindowId, PageId) is not { } page)
             throw new Rejected(new UnknownPage(PageId));
         var target = SiteControlTarget.Capture(page);
-        var live = page.Live;
         var host = target.Origin is { } site ? SiteControlDisplayText.FromHost(site.Host) : null;
         var title = SiteControlDisplayText.From(page.SiteControlTitle);
         SettingsText heading = !string.IsNullOrEmpty(title) ? new SettingsLiteralText(Text: title)
@@ -33,7 +32,7 @@ public sealed record SiteControls(Guid WindowId, Guid PageId, bool HasCertificat
             Target: target,
             Heading: heading,
             Host: host,
-            Connection: page.SiteConnection(security: live.Security, origin: target.Origin, hasCertificate: HasCertificate),
+            Connection: page.SiteConnection(origin: target.Origin, hasCertificate: HasCertificate),
             Blocking: blocking,
             Permissions: permissions,
             Actions: panel.TopActions,

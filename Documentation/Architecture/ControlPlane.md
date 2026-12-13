@@ -335,6 +335,28 @@ records, merging, ordering, scheduling and the payload codec.
   `Merge`, `Replace`, `Overwrite` and `Acknowledge`. The rules that differ by
   kind of record belong to that kind's `SyncPayloadType`. A failed update
   leaves the records, clock and pending uploads intact.
+- Any device can clean up current tabs, including one that was away and
+  doesn't know which tabs were used or which cleanup the Space now has.
+  `SyncTabCleanups` therefore weighs an arriving cleanup by the merged Space:
+  it takes an open tab only if the Space would have archived it by then, and
+  never one that is pinned or saved. A tab it can't take is written past the
+  deletion, so it opens again on every device. Only the tab's archive record
+  says whether a deletion was a cleanup or a close by the person, which isn't
+  weighed this way. A deletion that arrives first keeps the tab's record
+  beside it for 30 days, on this device only, and is weighed again once the
+  archive record arrives. Closing a tab on a page that never syncs sends no
+  archive record, so a tab this device took back out of the archive outlives
+  three such deletions and then closes. A device's own cleanup keeps the tab's
+  record the same way, with what other devices do to the tab meanwhile. When
+  the Space arrives and had already chosen to keep the tab before the cleanup
+  ran, the device opens the tab again by itself. The person's close of that
+  tab on another device stands over the cleanup, whenever it arrives. A
+  Space's record dates its cleanup choice, so an edit of the Space by a device
+  that missed the choice doesn't undo it, and a tab cleaned up before the
+  choice stays archived. An earlier build's undated choice wins only over an
+  undated starting cleanup of twelve hours, and takes back only the cleanups
+  of the last day. A journal that outgrows its size limit gives up these kept
+  records first.
 - `SyncRecordBody` reads and writes each payload or tombstone in the journal's
   form and in the CloudKit form, keeps the members this build does not know,
   and computes the schema a record needs. Swift's `BrowserCloudRecordCodec` only maps

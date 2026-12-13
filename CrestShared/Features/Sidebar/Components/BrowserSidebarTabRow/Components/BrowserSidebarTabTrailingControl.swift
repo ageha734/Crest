@@ -94,8 +94,7 @@ private struct BrowserSidebarTabCloseButton: View {
 
     var body: some View {
         Button {
-            guard configuration.isCurrentAndUnlocked else { return }
-            configuration.browser.closeTab(
+            configuration.context.closeTab(
                 configuration.tab.id,
                 matching: configuration.assignment
             )
@@ -116,6 +115,14 @@ private struct BrowserSidebarTabCloseButton: View {
         .disabled(!configuration.canClose || !configuration.isAvailableForDisplay)
         .allowsHitTesting(isVisible)
         .accessibilityLabel("Close \(configuration.tab.shownTitle(in: configuration.isLoaded ? core?.state : nil))")
+        #if os(macOS)
+            .modifier(
+                BrowserPlatformTabSelectionControl(
+                    assignment: configuration.assignment,
+                    isEnabled: isVisible && configuration.canClose && configuration.isAvailableForDisplay
+                        && configuration.capabilities.allowsMultiSelection)
+            )
+        #endif
     }
 
     private var metrics: BrowserTabTrailingControlMetrics {

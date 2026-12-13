@@ -147,6 +147,58 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal("http://localhost:3000", Rows(Asking(device, window, "localhost:3000"))[0].Address);
     }
 
+    /// History leaves out a page a tab holds, however either spells its
+    /// address. A saved tab stands for the address it keeps, so the page it
+    /// wandered to still shows, as does a page on the same site.
+    [Fact]
+    public void HistoryNeverRepeatsThePageATabHolds() {
+        var wandered = OpenTab(Guid.NewGuid(), "Quarter Guide", "https://docs.example/elsewhere");
+        wandered["placement"] = "saved";
+        wandered["savedURL"] = "https://docs.example/guide";
+        var (session, space) = PaletteSession([OpenTab(Guid.NewGuid(), "Quarter Plans", "https://www.app.example/plans#top"), wandered],
+            ("http://APP.example/plans", "Quarter Plans Visited", 5, 2, 1),
+            ("https://docs.example/guide#intro", "Quarter Guide Visited", 5, 2, 1),
+            ("https://docs.example/elsewhere", "Quarter Elsewhere", 5, 2, 1),
+            ("https://app.example/plans?year=2", "Quarter Plans Next Year", 5, 2, 1));
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+        var shown = device.Query(Asking(device, window, "quarter")).Groups.SelectMany(group => group.Rows.Select(ranked => ranked.Row))
+            .Where(row => row.Kind == PaletteRowKind.History).Select(row => row.Title).Order();
+
+        Assert.Equal(["Quarter Elsewhere", "Quarter Plans Next Year"], shown);
+    }
+
+    /// A page in history names the tabs whose icon it may wear, one showing
+    /// the page before others on its site, wherever the palette shows it: in
+    /// its section, blended, under its scope, or leading as the top hit or,
+    /// with no top hit, above the search.
+    [Theory]
+    [InlineData("sections", true, false, false, "history")]
+    [InlineData("blended", true, false, false, "results")]
+    [InlineData("sections", true, false, true, "history")]
+    [InlineData("sections", true, true, false, "topHit")]
+    [InlineData("sections", false, true, false, "intent")]
+    public void AHistoryRowNamesTheTabsWhoseIconItMayWearWhereverItShows(string layout, bool showsTopHit, bool leads, bool scoped,
+        string section) {
+        var (sameSite, samePage) = (Guid.NewGuid(), Guid.NewGuid());
+        var wandered = OpenTab(samePage, "Reference", "https://docs.example/elsewhere");
+        wandered["placement"] = "saved";
+        wandered["savedURL"] = "https://docs.example/guide";
+        var (session, space) = PaletteSession([OpenTab(sameSite, "Manual", "https://www.docs.example/manual"), wandered,
+            OpenTab(Guid.NewGuid(), "Other", "https://other.example/")], ("https://docs.example/elsewhere", "Quarter Elsewhere", 5, 2, 1));
+        session["appPreferences"] = new JsonObject {
+            ["palette"] = new JsonObject { ["layout"] = layout, ["showsTopHit"] = showsTopHit, ["prefersSitesOverSearch"] = leads }
+        };
+        using var device = new TestDevice(session);
+        var question = Asking(device, device.Open(space), "quarter");
+        if (scoped) question = question with { Narrowing = new PaletteScopeFilter(PaletteScope.History) };
+        var (shownIn, row) = Assert.Single(device.Query(question).Groups.SelectMany(group => group.Rows.Select(ranked => (group.Section, ranked.Row))),
+            shown => shown.Row.Kind == PaletteRowKind.History);
+
+        Assert.Equal(section, shownIn.Name);
+        Assert.Equal([samePage, sameSite], row.IconTabIds);
+    }
+
     [Fact]
     public void StoredPalettePreferencesNameEveryKindOnceAndKeepWhatTheyCannotRead() {
         var stored = JsonNode.Parse("""

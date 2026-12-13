@@ -127,6 +127,21 @@ The Xcode 27 patterns follow Apple's [TN3211](https://developer.apple.com/docume
 
 An exemption is not precedent for another file: add new debt only with a focused review and a written reason, and prefer removing entries as ownership improves.
 
+## Build-cache hygiene
+
+`Scripts/validate-cache-hygiene.sh` fails when Xcode or Swift build products
+are left in the checkout. It looks for `DerivedData`, `build`, `.build` and
+`.swiftpm` at the root, and for result bundles, test products, archives, `.ipa`
+files and debug symbols anywhere. `Scripts/bootstrap.sh` runs it. Pass a folder
+to check another checkout.
+
+The one product it accepts is the `CrestCore.Native.dylib.dSYM` that NativeAOT
+writes when it links the core, in the exact folders the core's builds use under
+`CrestCore/artifacts/mac-core/` and `CrestCore/src/CrestCore.Native/bin/Release/`.
+When a core build gains another output folder, add that path to the script. The
+script skips linked git worktrees inside the checkout, such as those in
+`.claude/worktrees/`. Run it in each worktree to check that one.
+
 ## Feature organization
 
 Review applies Crest's deliberately small organization contract across `CrestShared`, `CrestMac`, and `CrestMobile`:
@@ -196,4 +211,13 @@ brew install periphery
 Scripts/audit-periphery.sh
 ```
 
-The script scans the WebKit app, the Chromium product and the iOS app across Debug and Release; Periphery builds into its own cache, which you remove when the audit is done. It retains Objective-C-accessible declarations and Codable properties up front. Its remaining findings are evidence only. Before deleting anything, prove references and target membership, run the affected builds and tests, and account for dynamic WebKit, AppKit, delegate, serialization, and preview entry points.
+The script scans the WebKit app, the Chromium product and the iOS app in Debug
+and Release. Debug includes the tests. Release scans the shipping targets alone,
+so it can flag declarations used only by tests. Each build has its own temporary
+index to keep results separate across checkouts. The script removes the build
+directory after each scan and on early exit.
+
+The audit retains Objective-C-accessible declarations and Codable properties.
+Treat the remaining findings as leads. Before deleting code, verify references
+and target membership, run the affected builds and tests, and account for
+dynamic WebKit, AppKit, delegate, serialization and preview entry points.

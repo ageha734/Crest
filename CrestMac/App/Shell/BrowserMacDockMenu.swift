@@ -25,6 +25,12 @@ final class BrowserMacDockMenu: NSObject {
         let windowID: UUID?
     }
 
+    // MARK: - Static Variables
+
+    /// The pause before each Space's icon the launch draws for the menu, which
+    /// leaves the frames between them free.
+    private static let iconPreparationPause: Duration = .milliseconds(50)
+
     // MARK: - Variables
 
     private unowned let application: BrowserMacApplication
@@ -64,6 +70,23 @@ final class BrowserMacDockMenu: NSObject {
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// Draws each Space's icon for the menu ahead of time, one at a time as
+    /// the launch goes on, so no frame waits on more than one. macOS builds
+    /// this menu when it first saves the windows' state, which the first drag
+    /// can set off, and drawing every Space's icon then held the main thread
+    /// for a tenth of a second in the middle of that drag.
+    func prepareSpaceIcons() {
+        guard let content = try? application.browser.core.query(DockMenu(windowIDs: application.stackedWindowIDs))
+        else { return }
+        let spaces = content.spaces.map { BrowserSpaceIdentity(dockSpace: $0) }
+        Task {
+            for space in spaces {
+                try? await Task.sleep(for: Self.iconPreparationPause)
+                _ = BrowserSpaceSymbolArtworkRenderer.shared.menuImage(for: space)
+            }
+        }
     }
 
     /// Opens a blank Quick Window in the Space of the window the core names

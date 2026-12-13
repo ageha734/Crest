@@ -97,8 +97,7 @@ struct BrowserSidebar<Content: View>: View {
             chromeActions: chromeActions,
             selectSpace: selectSpace,
             confirmClearHistory: confirmClearHistory(for:),
-            dismissUtilityOnBlankSpace: dismissUtilityOnBlankSpace,
-            toggleUtilitySwitcher: toggleUtilitySwitcher
+            dismissUtilityOnBlankSpace: dismissUtilityOnBlankSpace
         )
     }
 
@@ -106,20 +105,8 @@ struct BrowserSidebar<Content: View>: View {
         utilityCoordinator.selectedDownloads.map(\.id)
     }
 
-    private var newUtilityDownloads: [DownloadState] {
-        guard let profileID = browser.shownSpace?.profileID else { return [] }
-        return pageAccess.downloadCenter.unacknowledgedItems(for: profileID)
-    }
-
     private func dismissUtilityOnBlankSpace() {
         utilityPresentation.handleInteraction(.sidebarBlankSpace)
-    }
-
-    private func toggleUtilitySwitcher() {
-        utilityPresentation.toggleSwitcher(
-            for: browser.shownSpace?.id,
-            hasNewDownloads: !newUtilityDownloads.isEmpty
-        )
     }
 
     private func confirmClearHistory(for space: SpaceModel) {

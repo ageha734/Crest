@@ -55,6 +55,7 @@ internal sealed class SyncWireField {
     public static readonly SyncWireField SeparatesPinnedTabsModifiedAt =
         new(StoredSessionCodec.Key.SeparatesPinnedTabsModifiedAt, Kinds.Timestamp);
     public static readonly SyncWireField ProtectionModifiedAt = new(StoredSessionCodec.Key.ProtectionModifiedAt, Kinds.Timestamp);
+    public static readonly SyncWireField CurrentTabCleanupModifiedAt = new(SyncPayload.Key.CurrentTabCleanupModifiedAt, Kinds.Timestamp);
     public static readonly SyncWireField EmptiedAt = new(SyncPayload.Key.EmptiedAt, Kinds.Timestamp);
     public static readonly SyncWireField HeldAt = new(SyncPayload.Key.HeldAt, Kinds.Timestamp);
     public static readonly SyncWireField MadeByTidy = new(StoredSessionCodec.Key.MadeByTidy, Kinds.AddedFlag);
@@ -63,7 +64,8 @@ internal sealed class SyncWireField {
         Id, RawValue, ProfileId, SpaceId, DeviceId, FolderId, ParentId, OrderAnchorTabId, SplitGroupId, LastActivatedAt,
         PositionModifiedAt, TitleModifiedAt, SavedTabsExpansionModifiedAt, CollapseModifiedAt, IconModifiedAt, TintModifiedAt,
         ArchivedAt, DeletedAt, FirstVisitedAt, LastVisitedAt, CredentialsEnabledModifiedAt, AccessPolicyModifiedAt, SharedProfileId,
-        MembershipModifiedAt, SeparatesPinnedTabsModifiedAt, ProtectionModifiedAt, EmptiedAt, HeldAt, MadeByTidy
+        MembershipModifiedAt, SeparatesPinnedTabsModifiedAt, ProtectionModifiedAt, CurrentTabCleanupModifiedAt, EmptiedAt, HeldAt,
+        MadeByTidy
     ];
 
     /// Every member by its key, since every field of every compared record

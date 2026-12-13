@@ -73,6 +73,11 @@ public static class NativeSyncEvaluator {
     internal static TabPlacement Placement(JsonNode payload)
         => TabPlacement.Named(Text(payload, StoredSessionCodec.Key.Placement)) ?? throw new BrowserRuleException(BrowserRule.InvalidSyncPlacement);
 
+    /// Why the tab `archive`, an archived tab's value, holds was archived. A
+    /// reason this build does not know counts as a close.
+    internal static ArchiveReason ArchivedFor(JsonObject archive) =>
+        ArchiveReason.Named(Text(archive, StoredSessionCodec.Key.Reason)) ?? ArchiveReason.Closed;
+
     /// The record `first` and `second`, two versions of one record, resolve
     /// to: the winner's, with the fields each side last changed, and each
     /// field a later build added that only the other holds, since a copy an
@@ -99,23 +104,26 @@ public static class NativeSyncEvaluator {
 
     /// `records` reconciled without cloning, for read-only materialization.
     internal static IReadOnlyList<JsonObject> ReconcileRecords(IEnumerable<JsonObject> records) {
-        var byId = new Dictionary<string, SyncJournalRecord>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         foreach (var node in records) {
             var record = new SyncJournalRecord(node);
             _ = Stamp(record);
-            byId[record.Name] = record;
+            byId[record.Name] = node;
         }
         var tabs = SyncPayloadType.Tab;
-        foreach (var tab in byId.Values.Where(r => r.KindName == tabs.Kind.Name && PayloadValue(r) is not null).ToArray()) {
+        var cleanups = new SyncTabCleanups(byId);
+        foreach (var tab in byId.Values.Select(node => new SyncJournalRecord(node))
+            .Where(r => r.KindName == tabs.Kind.Name && PayloadValue(r) is not null).ToArray()) {
             string archiveName = tabs.Counterpart!.Kind.RecordName(tab.Id);
-            if (!byId.TryGetValue(archiveName, out var archiveRecord) || PayloadValue(archiveRecord) is not { } archive) continue;
-            var payload = PayloadValue(tab)!;
-            bool active = Placement(payload).KeepsTabOverArchive(Date(payload, StoredSessionCodec.Key.LastActivatedAt)!.Value,
-                tab.Version, ArchiveReason.Named(Text(archive, StoredSessionCodec.Key.Reason)) ?? ArchiveReason.Closed,
-                Date(archive, StoredSessionCodec.Key.ArchivedAt)!.Value, archiveRecord.Version);
+            if (!byId.TryGetValue(archiveName, out var archived) || PayloadValue(new(archived)) is not { } archive) continue;
+            // A tab written past a deletion that came first was last edited
+            // before it.
+            bool active = SyncTabCleanups.Section(PayloadValue(tab)!, archive).KeepsTabOverArchive(cleanups.KeptUntil(tab, archive),
+                (tab.BeforeDeletion ?? tab).Version, ArchivedFor(archive), Date(archive, StoredSessionCodec.Key.ArchivedAt)!.Value,
+                new SyncJournalRecord(archived).Version);
             byId.Remove(active ? archiveName : tab.Name);
         }
-        return [.. byId.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value.Json)];
+        return [.. byId.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value)];
     }
 
     #endregion

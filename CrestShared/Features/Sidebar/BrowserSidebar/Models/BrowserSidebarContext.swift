@@ -36,9 +36,6 @@ struct BrowserSidebarContext {
     /// Moves the selection, and whatever page presentation follows from it.
     let selectSpace: (UUID) -> Void
 
-    /// Tells the root that the pager came to rest on a Space, which is what
-    /// releases a deferred page selection.
-
     /// Asks for the clear-history confirmation for one Space. The root refuses
     /// unless that Space is still the selected, unlocked one.
     let confirmClearHistory: (SpaceModel) -> Void
@@ -46,8 +43,4 @@ struct BrowserSidebarContext {
     /// Dismisses an open utility surface because the reader tapped the sidebar
     /// itself rather than anything in it.
     let dismissUtilityOnBlankSpace: () -> Void
-
-    /// Opens or closes the archive, history, and downloads switcher, landing on
-    /// downloads when some have not been looked at yet.
-    let toggleUtilitySwitcher: () -> Void
 }

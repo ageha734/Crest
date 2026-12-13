@@ -40,9 +40,13 @@ struct BrowserSidebarReorderZoneModifier: ViewModifier {
         // Zones inside a scrolling list are only queried during an active
         // drag lift. Mounting the geometry observer in a conditional background
         // keeps `content`'s structural identity intact while eliminating dozens
-        // of per-scroll-frame AttributeGraph geometry passes when idle.
+        // of per-scroll-frame AttributeGraph geometry passes when idle. A touch
+        // lift is held before it moves, which leaves time to measure. A
+        // pointer's begins with the move that may already end it, so its zones
+        // are measured beforehand, as the rows beside them are.
         let observesZone =
-            contentSpace == nil || (isActive && isSelected != false && state.hasLiftInFlight)
+            contentSpace == nil
+            || (isActive && isSelected != false && (state.hasLiftInFlight || !capabilities.supportsTouch))
         content
             .background {
                 if observesZone {

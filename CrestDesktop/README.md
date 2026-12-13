@@ -52,9 +52,9 @@ Open `http://127.0.0.1:5173`. A frame shows only sites that allow being
 framed; the engine contract, page lifecycle and every core rule are the real
 ones.
 
-After changing a contract record, run `Scripts/control-plane/generate-contracts.sh`
-(or `dotnet run --project CrestCore/tools/CrestCore.Generator`), which writes the
-TypeScript models beside the Swift and C++ ones.
+After changing a contract record, run `Scripts/control-plane/generate-contracts.sh`,
+which writes the TypeScript models beside the Swift and C++ ones. Run it with
+`--check` to verify that they are current without writing anything.
 
 ## Style gates
 

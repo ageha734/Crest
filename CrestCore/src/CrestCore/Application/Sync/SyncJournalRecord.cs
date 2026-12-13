@@ -26,6 +26,15 @@ internal readonly record struct SyncJournalRecord(JsonObject Json) {
         public const string Tombstone = "tombstone";
         public const string Reason = "reason";
         public const string DeletedAt = "deletedAt";
+        /// The record as it stood before a deletion that this device may still
+        /// take back. It stays on this device.
+        public const string BeforeDeletion = "beforeDeletion";
+        /// When this device began to keep `BeforeDeletion`, in seconds since
+        /// 2001.
+        public const string KeptAt = "keptAt";
+        /// On the tombstone of an archive record, how many deletions of its tab
+        /// this device kept the tab past since. It stays on this device.
+        public const string Outlived = "outlivedDeletions";
     }
 
     #endregion
@@ -56,6 +65,19 @@ internal readonly record struct SyncJournalRecord(JsonObject Json) {
 
     /// What the record carries: its tombstone, or its payload.
     public JsonNode? Body => Tombstone ?? Json[Key.Payload];
+
+    /// The record as it stood before a deletion that this device may still take
+    /// back, or null when there is none: a tab's that this device cleaned up,
+    /// or whose deletion arrived ahead of the archive record that says why, and
+    /// the archive record of a tab it opened again.
+    public SyncJournalRecord? BeforeDeletion => Json[Key.BeforeDeletion] is JsonObject before ? new(before) : null;
+
+    /// When this device began to keep `BeforeDeletion`, in seconds since 2001.
+    public double? KeptAt => Json[Key.KeptAt]?.GetValue<double>();
+
+    /// On the tombstone of an archive record, how many deletions of its tab
+    /// that did not say why this device kept the tab past since.
+    public int Outlived => Json[Key.Outlived]?.GetValue<int>() ?? 0;
 
     /// The record by its kind and identity. Throws `BrowserRuleException` for
     /// a kind no client knows.
@@ -91,6 +113,31 @@ internal readonly record struct SyncJournalRecord(JsonObject Json) {
         [record.IsTombstone ? Key.Tombstone : Key.Payload] = body
     };
 
+    /// A copy of the record that keeps `before`, as it stood before its
+    /// deletion, beside it, since `at` in seconds since 2001.
+    public JsonObject Keeping(SyncJournalRecord before, double at) {
+        var result = KeepingNone();
+        result[Key.BeforeDeletion] = before.Json.DeepClone();
+        result[Key.KeptAt] = at;
+        return result;
+    }
+
+    /// A copy of the record that keeps nothing beside it.
+    public JsonObject KeepingNone() {
+        var result = Json.DeepClone().AsObject();
+        result.Remove(Key.BeforeDeletion);
+        result.Remove(Key.KeptAt);
+        return result;
+    }
+
+    /// A copy of the record, an archive record's tombstone, once this device
+    /// kept its tab past one more deletion that did not say why.
+    public JsonObject Outliving() {
+        var result = Json.DeepClone().AsObject();
+        result[Key.Outlived] = Outlived + 1;
+        return result;
+    }
+
     /// `previous`, or a new record when there is none, carrying `payload` at
     /// `version` in place of anything it carried, and keeping every other
     /// member it holds.
@@ -101,6 +148,9 @@ internal readonly record struct SyncJournalRecord(JsonObject Json) {
         result[Key.Payload] = payload.DeepClone();
         result[Key.Version] = version;
         result.Remove(Key.Tombstone);
+        result.Remove(Key.BeforeDeletion);
+        result.Remove(Key.KeptAt);
+        result.Remove(Key.Outlived);
         return result;
     }
 

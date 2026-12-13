@@ -137,6 +137,7 @@ internal sealed partial class Pages(Device device, Engines engines, IClock clock
     internal void Traverse(Page page, Guid entryId, PageTurn turn) {
         if (page.Phase != PagePhase.Live) return;
         if (page.History.Holds(entryId)) {
+            Update(page, turn.Changes, () => page.Request(entryId));
             page.History.Go(entryId);
             turn.Issue(page.Engine, new GoToHistoryEntry(page.Id, entryId));
         } else if (page.History.Returns(entryId)) {
@@ -149,7 +150,10 @@ internal sealed partial class Pages(Device device, Engines engines, IClock clock
     /// Loads the entry `entryId` names afresh on the page's own engine.
     private void LoadAfresh(Page page, Guid entryId, PageTurn turn) {
         PageHistoryEntry? entry = null;
-        Update(page, turn.Changes, () => entry = page.History.Load(entryId));
+        Update(page, turn.Changes, () => {
+            entry = page.History.Load(entryId);
+            page.Request(entryId);
+        });
         turn.Issue(page.Engine, new LoadPage(page.Id, entry!.Url, entry.Id));
     }
 

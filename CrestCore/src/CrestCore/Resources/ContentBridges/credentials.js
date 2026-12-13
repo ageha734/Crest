@@ -25,6 +25,11 @@
   // "Show password" button turns them into text fields.
   const seenPasswords = new WeakSet();
   const seenPasswordReferences = new Set();
+  // This document's own part of every name it gives a form, so no other
+  // document gives a form the same name and a fill finds only the form it
+  // was read from.
+  const documentName = Array.from(
+    crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
   let nextID = 1;
   let pendingSubmission = false;
   let fillingFocus = false;
@@ -159,7 +164,7 @@
   const idFor = (root) => {
     let id = idsByRoot.get(root);
     if (!id) {
-      id = `form-${nextID++}`;
+      id = `form-${documentName}-${nextID++}`;
       idsByRoot.set(root, id);
       observeRoot(root);
     }

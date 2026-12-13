@@ -50,7 +50,6 @@ export class UtilityListModel {
     private readonly session: Session;
     private readonly presentation: UtilityPresentation;
     private readonly space: SpaceState;
-    private readonly downloads: Downloads | null;
     private readonly menus: CoreMenuPresenter;
     /** Whether the list's Space is the one the window shows, not a page beside it that a swipe would bring in. */
     private readonly isShown: () => boolean;
@@ -126,7 +125,6 @@ export class UtilityListModel {
         this.session = session;
         this.presentation = presentation;
         this.space = space;
-        this.downloads = downloads;
         this.menus = menus;
         this.isShown = isShown;
         this.opened = presentation.surface ?? UtilitySurface.archive;

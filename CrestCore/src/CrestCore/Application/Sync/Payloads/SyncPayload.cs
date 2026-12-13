@@ -29,6 +29,9 @@ internal abstract record SyncPayload {
         /// When a device last wrote a folder of the open tabs that had emptied
         /// while it held a tab that syncs there, which shows it again.
         public const string HeldAt = "heldAt";
+        /// When someone last chose when a Space cleans up its open tabs, so an
+        /// edit of the Space by a device that missed the choice keeps it.
+        public const string CurrentTabCleanupModifiedAt = "currentTabCleanupModifiedAt";
         /// Whether a Space offers saved passwords, which the stored session
         /// keeps in its credential preferences.
         public const string CredentialsEnabled = "credentialsEnabled";

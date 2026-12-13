@@ -250,11 +250,13 @@ extension BrowserRootModel {
 // MARK: - Navigation
 
 extension BrowserRootModel {
-    /// Distinguishes Space changes from tab changes.
+    /// Distinguishes Space changes from tab changes, and both from a tab that
+    /// joined the split the window shows.
     var selectionSnapshot: BrowserRootSelectionSnapshot {
         BrowserRootSelectionSnapshot(
             tabID: browser.shownTab?.id,
-            spaceID: browser.selectedSpaceID
+            spaceID: browser.selectedSpaceID,
+            cardIDs: browser.shownCards.map(\.id)
         )
     }
 
@@ -307,6 +309,13 @@ extension BrowserRootModel {
             return
         }
         showAddressAtOnce(browser.shownTab?.url ?? "")
+    }
+
+    /// Loads a tab that joined the split the window shows while the window
+    /// kept its own tab, as one joined in the Space manager does.
+    func synchronizeAfterCardJoined() {
+        guard isPrepared, !selectedSpaceIsLocked, !pages.isPresentingSelection() else { return }
+        pages.select()
     }
 
     func synchronizeAfterLockChange() {

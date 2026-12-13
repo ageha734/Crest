@@ -70,11 +70,6 @@ extension BrowserStore {
         return tabID.flatMap { space.shownTab($0) }
     }
 
-    /// The split the window shows in `space`, or nil for a tab shown alone.
-    func shownSplitGroupID(in space: SpaceModel) -> UUID? {
-        windowModel?.cards(in: space.id)?.splitGroupID
-    }
-
     /// The Space `assignment` names, while this device is not deleting it and
     /// it keeps that profile.
     func spaceModel(matching assignment: BrowserSpaceRuntimeAssignment) -> SpaceModel? {

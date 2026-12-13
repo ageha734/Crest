@@ -58,6 +58,19 @@ Run `Scripts/validate-identity.sh` after product metadata or persistent identifi
 For desktop interface changes, run `npm run typecheck` and `npm run build` in
 `CrestDesktop/ui`, and `dotnet test` for the core it links.
 
+After changing a contract type in `CrestCore`, regenerate the codecs and models
+built from it and commit them with the change.
+
+```sh
+Scripts/control-plane/generate-contracts.sh          # rewrite the stale files
+Scripts/control-plane/generate-contracts.sh --check  # fail when a file is stale, writing nothing
+```
+
+Never edit a generated file by hand. `Scripts/control-plane/lint-dotnet.sh` and
+the Apple builds run the same check. The script works from any directory and
+needs `dotnet` on your `PATH`. If you installed it with `install-dotnet.sh`, add
+`~/.dotnet` to your `PATH` yourself.
+
 For repository-only changes, run `Scripts/check-architecture.py` and
 `Scripts/check-swift-format.sh`; use `--base main` to include committed branch
 changes in the formatting check.

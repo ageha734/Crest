@@ -64,8 +64,8 @@ enum BrowserSidebarSelection {
     /// `item`: the Space the window shows, and the picks the selection holds
     /// in sidebar order. Nil when the selection does not hold the item.
     static func capture(for item: BrowserSelectionItemID, in browser: BrowserStore) -> BrowserCapturedSelection? {
-        guard let items = picks(for: item, in: browser) else { return nil }
-        return capture(items, in: browser)
+        guard let space = browser.shownSpace, let items = picks(for: item, in: browser) else { return nil }
+        return capture(items, in: space, of: browser)
     }
 
     /// Takes the selected roots in the order the visible projection supplies.
@@ -76,10 +76,11 @@ enum BrowserSidebarSelection {
         return items.contains(item) ? items : nil
     }
 
-    /// What `items`, picked in the Space the window shows, hold there, as the
-    /// core previews it.
-    static func capture(_ items: [BrowserSelectionItemID], in browser: BrowserStore) -> BrowserCapturedSelection? {
-        guard let space = browser.spaceModel(browser.selectedSpaceID),
+    /// What `items` of `space` hold there, as the core previews it.
+    static func capture(
+        _ items: [BrowserSelectionItemID], in space: SpaceModel, of browser: BrowserStore
+    ) -> BrowserCapturedSelection? {
+        guard
             let selected = try? browser.core.query(
                 SelectionPreview(
                     workspaceID: browser.family.workspaceID, spaceID: space.id, tabIDs: items.compactMap(\.tabID),

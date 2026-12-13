@@ -120,8 +120,8 @@ struct BrowserSpaceManagerStage: NSViewRepresentable {
         capabilities.opensNewTabs = false
         let createSpace: (() -> Void)? = browser.isTemporaryWorkspace ? nil : { actions.addSpace() }
         let chromeActions = BrowserSidebarChromeActions(
-            presentSpaceSettings: { actions.openSettings(for: $0.spaceID) }, presentHistory: { actions.showHistory() },
-            createSpace: createSpace)
+            presentSpaceSettings: { actions.openSettings(for: $0.spaceID) },
+            presentHistory: { actions.showHistory(of: $0.spaceID) }, createSpace: createSpace)
         let utilityActions = BrowserSidebarUtilityCoordinator(
             browser: browser, pages: model.pages, spaceAccess: model.spaceAccess
         ).actions
@@ -132,7 +132,6 @@ struct BrowserSpaceManagerStage: NSViewRepresentable {
             utilityPresentation: utilityPresentation,
             utilityActions: utilityActions, utilitySearchText: .constant(""),
             utilityFilter: .constant(UtilityFilter.everything), chromeActions: chromeActions,
-            selectSpace: { actions.showSpace($0) }, confirmClearHistory: { _ in }, dismissUtilityOnBlankSpace: {},
-            toggleUtilitySwitcher: {})
+            selectSpace: { actions.showSpace($0) }, confirmClearHistory: { _ in }, dismissUtilityOnBlankSpace: {})
     }
 }
