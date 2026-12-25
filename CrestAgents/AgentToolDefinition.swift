@@ -173,7 +173,7 @@ struct AgentToolDefinition: Sendable {
     static let getNetworkRequest = Self(
         name: "get_network_request", title: "Inspect a network request",
         description:
-            "Describes one network request of a tab: its size, timing and failure, and where the page's engine reports them, its status and headers with cookies and credentials removed. Bodies are never shown.",
+            "Describes one network request of a tab: its size, timing and failure, and where the page's engine reports them, its status, and its standard headers: every other header reads \"(hidden by Crest)\". Bodies are never shown.",
         arguments: [tab, .number("id", "The request's id, from list_network_requests.", required: true)],
         readOnly: true,
         destructive: false, idempotent: true, openWorld: false)
