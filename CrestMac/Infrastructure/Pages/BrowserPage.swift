@@ -1157,9 +1157,24 @@ final class BrowserPage: NSObject {
         if let operation = (pageEngine as? any BrowserPrintingPageEngine)?.printOperation(with: info) {
             return operation
         }
-        guard let document = PDFDocument(data: try await pdfData()),
-            let operation = document.printOperation(for: info, scalingMode: .pageScaleToFit, autoRotate: true)
-        else {
+        guard live.url != nil else { throw BrowserPageExportError.pageUnavailable }
+        guard let shownPDF = try await shownPDFDocument() else {
+            return try Self.printOperation(
+                over: PDFDocument(data: try await enginePage.export(.pdf)), with: info, scaling: .pageScaleToFit)
+        }
+        // A document prints at its own size, as its viewer's print button does, unless the paper would cut it off.
+        let document = PDFDocument(data: shownPDF)
+        let operation = try Self.printOperation(
+            over: document, with: info,
+            scaling: document?.fits(info.paperSize) == true ? .pageScaleNone : .pageScaleDownToFit)
+        operation.printPanel.options.formUnion([.showsPaperSize, .showsOrientation, .showsScaling])
+        return operation
+    }
+
+    private static func printOperation(
+        over document: PDFDocument?, with info: NSPrintInfo, scaling: PDFPrintScalingMode
+    ) throws -> NSPrintOperation {
+        guard let operation = document?.printOperation(for: info, scalingMode: scaling, autoRotate: true) else {
             throw BrowserPageExportError.printUnprepared
         }
         return operation
