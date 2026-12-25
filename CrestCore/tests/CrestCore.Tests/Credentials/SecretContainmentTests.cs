@@ -101,6 +101,7 @@ public sealed class SecretContainmentTests {
             new AutofillProposal(address, card),
             new CardDetails(CardDigits),
             new AddressFill([], 0, address),
+            new AddressLine(address),
             new CardFill([], 0, card),
             new AutofillCapture([], [new(0, CardDigits)]),
             CardNumber.Read(CardDigits)!,

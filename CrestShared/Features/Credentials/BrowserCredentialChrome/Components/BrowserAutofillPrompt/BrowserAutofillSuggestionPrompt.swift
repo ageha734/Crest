@@ -185,9 +185,5 @@ struct BrowserAutofillSuggestionPrompt: View {
 
 extension AddressRecord {
     /// The address on one line: its name, first street line and city.
-    var oneLine: String {
-        let name = [givenName, familyName].filter { !$0.isEmpty }.joined(separator: " ")
-        return [name, streetLines.first ?? "", [postalCode, city].filter { !$0.isEmpty }.joined(separator: " ")]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
+    var oneLine: String { (try? CrestCore.answer(AddressLine(address: self))) ?? "" }
 }

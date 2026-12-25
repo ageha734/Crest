@@ -302,8 +302,9 @@ export class SpaceAppearanceModel extends LookEditor {
 
     /** A crest layer's swatch: its popover where the crest draws the layer, else the step that adds it. */
     public pressLayer(layer: CrestLayerFill, element: HTMLElement): void {
-        if (layer.isDrawn) this.toggleWell(layer, element);
-        else this.openStep(layer.enablingStep);
+        if (layer.isDrawn) return this.toggleWell(layer, element);
+        const step = layer.enablingStep;
+        if (step) this.openStep(step);
     }
 
     /** Closes the color popover open, ending its drag. */

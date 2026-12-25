@@ -219,8 +219,9 @@ internal sealed class ExtensionInstall {
                 Consent is { Question: var question } && question.Name.Length > 0
                     ? PromptLiteral.ExtensionName.Text(question.Name) : ExtensionReviewLabel.Extension.Plain(),
                 context.Space));
-        if (InstalledCount > 1)
-            paragraphs.Add(new PromptWordsWithCountText(ExtensionReviewLabel.AdditionalSpaces, InstalledCount - 1));
+        if (InstalledCount - 1 is > 0 and var additional)
+            paragraphs.Add(new PromptWordsWithCountText(
+                additional == 1 ? ExtensionReviewLabel.OneAdditionalSpace : ExtensionReviewLabel.AdditionalSpaces, additional));
         return new(ExtensionReviewLabel.Installed.Plain(), paragraphs, [Acknowledging(context)], Warns: false);
     }
 
@@ -229,7 +230,8 @@ internal sealed class ExtensionInstall {
     public PromptDisplay Failed(PromptContext context) {
         List<PromptText> paragraphs = Failure is { } failure ? [PromptLiteral.Message.Text(failure.Message)] : [];
         if (InstalledCount > 0)
-            paragraphs.Add(new PromptWordsWithCountText(ExtensionReviewLabel.SpacesBeforeError, InstalledCount));
+            paragraphs.Add(new PromptWordsWithCountText(
+                InstalledCount == 1 ? ExtensionReviewLabel.OneSpaceBeforeError : ExtensionReviewLabel.SpacesBeforeError, InstalledCount));
         var title = context.SpaceName.Length > 0 && Consent is { Question: var question }
             ? Named(question) : ExtensionReviewLabel.InstallExtension.Plain();
         return new(title, paragraphs, [Acknowledging(context)], Warns: true);

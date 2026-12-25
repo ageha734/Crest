@@ -82,9 +82,18 @@ public sealed class ExtensionReviewLabel {
     public static readonly ExtensionReviewLabel VerifiedPackage =
         new(name: "verifiedPackage", text: "Verified Chrome Web Store package");
 
+    /// That one additional Space received the extension.
+    public static readonly ExtensionReviewLabel OneAdditionalSpace =
+        new(name: "oneAdditionalSpace", text: "Installed in %lld additional Space.");
+
+    /// That one Space received the extension before a failure.
+    public static readonly ExtensionReviewLabel OneSpaceBeforeError =
+        new(name: "oneSpaceBeforeError", text: "Installed in %lld Space before this error.");
+
     /// Every label, in wire order.
     public static IReadOnlyList<ExtensionReviewLabel> All { get; } = [AddExtension, InstallIn, NamedSpace, Version, ReviewAccess, ChooseCopies,
-        InstallExtension, Extension, Caution, AccessHeading, NoAccess, Withhold, Downloading, Preparing, Installed, ReadyIn, AdditionalSpaces, SpacesBeforeError, Done, VerifiedPackage];
+        InstallExtension, Extension, Caution, AccessHeading, NoAccess, Withhold, Downloading, Preparing, Installed, ReadyIn, AdditionalSpaces, SpacesBeforeError, Done, VerifiedPackage,
+        OneAdditionalSpace, OneSpaceBeforeError];
 
     #endregion
 

@@ -44,7 +44,8 @@ struct BrowserChromeWebStoreInstallView: View {
                     )
                     .foregroundStyle(CrestColor.success)
                     if model.installedCount > 1 {
-                        Text("Installed in \(model.installedCount - 1) additional Spaces.").font(.callout)
+                        Text("Installed in ^[\(model.installedCount - 1) additional Space](inflect: true).")
+                            .font(.callout)
                     }
                 } else if let question = model.question {
                     VStack(alignment: .leading, spacing: CrestSpacing.medium) {

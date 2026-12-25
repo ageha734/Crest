@@ -56,7 +56,7 @@
         {...{ "aria-description": layer.isDrawn ? layer.drawn?.label.title : layer.hint }}
         aria-expanded={layer.isDrawn ? selected : undefined}
         onclick={(event) => editor.pressLayer(layer, event.currentTarget)}
-        {@attach CommandTooltip.of(() => ({ title: layer.isDrawn ? layer.title : layer.hint }))}
+        {@attach CommandTooltip.of(() => ({ title: (layer.isDrawn ? null : layer.hint) ?? layer.title }))}
     >
         {#if layer.drawn}<FillDot fill={layer.drawn} size={28} ring />{/if}
         <span class="forge-swatch-title">{layer.title}</span>
@@ -91,7 +91,7 @@
             <div class="forge-swatch-group">
                 <h4>Crest</h4>
                 <div class="forge-swatches">
-                    {#each editor.layers as layer (layer)}
+                    {#each editor.layers.filter((layer) => layer.isShown) as layer (layer)}
                         {@render layerSwatch(layer)}
                     {/each}
                 </div>

@@ -24,7 +24,7 @@ public sealed record CrestLayerTitleText(CrestLayer Layer) : StudioText {
 /// What to do to draw a crest layer, `CrestLayer.EnablingHint`.
 [LocalizedSource(nameof(CrestLayer.EnablingHint))]
 public sealed record CrestLayerHintText(CrestLayer Layer) : StudioText {
-    internal override string Text => Layer.EnablingHint;
+    internal override string Text => Layer.EnablingHint ?? "";
 }
 
 /// A Studio caption for a plain-symbol icon, `StudioLabel.Title`.

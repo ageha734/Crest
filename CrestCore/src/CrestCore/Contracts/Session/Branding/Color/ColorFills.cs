@@ -73,9 +73,10 @@ public sealed record BannerOpacity(BannerSetting Setting, double Field, double V
 public sealed record PaintedLook(SpaceBranding Look, SpacePaint Paint);
 
 /// One color layer of a crest as the Studio's stage shows it: its drawn fill, whether the
-/// look draws it, the step that enables it, its caption and its hint.
-public sealed record CrestLayerPaint(CrestLayer Layer, DrawnFill Fill, bool IsDrawn, CrestStudioStep EnablingStep,
-    StudioText Title, StudioText EnablingHint);
+/// look draws it, whether the stage shows it, the step that enables it, its caption and its hint. A
+/// layer no step enables has neither a step nor a hint, and shows only while it is drawn.
+public sealed record CrestLayerPaint(CrestLayer Layer, DrawnFill Fill, bool IsDrawn, bool IsShown,
+    CrestStudioStep? EnablingStep, StudioText Title, StudioText? EnablingHint);
 
 /// What a look has chosen at one of Crest Studio's steps, in a word or two, as a list of the steps shows it.
 public sealed record CrestStepSummary(CrestStudioStep Step, StudioText Summary);

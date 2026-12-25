@@ -50,13 +50,18 @@ export class CrestLayerFill extends EditedFill {
         return this.painted?.isDrawn ?? false;
     }
 
-    /** What to do to draw the layer. */
-    public get hint(): string {
+    /** Whether the stage shows the layer: the crest draws it, or a step adds it. */
+    public get isShown(): boolean {
+        return this.painted?.isShown ?? this.layer.enablingStep !== null;
+    }
+
+    /** What to do to draw the layer, or null where no step adds it. */
+    public get hint(): string | null {
         return this.painted?.enablingHint ?? this.layer.enablingHint;
     }
 
-    /** The step that gives the crest the layer. */
-    public get enablingStep(): CrestStudioStep {
+    /** The step that gives the crest the layer, or null where none does. */
+    public get enablingStep(): CrestStudioStep | null {
         return this.painted?.enablingStep ?? this.layer.enablingStep;
     }
 
