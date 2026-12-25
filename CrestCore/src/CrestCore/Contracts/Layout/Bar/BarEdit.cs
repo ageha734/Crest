@@ -57,12 +57,13 @@ public sealed record PutInAddress(BarPiece Piece, BarAddressEnd End) : BarEdit {
 }
 
 /// `Piece` taken from wherever it stands and put in the column before
-/// `Before`, or at the column's end where that is null.
-public sealed record PutInColumn(BarPiece Piece, BarPiece? Before) : BarEdit {
+/// `Before`, or at the column's end where that is null. It shares the glass
+/// `Glass` says, or where that is null as many as before share each piece.
+public sealed record PutInColumn(BarPiece Piece, BarPiece? Before, BarColumnGlass? Glass = null) : BarEdit {
     internal override BarPiece? Placed => Piece;
 
     internal override BarLayout Applied(BarLayout layout, BarFacts? facts) =>
-        Piece.StaysInRow || Piece == Before ? layout : layout.PuttingInColumn(Piece, Before);
+        Piece.StaysInRow || Piece == Before ? layout : layout.PuttingInColumn(Piece, Before, Glass);
 }
 
 /// `Piece` taken out of the bar and its column. The address stays.

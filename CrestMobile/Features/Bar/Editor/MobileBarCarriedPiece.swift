@@ -66,7 +66,10 @@ struct MobileBarCarriedPiece: View {
             .padding(.horizontal, MobileCompactAddressBarLayout.horizontalPadding)
         } else {
             Image(systemName: carry.piece.symbol)
-                .font(.system(size: MobileBrowserChromeLayout.compactToolbarSymbolSize, weight: .semibold))
+                .font(
+                    carry.spot.place == .column
+                        ? .system(size: MobileSystemColumn.glyph)
+                        : .system(size: MobileBrowserChromeLayout.compactToolbarSymbolSize, weight: .semibold))
         }
     }
 

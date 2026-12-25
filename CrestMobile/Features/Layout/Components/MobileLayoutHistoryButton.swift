@@ -16,10 +16,10 @@ struct MobileLayoutHistoryButton: View {
         if let direction {
             let port = context.navigationPort
             switch form {
-            case .column:
+            case .column where !context.isArranging:
                 MobileHistoryToolbarControl(
                     direction: direction, port: port, ending: MobileLayoutMenuEnding(context: context))
-            case .menu:
+            case .column, .menu:
                 step(direction, port)
             case .row, .bar, .rail, .line:
                 step(direction, port)

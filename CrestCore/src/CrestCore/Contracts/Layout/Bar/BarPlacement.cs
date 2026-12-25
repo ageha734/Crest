@@ -14,7 +14,8 @@ public sealed record BarFacts(double RowWidth, double TextScale = 1, double Spli
 /// the width had no room for, in the order it left; the column shows it where
 /// it has a place. `Unplaced` holds every piece this screen shows nowhere,
 /// which the editor offers. `FreeInRow` and `FreeInColumn` count the places
-/// left for more.
+/// left for more. `ColumnStarts` holds the buttons of the column that begin a
+/// piece of its glass, which the ones after each share.
 public sealed record BarFitted(BarEdge Edge, IReadOnlyList<BarPiece> Before, IReadOnlyList<BarPiece> After, BarPiece? Lead,
     BarPiece? Trail, IReadOnlyList<BarPiece> Column, IReadOnlyList<BarPiece> GaveWay, IReadOnlyList<BarPiece> Unplaced, int FreeInRow,
-    int FreeInColumn);
+    int FreeInColumn, IReadOnlyList<BarPiece> ColumnStarts);

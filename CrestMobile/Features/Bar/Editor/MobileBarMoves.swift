@@ -41,13 +41,28 @@ struct MobileBarMoves {
     var all: [MobileBarMove] { shown.column.contains(piece) ? inColumn : inBar }
 
     private var inColumn: [MobileBarMove] {
-        let steps = steps(in: shown.column) { .putInColumn(PutInColumn(piece: piece, before: $0)) }
-        return upAndDown(steps) + [
+        let steps = steps(in: shown.column) { .putInColumn(PutInColumn(piece: piece, before: $0, glass: nil)) }
+        return upAndDown(steps) + sharing + [
             MobileBarMove(
                 title: "Move to Bar",
                 symbol: shown.edge == .top ? "rectangle.topthird.inset.filled" : "rectangle.bottomthird.inset.filled",
                 edit: shown.freeInRow > 0 ? .addToBar(AddToBar(piece: piece)) : nil),
             removal,
+        ]
+    }
+
+    /// Onto the glass of the button above, and onto glass of its own.
+    private var sharing: [MobileBarMove] {
+        let group = shown.columnGroups.first { $0.contains(piece) } ?? []
+        let next = shown.column.drop { $0 != piece }.dropFirst().first
+        func onto(_ glass: BarColumnGlass) -> BarEdit {
+            .putInColumn(PutInColumn(piece: piece, before: next, glass: glass))
+        }
+        return [
+            MobileBarMove(
+                title: "Group with Button Above", symbol: "rectangle.stack",
+                edit: group.first == piece && shown.column.first != piece ? onto(.above) : nil),
+            MobileBarMove(title: "Separate", symbol: "rectangle.split.1x2", edit: group.count > 1 ? onto(.own) : nil),
         ]
     }
 
@@ -59,7 +74,7 @@ struct MobileBarMoves {
             title: "Move into Address", symbol: BarPiece.address.symbol, edit: addressEnd)
         let toColumn = MobileBarMove(
             title: "Move to Column", symbol: "sidebar.right",
-            edit: shown.freeInColumn > 0 ? .putInColumn(PutInColumn(piece: piece, before: nil)) : nil)
+            edit: shown.freeInColumn > 0 ? .putInColumn(PutInColumn(piece: piece, before: nil, glass: nil)) : nil)
         return alongBar + [intoAddress] + (hasColumn ? [toColumn] : []) + [removal]
     }
 

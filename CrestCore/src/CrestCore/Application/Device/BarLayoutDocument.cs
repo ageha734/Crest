@@ -36,6 +36,7 @@ internal static class BarLayoutDocument {
     private const string LeadKey = "lead";
     private const string TrailKey = "trail";
     private const string ColumnKey = "column";
+    private const string ColumnStartsKey = "columnStarts";
 
     #endregion
 
@@ -55,8 +56,11 @@ internal static class BarLayoutDocument {
             if (revision is not { } kept || Boolean(value[CustomizedKey]) is not { } isCustomized) return null;
             if (!isCustomized) return new(value, BarLayout.Untouched(kept));
             if (Names(value[RowKey]) is not { } row || Names(value[ColumnKey]) is not { } column) return null;
+            var starts = Names(value[ColumnStartsKey]);
+            if (starts is null && value[ColumnStartsKey] is not null) return null;
             var layout = new BarLayout(BarEdge.Named(Text(value[EdgeKey])) ?? BarEdge.Bottom, Known(row), BarPiece.Named(Text(value[LeadKey])),
-                BarPiece.Named(Text(value[TrailKey])), Known(column), IsCustomized: true, IsReadOnly: false, kept);
+                BarPiece.Named(Text(value[TrailKey])), Known(column), IsCustomized: true, IsReadOnly: false, kept,
+                starts is null ? null : Known(starts));
             return new(value, layout.Settled());
         } catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or FormatException) {
             return null;
@@ -85,7 +89,7 @@ internal static class BarLayoutDocument {
         document[RevisionKey] = layout.Revision;
         document[CustomizedKey] = layout.IsCustomized;
         if (!layout.IsCustomized) {
-            foreach (var key in new[] { EdgeKey, RowKey, LeadKey, TrailKey, ColumnKey }) document.Remove(key);
+            foreach (var key in new[] { EdgeKey, RowKey, LeadKey, TrailKey, ColumnKey, ColumnStartsKey }) document.Remove(key);
             return document.ToJsonString();
         }
         document[EdgeKey] = layout.Edge.Name;
@@ -93,6 +97,8 @@ internal static class BarLayoutDocument {
         WriteEnd(document, LeadKey, layout.Lead);
         WriteEnd(document, TrailKey, layout.Trail);
         document[ColumnKey] = Listing(layout.Column, document[ColumnKey]);
+        if (layout.ColumnStarts is { } starts) document[ColumnStartsKey] = Listing(starts, document[ColumnStartsKey]);
+        else document.Remove(ColumnStartsKey);
         return document.ToJsonString();
     }
 

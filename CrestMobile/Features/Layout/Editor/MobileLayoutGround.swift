@@ -7,7 +7,7 @@ import SwiftUI
 /// own sides are the window's left and right whichever way it reads, so its
 /// leading one is the leading edge only where the window reads from the left.
 @MainActor
-struct MobileLayoutGround {
+struct MobileLayoutGround: @MainActor Equatable {
     // MARK: - Static Variables
 
     /// The room the tray leaves at a closed edge, for the button that opens

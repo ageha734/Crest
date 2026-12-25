@@ -27,7 +27,6 @@ struct MobileBarEditorLayer: View {
     @Environment(\.customizeLayout) private var customizeLayout
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
-    @State private var stage: MobileBarStage?
 
     // MARK: - Actions - Drawing
 
@@ -47,13 +46,13 @@ struct MobileBarEditorLayer: View {
             .onGeometryChange(for: MobileBarStage.self) { [layoutDirection] proxy in
                 MobileBarStage(proxy, layoutDirection: layoutDirection)
             } action: {
-                stage = $0
+                bar.editing.stage = $0
             }
             .overlay {
                 CrestBrandTheme.canvas
                     .opacity(Self.veilOpacity)
                     .contentShape(.rect)
-                    .modifier(MobileBarTouches(bar: bar, stage: stage))
+                    .modifier(MobileBarTouches(bar: bar, stage: bar.editing.stage))
                     .ignoresSafeArea()
             }
             .accessibilityHidden(true)
@@ -70,7 +69,7 @@ struct MobileBarEditorLayer: View {
 
     private var panel: some View {
         MobileBarEditorPanel(bar: bar, edge: edge, isWindow: isWindow)
-            .modifier(MobileBarTouches(bar: bar, stage: stage))
+            .modifier(MobileBarTouches(bar: bar, stage: bar.editing.stage))
             .padding(.horizontal, MobileBrowserChromeLayout.compactToolbarHorizontalPadding)
             .padding(
                 edge == .top ? .top : .bottom,

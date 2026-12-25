@@ -40,7 +40,8 @@ internal sealed class BarFit {
     /// What the screen shows, for the app to draw.
     internal BarFitted Fitted => new(shown.Edge, [.. shown.Row.TakeWhile(piece => piece != BarPiece.Address)],
         [.. shown.Row.SkipWhile(piece => piece != BarPiece.Address).Skip(1)], shown.Lead, shown.Trail, shown.Column, gaveWay,
-        [.. BarPiece.All.Where(piece => !shown.Holds(piece))], Math.Max(0, Places - Standing), ColumnRoom - shown.Column.Count);
+        [.. BarPiece.All.Where(piece => !shown.Holds(piece))], Math.Max(0, Places - Standing), ColumnRoom - shown.Column.Count,
+        shown.GlassStarts);
 
     /// How many buttons the column has places for.
     private int ColumnRoom => Math.Clamp(facts.ColumnRoom, 0, BarLayout.MaximumInColumn);

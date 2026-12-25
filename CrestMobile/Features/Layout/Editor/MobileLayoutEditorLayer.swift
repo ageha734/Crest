@@ -109,7 +109,12 @@ struct MobileLayoutEditorLayer: View {
             .mask { Rectangle().frame(width: cover.width, height: cover.height).position(cover.middle) }
             .accessibilityHidden(true)
             .transition(.opacity)
-        surface(ground)
+        if let column = placement.column, !ground.columnRunsAcross {
+            MobileLayoutEditorColumn(column: column, ground: ground, context: context)
+                .transition(.opacity)
+        }
+        MobileLayoutTouches(session: session, ground: ground)
+            .onChange(of: ground, initial: true) { _, ground in session.ground = ground }
         MobileLayoutEditorTray(
             model: model, ground: ground, appearance: browser.core.state.deviceAppearance, space: space
         )
@@ -132,34 +137,6 @@ struct MobileLayoutEditorLayer: View {
             MobileLayoutCarriedPiece(carried: carried, session: session, space: space)
                 .transition(.opacity)
         }
-    }
-
-    /// Takes every touch the tray and the grips don't, so nothing under it
-    /// acts while its window is being arranged. A finger it is given on a
-    /// grabber drags that.
-    private func surface(_ ground: MobileLayoutGround) -> some View {
-        let grips = MobileLayoutPieceGrips(session: session, ground: ground)
-        return Color.clear
-            .contentShape(.rect)
-            .onTapGesture(coordinateSpace: .global) { session.pick(at: ground.reading($0), on: ground) }
-            .gesture(
-                MobileLayoutCarry(
-                    lift: {
-                        let point = ground.reading($0)
-                        if !grips.take(at: point) { session.lift(at: point, on: ground) }
-                    },
-                    move: {
-                        let point = ground.reading($0)
-                        if session.hold == nil { session.carry(to: point) } else { session.pull(to: point) }
-                    },
-                    drop: {
-                        if session.hold == nil { session.drop() } else { session.release(keeps: true) }
-                    },
-                    cancel: {
-                        if session.hold == nil { session.cancel() } else { session.release(keeps: false) }
-                    })
-            )
-            .accessibilityHidden(true)
     }
 }
 

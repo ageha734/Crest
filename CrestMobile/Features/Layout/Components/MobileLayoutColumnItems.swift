@@ -20,13 +20,16 @@ struct MobileLayoutColumnItems: ToolbarContent {
     let placement: ToolbarItemPlacement
     let context: MobileLayoutPieceContext
 
+    @Environment(\.mobileBrowserControlPlacement) private var controlPlacement
     @Environment(\.mobileBrowserCommandContext) private var commands
 
-    /// The pieces that are buttons there, the Spaces as one of them, and each
-    /// shown button of a group on its own but while the group is arranged.
+    /// The pieces that are buttons there, and each shown button of a group on
+    /// its own but while the group is arranged. Down the window's side the
+    /// editor draws them itself while it is open.
     private var buttons: [LayoutPiece] {
-        pieces.flatMap { $0.isGroup && !context.isArranging ? context.shownButtons(of: $0, commands: commands) : [$0] }
-            .filter { $0.standsAsButton || $0.kind == .spaceSelector || $0.kind == .spaceSwitcher }
+        if context.isArranging { return controlPlacement.runsDownSide ? [] : pieces.filter(\.isColumnButton) }
+        return pieces.flatMap { $0.isGroup ? context.shownButtons(of: $0, commands: commands) : [$0] }
+            .filter(\.isColumnButton)
     }
 
     // MARK: - Actions - Drawing
@@ -54,4 +57,12 @@ private struct MobileLayoutColumnButton: View {
             MobileLayoutPieceView(piece: piece, form: .column, context: context)
         }
     }
+}
+
+extension LayoutPiece {
+    // MARK: - Actions - Reading
+
+    /// Whether the system's column shows the piece, as a button: a command, a
+    /// group of them, or the Spaces.
+    var isColumnButton: Bool { standsAsButton || kind == .spaceSelector || kind == .spaceSwitcher }
 }

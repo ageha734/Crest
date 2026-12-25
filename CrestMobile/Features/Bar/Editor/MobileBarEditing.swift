@@ -36,6 +36,8 @@ final class MobileBarEditing {
     // MARK: - Variables
 
     private(set) var isActive = false
+    /// The screen the bar is arranged on, as the editor over the page has it.
+    var stage: MobileBarStage?
     /// The piece a tap selected, which shows a remove badge.
     private(set) var selection: BarPiece?
     /// The bar as the piece being carried would leave it.
@@ -87,11 +89,11 @@ final class MobileBarEditing {
         return carry.fitted.unplaced
     }
 
-    /// Where the selected piece stands in the bar.
+    /// Where the selected piece stands in the bar or its column.
     func selectedFrame(in shown: BarFitted?) -> CGRect? {
         guard let selection, let shown else { return nil }
         let spot = MobileBarSpot(of: selection, in: shown)
-        return spot.place == .bar ? frames[spot] : nil
+        return spot.place == .tray ? nil : frames[spot]
     }
 
     /// Where the selected piece's remove badge takes a touch, or nil for the
@@ -131,7 +133,7 @@ final class MobileBarEditing {
         let ends = [shown.lead, shown.trail].compactMap { $0 }
         let buttons =
             (shown.before + shown.after + ends).map { MobileBarSpot(.bar, $0) }
-            + shown.unplaced.map { MobileBarSpot(.tray, $0) }
+            + shown.column.map { MobileBarSpot(.column, $0) } + shown.unplaced.map { MobileBarSpot(.tray, $0) }
         let nearest =
             buttons
             .compactMap { spot in frames[spot].map { (spot: spot, frame: $0) } }

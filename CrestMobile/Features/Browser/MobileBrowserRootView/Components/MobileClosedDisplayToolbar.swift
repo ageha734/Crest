@@ -15,9 +15,6 @@ struct MobileClosedDisplayToolbar: ToolbarContent {
     /// toolbar keeps what an item first held for as long as the item has the
     /// same identity, so a group is known by its buttons.
     private struct ButtonGroup: Identifiable {
-        /// How many buttons share a piece of glass.
-        static let size = 2
-
         /// Which of the column's groups this is, from the top.
         let place: Int
         let pieces: [BarPiece]
@@ -54,26 +51,22 @@ struct MobileClosedDisplayToolbar: ToolbarContent {
         placement.pageRunsUnderToolbar ? "Dock Toolbar" : "Undock Toolbar"
     }
 
-    /// The column's buttons, as many to a piece of glass as `ButtonGroup` takes.
+    /// The column's buttons, as they share its glass.
     private var groups: [ButtonGroup] {
-        let pieces = context?.fitted.column ?? []
-        return stride(from: 0, to: pieces.count, by: ButtonGroup.size).map { start in
-            ButtonGroup(
-                place: start / ButtonGroup.size, pieces: Array(pieces.dropFirst(start).prefix(ButtonGroup.size)))
-        }
+        (context?.fitted.columnGroups ?? []).enumerated().map { ButtonGroup(place: $0.offset, pieces: $0.element) }
     }
 
-    /// Whether the bar's editor has the column.
+    /// Whether the bar's editor has the column, which draws it itself then.
     private var isEditing: Bool { context?.bar.editing.isActive == true }
 
     var body: some ToolbarContent {
-        if placement.showsPageTools {
+        if placement.showsPageTools, !isEditing {
             ForEach(groups) { group in
                 ToolbarItemGroup(placement: placement.pageControlsPlacement) {
                     if let context {
                         ForEach(group.pieces, id: \.self) { piece in
                             MobileBarToolbarPiece(piece: piece, context: context)
-                                .disabled(pageIsCovered && !isEditing)
+                                .disabled(pageIsCovered)
                         }
                     }
                 }
@@ -82,21 +75,36 @@ struct MobileClosedDisplayToolbar: ToolbarContent {
             }
             ToolbarItem(placement: placement.pageControlsPlacement) {
                 Button(dockTitle, systemImage: isOnRight ? "sidebar.right" : "sidebar.left", action: toggleDock)
-                    .disabled(pageIsCovered || isEditing)
+                    .disabled(pageIsCovered)
                     .accessibilityIdentifier(BrowserMobileAccessibilityID.pageToolsDock)
             }
             .collapsing(at: .navigation)
         }
-        if placement.pageRunsUnderToolbar {
+        if placement.pageRunsUnderToolbar, !isEditing {
             ToolbarItem(placement: placement.pageControlsPlacement) {
                 Button(
                     toggleTitle, systemImage: placement.showsPageTools ? "chevron.up" : "chevron.down", action: toggle
                 )
                 .contentTransition(.symbolEffect(.replace))
-                .disabled(pageIsCovered || isEditing)
+                .disabled(pageIsCovered)
                 .accessibilityIdentifier(BrowserMobileAccessibilityID.pageToolsToggle)
             }
             .collapsing(at: .navigation)
+        }
+    }
+}
+
+extension BarFitted {
+    // MARK: - Actions - Reading
+
+    /// The column's buttons, as they share its glass, from the top.
+    var columnGroups: [[BarPiece]] {
+        column.reduce(into: []) { groups, piece in
+            if groups.isEmpty || columnStarts.contains(piece) {
+                groups.append([piece])
+            } else {
+                groups[groups.count - 1].append(piece)
+            }
         }
     }
 }

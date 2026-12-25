@@ -19,13 +19,10 @@ struct MobileLayoutRemoveBadge: View {
     // MARK: - Actions - Drawing
 
     var body: some View {
-        if session.carried == nil, let place = session.picked, !place.piece.kind.isRequiredByTouch,
-            let frame = ground.frame(among: session.pickedFrames, along: place.edge)
-        {
-            let corner = corner(of: frame)
+        if let place = Self.place(in: session), let corner = Self.corner(in: session, on: ground) {
             badge(of: place.piece)
                 .position(corner)
-                .animation(CrestMotion.dragReorder.unlessReducingMotion(reduceMotion), value: frame)
+                .animation(CrestMotion.dragReorder.unlessReducingMotion(reduceMotion), value: corner)
                 .transition(
                     .scale(scale: CrestMotion.entranceScale, anchor: ground.anchor(at: corner)).combined(with: .opacity)
                 )
@@ -52,11 +49,29 @@ struct MobileLayoutRemoveBadge: View {
             .accessibilityLabel(Text("Remove \(String(localized: MobileLayoutPieceSummary(piece).title))"))
     }
 
+    // MARK: - Actions - Placing
+
+    /// Whether a touch at `point` means the badge.
+    static func isPressed(at point: CGPoint, in session: MobileLayoutEditorSession, on ground: MobileLayoutGround)
+        -> Bool
+    {
+        corner(in: session, on: ground).map {
+            hypot($0.x - point.x, $0.y - point.y) <= CrestLayout.touchHitTarget / 2
+        } ?? false
+    }
+
+    private static func place(in session: MobileLayoutEditorSession) -> MobileLayoutMap.Place? {
+        session.carried == nil ? session.picked.flatMap { $0.piece.kind.isRequiredByTouch ? nil : $0 } : nil
+    }
+
     /// The piece's leading corner, away from the edges that size it: the top
     /// one, or the bottom one of a piece so close to the top of the display
     /// that the system would take the touch.
-    private func corner(of frame: CGRect) -> CGPoint {
-        let (inset, reach) = (Self.diameter / 4, CrestLayout.touchHitTarget / 2)
+    private static func corner(in session: MobileLayoutEditorSession, on ground: MobileLayoutGround) -> CGPoint? {
+        guard let place = place(in: session),
+            let frame = ground.frame(among: session.pickedFrames, along: place.edge)
+        else { return nil }
+        let (inset, reach) = (diameter / 4, CrestLayout.touchHitTarget / 2)
         let top = frame.minY + inset
         return CGPoint(
             x: max(frame.minX + inset, reach),

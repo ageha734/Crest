@@ -42,6 +42,11 @@ struct MobileBarTouches: ViewModifier {
 
     private var tap: some Gesture {
         SpatialTapGesture(coordinateSpace: .global)
-            .onEnded { bar.editing.tap(at: $0.location, on: bar, layoutDirection: layoutDirection) }
+            .onEnded {
+                // The column is laid out from the left whichever way the
+                // language reads, so the stage says which way that is.
+                bar.editing.tap(
+                    at: $0.location, on: bar, layoutDirection: stage?.layoutDirection ?? layoutDirection)
+            }
     }
 }

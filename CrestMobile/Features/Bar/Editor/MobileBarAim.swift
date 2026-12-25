@@ -25,6 +25,12 @@ struct MobileBarAim {
     /// that is over the bar goes before it leaves.
     private static let reach: CGFloat = 12
     private static let hold: CGFloat = 24
+    /// How near another button in the column one from elsewhere shares its
+    /// glass, how far one that shares it goes before it leaves, and how far
+    /// over it one from beside it goes to join.
+    private static let glassReach: CGFloat = 8
+    private static let glassHold: CGFloat = 10
+    private static let glassOverlap: CGFloat = 4
 
     // MARK: - Variables
 
@@ -34,6 +40,13 @@ struct MobileBarAim {
     private let edge: BarEdge
     private let row: [Resting]
     private let column: [Resting]
+    /// The buttons that begin a piece of the column's glass once the carried
+    /// one has left it.
+    private let columnStarts: [BarPiece]
+    /// Whether the carried button shared the glass of the one above it, and of
+    /// the one below, where it was picked up.
+    private let sharesAbove: Bool
+    private let sharesBelow: Bool
     /// All of the row as it was, and the column's strip where there is one.
     private let bar: CGRect
     private let columnStrip: CGRect?
@@ -71,6 +84,10 @@ struct MobileBarAim {
         columnStrip = strip
         // A toolbar of the system's may not say where its buttons are.
         column = resting(fitted.column, in: .column).filter { strip?.intersects($0.frame) == true }
+        columnStarts = fitted.columnGroups.compactMap { group in group.first { $0 != spot.piece } }
+        let glass = fitted.columnGroups.first { $0.contains(spot.piece) }
+        sharesAbove = glass.map { $0.first != spot.piece } ?? false
+        sharesBelow = glass.map { $0.last != spot.piece } ?? false
         addressEdge = fitted.lead == spot.piece || fitted.trail == spot.piece ? Self.heldAddressEdge : Self.addressEdge
         isOverBar = spot.place == .bar
         bar = row.reduce(isOverBar ? self.start : .null) { $0.union($1.frame) }
@@ -121,10 +138,40 @@ struct MobileBarAim {
             return .putInRow(PutInRow(piece: piece, before: next?.piece))
         }
         if columnStrip?.contains(point) == true {
-            let next = column.first { point.y < boundary(of: $0, in: .column) }
-            return .putInColumn(PutInColumn(piece: piece, before: next?.piece))
+            let index = column.firstIndex { point.y < boundary(of: $0, in: .column) } ?? column.endIndex
+            let next = index < column.endIndex ? column[index] : nil
+            let above = index > column.startIndex ? column[index - 1] : nil
+            return .putInColumn(
+                PutInColumn(piece: piece, before: next?.piece, glass: glass(at: point.y, between: above, and: next)))
         }
         return spot.place == .tray ? nil : .takeOutOfBar(TakeOutOfBar(piece: piece))
+    }
+
+    /// Whose glass the button shares while its middle is at `y` between two
+    /// others in the column: that of both where they share one, that of the one
+    /// it is near, or its own.
+    private func glass(at y: CGFloat, between above: Resting?, and below: Resting?) -> BarColumnGlass {
+        if above != nil, let below, !columnStarts.contains(below.piece) { return .both }
+        let half = MobileSystemColumn.button / 2
+        let fromAbove = above.map { y - half - $0.frame.maxY } ?? .infinity
+        let fromBelow = below.map { $0.frame.minY - y - half } ?? .infinity
+        let isAtHome =
+            spot.place == .column && above.map { $0.frame.midY < start.midY } != false
+            && below.map { $0.frame.midY > start.midY } != false
+        if isAtHome {
+            if fromAbove <= (sharesAbove ? Self.glassHold : -Self.glassOverlap) { return .above }
+            if fromBelow <= (sharesBelow ? Self.glassHold : -Self.glassOverlap) { return .below }
+            return .own
+        }
+        if let above, let below {
+            // There is no room for it between them, so each has a third of the
+            // way from one to the other.
+            let (first, last) = (boundary(of: above, in: .column), boundary(of: below, in: .column))
+            let share = (y - first) / max(last - first, 1)
+            return share < 1 / 3 ? .above : share > 2 / 3 ? .below : .own
+        }
+        guard min(fromAbove, fromBelow) <= Self.glassReach else { return .own }
+        return fromAbove <= fromBelow ? .above : .below
     }
 
     /// Where the button passes `resting` in the run at `place`.

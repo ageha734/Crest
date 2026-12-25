@@ -34,6 +34,7 @@ struct MobileCompactPageSurface<Backdrop: View, Detail: View>: View {
     /// Whether this page rose over setup, kept as it was when the page came
     /// up, so the page stays the same view once setup goes from under it.
     @State private var roseOverSetup: Bool?
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.customizeLayout) private var customizeLayout
 
     @ViewBuilder
@@ -68,6 +69,9 @@ struct MobileCompactPageSurface<Backdrop: View, Detail: View>: View {
         .overlay {
             // Over the side toolbar too, since a carried button goes there.
             if let model = customizeLayout?.model, model.bar.editing.isActive {
+                MobileBarEditorColumn(bar: model.bar)
+                    .environment(\.colorScheme, toolbarColorScheme ?? colorScheme)
+                    .transition(.opacity)
                 MobileBarLift(
                     bar: model.bar,
                     siteName: model.browser.shownTab?.displayAddress.map { BrowserAddressPresentation($0).domain })

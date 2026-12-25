@@ -39,6 +39,9 @@ final class MobileLayoutEditorSession {
     // MARK: - Variables
 
     private(set) var isActive = false
+    /// The window as the editor's layer has it, for what takes the touches on
+    /// the system's column from outside that layer.
+    var ground: MobileLayoutGround?
     /// A width the editor settled the sidebar at, for the window to keep as
     /// its own.
     private(set) var settledSidebarWidth: CGFloat?

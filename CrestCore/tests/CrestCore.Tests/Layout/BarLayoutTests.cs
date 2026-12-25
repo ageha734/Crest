@@ -112,6 +112,40 @@ public sealed class BarLayoutTests {
         Assert.Equal(BarEdge.Top, Bar(app, new ChangeBarLayout(new MoveBar(BarEdge.Top), Facts: null, folded.Revision)).Edge);
     }
 
+    /// The column's buttons by name, with a bar where a new piece of glass
+    /// begins.
+    private static string Glass(CrestApp app, BarLayout bar) {
+        var fitted = app.Query(new FitBar(bar, new(RowWidth: 446, ColumnRoom: 6)));
+        return string.Join(" ", fitted.Column.Select(piece => fitted.ColumnStarts.Contains(piece) ? "| " + piece.Name : piece.Name));
+    }
+
+    [Fact]
+    public void AButtonInTheColumnSharesTheGlassItIsPutOn() {
+        using var directory = new StorageDirectory();
+        BarLayout bar;
+        using (var app = App(directory)) {
+            var facts = new BarFacts(RowWidth: 446, ColumnRoom: 6);
+            var shown = Bar(app, new AdoptBarLayout());
+            Assert.Equal("| newTab share | find reader", Glass(app, shown));
+            // One that nobody puts on any glass leaves the pairs as they are.
+            Assert.Equal("| share find | newTab reader",
+                Glass(app, app.Query(new EditBar(shown, new PutInColumn(BarPiece.NewTab, BarPiece.Reader), facts)).Layout));
+
+            bar = Edited(app, shown, facts, new PutInColumn(BarPiece.Share, BarPiece.Reader, BarColumnGlass.Both));
+            Assert.Equal("| newTab | find share reader", Glass(app, bar));
+            bar = Edited(app, bar, facts, new PutInColumn(BarPiece.Reader, Before: null, BarColumnGlass.Own));
+            Assert.Equal("| newTab | find share | reader", Glass(app, bar));
+            // The rest of a piece of glass stays together when its first
+            // button leaves.
+            bar = Edited(app, bar, facts, new PutInColumn(BarPiece.Find, BarPiece.NewTab, BarColumnGlass.Below));
+            Assert.Equal("| find newTab | share | reader", Glass(app, bar));
+            // A new one goes beside the last while that stands alone.
+            Assert.Equal("| find newTab | share | reader save",
+                Glass(app, app.Query(new EditBar(bar, new PutInColumn(BarPiece.Save, Before: null), facts)).Layout));
+        }
+        using (var app = App(directory)) Assert.Equal(bar, Bar(app, new AdoptBarLayout()));
+    }
+
     [Fact]
     public void AStoredBarComesBackWithWhatALaterBuildPutInIt() {
         using var directory = new StorageDirectory();

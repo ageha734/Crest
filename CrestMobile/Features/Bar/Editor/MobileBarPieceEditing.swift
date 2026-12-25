@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the bar's editor makes of a piece where it stands in the bar: it says
+/// What the bar's editor makes of a piece where it stands: it says
 /// where that is, leaves its place open while a finger carries it, and gives
 /// VoiceOver its moves.
 struct MobileBarPieceEditing: ViewModifier {
@@ -11,6 +11,8 @@ struct MobileBarPieceEditing: ViewModifier {
     /// Whether VoiceOver finds the piece here. The address has buttons of its
     /// own inside it, so it speaks for itself between them.
     var speaks = true
+    /// Whether it stands in the bar or in the column.
+    var place = MobileBarSpot.Place.bar
 
     // MARK: - Actions - Drawing
 
@@ -23,6 +25,6 @@ struct MobileBarPieceEditing: ViewModifier {
             }
         }
         .opacity(bar.editing.isCarrying(piece) ? 0 : 1)
-        .modifier(MobileBarSpotMark(spot: MobileBarSpot(.bar, piece), editing: bar.editing))
+        .modifier(MobileBarSpotMark(spot: MobileBarSpot(place, piece), editing: bar.editing))
     }
 }
