@@ -236,6 +236,31 @@ public sealed class LinkPreferenceTests {
         Assert.Equal(new ExternalLinkPlacement(null, false, false, null, false), Route("https://example.com/a"));
     }
 
+    /// With one window per Space, a link meant for a Space opens in the window
+    /// that shows it, even behind another window, and only a link for a Space
+    /// no window shows takes the frontmost.
+    [Fact]
+    public void ALinkFromAnotherAppOpensInTheWindowThatShowsItsSpace() {
+        var session = GuardedSession(withOpenSecondSpace: true);
+        var (app, _, _, workspace, front) = PageHost(session);
+        using var disposal = app;
+        var mine = Identity(session).Space;
+        var agents = SpaceId(session["spaces"]![1]!);
+        TestGrants.Unlock(app.Send, workspace, mine);
+        app.Send(new ShowSpace(front, agents));
+        var behind = Guid.NewGuid();
+        app.Send(new OpenWindow(behind, workspace, Saved: false, null, mine, [], RestoresTabs: true));
+        ExternalLinkPlacement Route() => app.Query(new RouteExternalLink([front, behind], "https://example.org/"));
+
+        app.Send(new ChooseExternalLinkDestination(ExternalLinkDestination.ChosenSpace, mine));
+        Assert.Equal(new ExternalLinkPlacement(mine, false, false, behind, false), Route());
+        app.Send(new ChooseExternalLinkDestination(ExternalLinkDestination.MostRecentSpace, SpaceId: null));
+        Assert.Equal(new ExternalLinkPlacement(agents, false, false, front, false), Route());
+        app.Send(new ShowSpace(behind, agents));
+        app.Send(new ChooseExternalLinkDestination(ExternalLinkDestination.ChosenSpace, mine));
+        Assert.Equal(new ExternalLinkPlacement(mine, false, false, front, false), Route());
+    }
+
     [Fact]
     public void ACopiedLinkLeavesOutWhatCrestAndTheMaintainedListCallTrackingUntilTheDeviceTurnsThatOff() {
         using var directory = new StorageDirectory();
