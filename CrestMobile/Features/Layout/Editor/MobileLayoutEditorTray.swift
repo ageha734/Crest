@@ -11,6 +11,11 @@ struct MobileLayoutEditorTray: View {
     /// How wide a tile gets.
     private static let tiles: ClosedRange<CGFloat> = 84...108
 
+    /// How wide the picked piece's settings stand beside the pieces, and the
+    /// least the card is wide to have room for both.
+    private static let settingsWidth: CGFloat = 320
+    private static let leastBeside: CGFloat = 620
+
     // MARK: - Variables
 
     let model: MobileWindowLayoutModel
@@ -19,53 +24,83 @@ struct MobileLayoutEditorTray: View {
     let space: SpaceModel?
 
     private var session: MobileLayoutEditorSession { model.editing }
+    private var picked: MobileLayoutMap.Place? { session.carried == nil ? session.picked : nil }
+    private var standsBeside: Bool { ground.tray.width >= Self.leastBeside }
 
     // MARK: - Actions - Drawing
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            ScrollView {
-                VStack(alignment: .leading, spacing: CrestSpacing.extraLarge) {
-                    MobileLayoutPresetRow(
-                        model: model, appearance: appearance, space: space, window: ground.size,
-                        columnAcross: ground.columnRunsAcross ? ground.placement.column?.edge : nil)
-                    LazyVGrid(
-                        columns: [
-                            GridItem(
-                                .adaptive(minimum: Self.tiles.lowerBound, maximum: Self.tiles.upperBound),
-                                spacing: CrestSpacing.small, alignment: .top)
-                        ],
-                        spacing: CrestSpacing.large
-                    ) {
-                        ForEach(model.tray, id: \.self) { piece in
-                            MobileLayoutEditorTile(piece: piece, session: session, ground: ground)
-                                .transition(.scale(scale: CrestMotion.entranceScale).combined(with: .opacity))
-                        }
-                    }
+            HStack(alignment: .top, spacing: 0) {
+                if picked == nil || standsBeside {
+                    pieces.transition(.opacity)
                 }
-                .padding(.horizontal, Self.inset)
-                .padding(.vertical, CrestSpacing.medium)
+                if let picked {
+                    settings(of: picked)
+                        .frame(width: standsBeside ? Self.settingsWidth : nil)
+                        .overlay(alignment: .leading) {
+                            if standsBeside { CrestBrandTheme.line.frame(width: CrestLayout.hairline) }
+                        }
+                        .transition(.opacity)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            if session.carried == nil, let place = session.picked {
-                MobileLayoutPieceAbout(place: place, model: model, appearance: appearance)
-                    .padding(.horizontal, Self.inset)
-                    .padding(.vertical, CrestSpacing.large)
-                    .overlay(alignment: .top) { CrestBrandTheme.line.frame(height: CrestLayout.hairline) }
-                    .id(place.piece.id)
-                    .transition(.opacity)
-            }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
+        .background(CrestBrandTheme.surface)
+        .clipShape(.rect(cornerRadius: CrestRadius.card, style: .continuous))
+        .crestElevation(.panel)
+        .modifier(BrowserLayoutGroupPictureLiftLayer())
         // The names have a fixed room each, so they grow only so far.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .foregroundStyle(CrestBrandTheme.textDisplay)
         .environment(\.spaceChromeForeground, nil)
-        .background(CrestBrandTheme.surface)
-        .clipShape(.rect(cornerRadius: CrestRadius.card, style: .continuous))
-        .crestElevation(.panel)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { session.end() }
+    }
+
+    private var pieces: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: CrestSpacing.extraLarge) {
+                MobileLayoutPresetRow(
+                    model: model, appearance: appearance, space: space, window: ground.size,
+                    columnAcross: ground.columnRunsAcross ? ground.placement.column?.edge : nil)
+                LazyVGrid(
+                    columns: [
+                        GridItem(
+                            .adaptive(minimum: Self.tiles.lowerBound, maximum: Self.tiles.upperBound),
+                            spacing: CrestSpacing.small, alignment: .top)
+                    ],
+                    spacing: CrestSpacing.large
+                ) {
+                    ForEach(model.tray, id: \.self) { piece in
+                        MobileLayoutEditorTile(piece: piece, session: session, ground: ground)
+                            .transition(.scale(scale: CrestMotion.entranceScale).combined(with: .opacity))
+                    }
+                }
+            }
+            .padding(.horizontal, Self.inset)
+            .padding(.vertical, CrestSpacing.medium)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func settings(of place: MobileLayoutMap.Place) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: CrestSpacing.extraLarge) {
+                BrowserLayoutPieceSettings(piece: place.piece, holder: place.edge.seen.title, session: session) {
+                    MobileLayoutPieceLooks(place: place, model: model, appearance: appearance)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Self.inset)
+            .padding(.vertical, CrestSpacing.medium)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .environment(
+            \.browserInteractionCapabilities, BrowserInteractionCapabilities(supportsHover: false, supportsTouch: true)
+        )
+        .id(place.piece.id)
     }
 
     private var header: some View {

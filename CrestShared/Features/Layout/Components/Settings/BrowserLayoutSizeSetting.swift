@@ -7,7 +7,7 @@ struct BrowserLayoutSizeSetting: View {
 
     let size: LayoutSizeControl
     let piece: LayoutPiece
-    let session: BrowserLayoutEditorSession
+    let session: any BrowserLayoutEditing
 
     // MARK: - Actions - Presentation
 

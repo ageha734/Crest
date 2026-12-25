@@ -18,7 +18,7 @@ struct BrowserLayoutSettingsOption: View {
     }
 
     /// The switch `control` of `setting`, which `session` turns.
-    init(setting: LayoutPieceSetting, control: LayoutSwitchControl, session: BrowserLayoutEditorSession) {
+    init(setting: LayoutPieceSetting, control: LayoutSwitchControl, session: any BrowserLayoutEditing) {
         self.init(
             title: setting.title, note: setting.note,
             isOn: Binding(get: { control.isOn }, set: { _ in session.make(control.toggle, of: setting) }))

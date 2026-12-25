@@ -496,7 +496,7 @@ final class BrowserLayoutEditorSession {
     /// wide it stands unless the handle sizes it `alongRun`.
     func size(_ piece: LayoutPiece, alongRun: Bool) {
         guard let shown, drag == nil else { return }
-        let edit = Self.sizing(piece, alongRun: alongRun)
+        let edit = LayoutEdit.sized(as: piece, alongRun: alongRun)
         let edited = editing(edit, in: shown)
         guard edited.problem == nil else { return }
         draftSizing(edit, edited.layout == shown ? nil : edited.layout)
@@ -534,17 +534,6 @@ final class BrowserLayoutEditorSession {
         sizing = nil
         sizingEdit = nil
         drafter?()
-    }
-
-    /// The edit that sizes the piece `piece` names as it now stands: its
-    /// units, whether it grows, and the columns it takes and leaves empty
-    /// before it, and nothing else of it. One not sized `alongRun` keeps the
-    /// units it has.
-    private static func sizing(_ piece: LayoutPiece, alongRun: Bool = true) -> LayoutEdit {
-        .sizeLayoutPiece(
-            SizeLayoutPiece(
-                id: piece.id, units: alongRun ? piece.units : nil, grows: piece.grows, breadth: piece.breadth,
-                lead: piece.lead))
     }
 
     // MARK: - Actions - Edges
@@ -809,26 +798,7 @@ final class BrowserLayoutEditorSession {
         if holder == nil { selected = nil } else { pick(button) }
     }
 
-    /// Picks the button that runs `command`, once the layout holds it.
-    private func pick(_ command: BrowserCommand) {
-        guard let shown else { return }
-        let buttons = BrowserLayoutEdit.readingOrder(of: shown).flatMap(\.buttons)
-        if let button = buttons.first(where: { $0.part.command == command }) { pick(button.id) }
-    }
-
     // MARK: - Actions - Groups
-
-    /// Has the piece `piece` share its place with a new button that runs
-    /// `command`, or stands one too many beside it, and picks the new one.
-    func join(_ command: BrowserCommand, with piece: LayoutPiece) {
-        change(.joinLayoutAction(JoinLayoutAction(pieceID: piece.id, command: command, id: UUID())))
-        pick(command)
-    }
-
-    /// Moves the button `id` to `index` among its group's.
-    func reorder(_ id: UUID, to index: Int) {
-        change(.reorderLayoutAction(ReorderLayoutAction(cellID: id, index: index)))
-    }
 
     /// Moves the button `id` `steps` places along its group, for a person who
     /// drags nothing, where it has as many to go.
@@ -841,48 +811,11 @@ final class BrowserLayoutEditorSession {
         reorder(id, to: index + steps)
     }
 
-    /// Puts the button `id` of a group at `target`, in that group again or
-    /// anywhere else.
-    func move(_ id: UUID, to target: Target) {
-        change(.takeOutLayoutAction(TakeOutLayoutAction(cellID: id, id: UUID(), target: target)))
-    }
-
-    /// The group `piece` with its button `id` at `target`, to draw before the
-    /// button is let go.
-    func group(_ piece: LayoutPiece, moving id: UUID, to target: Target) -> LayoutPiece? {
-        guard let shown else { return nil }
-        let edit = LayoutEdit.takeOutLayoutAction(TakeOutLayoutAction(cellID: id, id: UUID(), target: target))
-        return BrowserLayoutEdit.place(of: piece.id, in: editing(edit, in: shown).layout)?.piece
-    }
-
-    /// Where the group `piece`'s buttons stand in it, in order, as parts of its
-    /// width and height.
-    func parts(of piece: LayoutPiece) -> [CGRect] {
-        (try? core.query(OfferLayoutSplits(piece: piece)))?.cells.map(\.rect) ?? []
-    }
-
-    /// Arranges the group `piece`'s buttons as `split` says.
-    func arrange(_ piece: LayoutPiece, as split: LayoutSplit) {
-        change(.splitLayoutActions(SplitLayoutActions(id: piece.id, split: split)))
-    }
-
-    /// Takes the button `id` out of its group, to a place of its own beside
-    /// it.
-    func takeOut(_ id: UUID) {
-        change(.takeOutLayoutAction(TakeOutLayoutAction(cellID: id, id: UUID(), target: nil)))
-    }
-
     // MARK: - Actions - Changes
 
     /// Takes `piece` out of the layout.
     func remove(_ piece: LayoutPiece) {
         remove(id: piece.id)
-    }
-
-    /// Takes the piece `id`, or the button `id` of a group or an address
-    /// field, out of the layout.
-    func remove(id: UUID) {
-        change(.removeLayoutPiece(RemoveLayoutPiece(id: id)))
     }
 
     /// Adds a piece that is `part` where it first fits: the top bar, then the
@@ -902,31 +835,6 @@ final class BrowserLayoutEditorSession {
         message = String(localized: "There’s no room for \(String(localized: part.title)).")
     }
 
-    /// Has `field` hold a new button that runs `command` at its start when
-    /// `leads`, or else at its end, nearest the address.
-    func hold(_ command: BrowserCommand, in field: LayoutPiece, leads: Bool) {
-        change(.holdLayoutButton(HoldLayoutButton(fieldID: field.id, command: command, id: UUID(), leads: leads)))
-    }
-
-    /// Stands the button `held` at its field's start when `leads`, or else
-    /// at its end, floating over the address when `showsOnHover`.
-    func set(_ held: LayoutHeldButton, leads: Bool, showsOnHover: Bool) {
-        change(.setLayoutHeldButton(SetLayoutHeldButton(id: held.id, leads: leads, showsOnHover: showsOnHover)))
-    }
-
-    /// Has the button `id`, on its own, in a group or held in a field, leave its row
-    /// while it can't run when `hides`, or dim there again.
-    func setHides(_ id: UUID, _ hides: Bool) {
-        change(.hideLayoutAction(HideLayoutAction(id: id, hides: hides)))
-    }
-
-    /// Makes `changes`, what a person did by the control of `setting`, in
-    /// order, playing what the setting plays.
-    func make(_ changes: [any Intent], of setting: LayoutPieceSetting) {
-        let make = { for change in changes { self.send(change) } }
-        if let motion = setting.motion { CrestMotion.perform(motion, make) } else { make() }
-    }
-
     /// Turns the piece `id` to grow or not, as the switch among its settings
     /// does: the core keeps one that stops growing at the size it stands at.
     func toggleGrowth(of id: UUID) {
@@ -934,11 +842,6 @@ final class BrowserLayoutEditorSession {
             case .layoutSwitchControl(let control) = row.control
         else { return }
         make(control.toggle, of: row.setting)
-    }
-
-    /// Keeps `piece` at the size it now has.
-    func resize(_ piece: LayoutPiece) {
-        change(Self.sizing(piece))
     }
 
     /// Puts `piece` back to the size it starts with where it stands.
@@ -1024,7 +927,7 @@ final class BrowserLayoutEditorSession {
 
     /// `layout` as `edit` leaves it, made by the core, to draw before the
     /// change is kept, and the rule that breaks, if any.
-    private func editing(_ edit: LayoutEdit, in layout: DeviceLayout) -> LayoutEdited {
+    func editing(_ edit: LayoutEdit, in layout: DeviceLayout) -> LayoutEdited {
         (try? core.query(EditDeviceLayout(layout: layout, edit: edit, facts: facts)))
             ?? LayoutEdited(layout: layout, problem: nil)
     }
@@ -1054,12 +957,15 @@ final class BrowserLayoutEditorSession {
         return sections
     }
 
-    /// The actions `field` may still take a button for in the shown layout,
-    /// by section, as the core offers them there: none while there is no
-    /// layout to show.
-    func offers(for field: LayoutPiece) -> [LayoutActionSection] {
-        guard let shown else { return [] }
-        return (try? core.query(OfferFieldButtons(layout: shown, fieldID: field.id)))?.sections ?? []
+    /// Has the core make `edit` to the layout this session read, as a change
+    /// Undo takes back.
+    func apply(_ edit: LayoutEdit) {
+        change(edit)
+    }
+
+    /// Lets go of what is picked, a piece, a side, a bar or a corner.
+    func letGoOfPick() {
+        selected = nil
     }
 
     /// Has the core make `edit` to the layout this session read, or to the
@@ -1073,7 +979,7 @@ final class BrowserLayoutEditorSession {
     /// Sends one change made over the layout this session read. A drag still
     /// under way ends with it, as with a change made elsewhere: only what the
     /// pointer lets go of puts its own drag away first.
-    private func send(_ intent: some Intent) {
+    func send(_ intent: some Intent) {
         do throws(Rejection) {
             _ = try core.send(intent)
             message = nil
@@ -1096,3 +1002,30 @@ final class BrowserLayoutEditorSession {
 }
 
 extension BrowserLayoutEditorSession: BrowserStoreFirstObservable {}
+
+extension BrowserLayoutEditorSession: BrowserLayoutEditing {
+    var liftDistance: CGFloat { Self.liftDistance }
+    var groupPictureSize: CGSize { CGSize(width: 200, height: 112) }
+
+    func parts(of piece: LayoutPiece) -> [CGRect] {
+        (try? core.query(OfferLayoutSplits(piece: piece)))?.cells.map(\.rect) ?? []
+    }
+
+    func target(
+        for carried: LayoutPiece, in piece: LayoutPiece, at point: CGPoint, after last: LayoutTarget?
+    ) -> LayoutTarget? {
+        LayoutTarget.group(
+            with: piece, for: carried, drawnAt: CGRect(origin: .zero, size: groupPictureSize), at: point, after: last,
+            asking: core)
+    }
+
+    func words(for piece: LayoutPiece) -> BrowserLayoutPieceWords {
+        BrowserLayoutPieceWords(
+            title: piece.title,
+            // A group's first icon beside its name would pass for that button
+            // alone, and for Back where that is the first.
+            symbol: piece.isGroup ? piece.kind.symbol : piece.part.symbol, summary: piece.summary)
+    }
+
+    func mayRemove(_ piece: LayoutPiece) -> Bool { !piece.kind.isRequired }
+}

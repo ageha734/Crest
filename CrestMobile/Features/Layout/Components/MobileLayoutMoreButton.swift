@@ -53,7 +53,7 @@ struct MobileLayoutMoreButton: View {
 
     // MARK: - Actions - Reading
 
-    private var holdsSiteControls: Bool { pieces.contains { $0.command == .showSiteControls } }
+    private var holdsSiteControls: Bool { pieces.flatMap(\.buttons).contains { $0.command == .showSiteControls } }
 
     /// Whether Site Controls show. Closing them over a waiting request
     /// dismisses the request, as closing them from their own button does.

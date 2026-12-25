@@ -16,7 +16,7 @@ struct MobileBrowserSidebarPager: View {
             BrowserSidebarSpacePager(context: configuration.context) { space, isSelected in
                 if let arrangement, arrangement.isRail {
                     MobileLayoutRailPage(
-                        space: space, isSelected: isSelected, items: arrangement.parts.body,
+                        space: space, isSelected: isSelected, items: arrangement.parts.body, grid: arrangement.grid,
                         context: arrangement.pieces)
                 } else {
                     MobileBrowserSidebarSpaceSurface(

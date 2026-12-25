@@ -67,7 +67,7 @@ extension BrowserLayoutPlan.Side {
         if !isRail, let core {
             let columns = BrowserLayoutGrid(width: CGFloat(region.extent)).count
             var start = 0
-            for line in BrowserLayoutPlan.lines(of: items, columns: columns, inRail: false, core: core) {
+            for line in BrowserLayoutLine.lines(of: items, columns: columns, inRail: false, core: core) {
                 let end = start + line.places.count - 1
                 if (start...end).contains(first) { first = start }
                 if (start...end).contains(last) { last = end }

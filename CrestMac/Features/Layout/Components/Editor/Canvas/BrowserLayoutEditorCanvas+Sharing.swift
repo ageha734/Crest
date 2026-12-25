@@ -10,7 +10,7 @@ extension BrowserLayoutEditorCanvas {
         guard session.drag == nil, resizing == nil, let id = sharing?.first.piece.id ?? scene?.selection,
             let measure
         else { return nil }
-        return BrowserLayoutEditorShareLine.line(in: measure.frames, for: id)
+        return BrowserLayoutEditorShareLine.line(in: measure.frames.placements, for: id)
     }
 
     func setShareHovered(_ isHovered: Bool) {

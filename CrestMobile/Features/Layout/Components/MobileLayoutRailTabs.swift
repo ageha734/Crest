@@ -6,6 +6,8 @@ struct MobileLayoutRailTabs: View {
     // MARK: - Static Variables
 
     private static let spacing: CGFloat = 4
+    /// The least they keep beside pinned tabs a person made large: three icons.
+    private static let leastHeight = 3 * MobileLayoutTabChip.height + 2 * spacing
 
     // MARK: - Variables
 
@@ -37,6 +39,7 @@ struct MobileLayoutRailTabs: View {
                     }
                 }
             }
+            .frame(minHeight: Self.leastHeight)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Open tabs")
         }

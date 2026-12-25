@@ -65,18 +65,18 @@ struct BrowserLayoutSpaceParts {
     /// Whether anything of the parts grows down the side into what it has
     /// left.
     @MainActor var growsDown: Bool {
-        items.compactMap(BrowserLayoutPlan.piece).contains(where: BrowserLayoutPlan.growsDownSide)
+        items.compactMap(BrowserLayoutPlan.piece).contains(where: \.growsDownSide)
     }
 
     /// The items in lines across a side `columns` columns wide; each a line
     /// of its own where they picture one piece alone.
-    @MainActor func lines(columns: Int) -> [BrowserLayoutPlan.Line] {
+    @MainActor func lines(columns: Int) -> [BrowserLayoutLine] {
         guard side != nil else {
             return BrowserLayoutPlan.placed(items).map {
-                BrowserLayoutPlan.Line(places: [.init(item: $0.item, id: $0.id, first: 0, columns: columns)])
+                BrowserLayoutLine(places: [.init(item: $0.item, id: $0.id, first: 0, columns: columns)])
             }
         }
-        return BrowserLayoutPlan.lines(
+        return BrowserLayoutLine.lines(
             of: items, columns: columns, inRail: side?.isRail ?? false, core: context.model.browser.core)
     }
 }

@@ -5,8 +5,9 @@ import SwiftUI
 struct MobileLayoutPieceChoice {
     // MARK: - Types
 
-    /// The ways each piece can be drawn. Most have one. A look the device
-    /// keeps shows only down a wide side, so only a piece there offers it.
+    /// The ways each piece can be drawn that the core has no setting for.
+    /// Most have none. A look the device keeps shows only down a wide side, so
+    /// only a piece there offers it.
     private struct Offer: LayoutPieceRoleVisitor {
         let piece: LayoutPiece
         let standsDownWideSide: Bool
@@ -20,32 +21,14 @@ struct MobileLayoutPieceChoice {
             }
         }
 
-        func pinnedTiles() -> [MobileLayoutPieceChoice] {
-            guard standsDownWideSide else { return [] }
-            let balanced = choice("Balanced", isChosen: look.pins == .balanced) { $0.pins = .balanced }
-            return [balanced]
-                + PinLayout.all.compactMap { pins in
-                    pins.namedCount.map { count in
-                        choice("\(count) Across", isChosen: look.pins == pins) { $0.pins = pins }
-                    }
-                }
-        }
-
-        func pinnedCells() -> [MobileLayoutPieceChoice] { pinnedTiles() }
-
-        func widgetDeck() -> [MobileLayoutPieceChoice] {
-            guard standsDownWideSide else { return [] }
-            return [
-                choice("Small", isChosen: look.widgets == .compact) { $0.widgets = .compact },
-                choice("Large", isChosen: look.widgets == .full) { $0.widgets = .full },
-            ]
-        }
-
         func spaceSwitcher() -> [MobileLayoutPieceChoice] {
             [choice("Every Space", as: .spaceSwitcher), choice("One Button", as: .spaceSelector)]
         }
 
         func spaceSelector() -> [MobileLayoutPieceChoice] { spaceSwitcher() }
+        func pinnedTiles() -> [MobileLayoutPieceChoice] { [] }
+        func pinnedCells() -> [MobileLayoutPieceChoice] { [] }
+        func widgetDeck() -> [MobileLayoutPieceChoice] { [] }
         func windowControls() -> [MobileLayoutPieceChoice] { [] }
         func command() -> [MobileLayoutPieceChoice] { [] }
         func addressField() -> [MobileLayoutPieceChoice] { [] }

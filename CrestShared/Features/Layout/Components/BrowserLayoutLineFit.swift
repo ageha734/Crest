@@ -1,8 +1,3 @@
-//
-//  BrowserLayoutLineFit.swift
-//  CrestMac
-//
-
 import SwiftUI
 
 /// Stands a line of a wide side's items side by side, each over the columns
@@ -13,7 +8,7 @@ import SwiftUI
 struct BrowserLayoutLineFit: Layout {
     // MARK: - Variables
 
-    let line: BrowserLayoutPlan.Line
+    let line: BrowserLayoutLine
     let grid: BrowserLayoutGrid
 
     // MARK: - Actions - Layout
@@ -37,7 +32,7 @@ struct BrowserLayoutLineFit: Layout {
 
     // MARK: - Actions - Measuring
 
-    private func width(of place: BrowserLayoutPlan.Line.Place) -> CGFloat {
+    private func width(of place: BrowserLayoutLine.Place) -> CGFloat {
         width(ofColumns: place.columns)
     }
 

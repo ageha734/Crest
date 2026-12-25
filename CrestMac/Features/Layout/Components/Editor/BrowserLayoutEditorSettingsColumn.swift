@@ -8,15 +8,8 @@ struct BrowserLayoutEditorSettingsColumn: View {
     // MARK: - Static Variables
 
     static let width: CGFloat = 320
-    /// The plate the header's symbol stands on.
-    private static let plate: CGFloat = 40
-    /// The most lines a title takes, and how far it narrows to fit them.
-    private static let mostTitleLines = 3
-    private static let leastTitleScale: CGFloat = 0.8
     /// The room between the column's sections.
     private static let sectionSpacing: CGFloat = 20
-    /// The room a fact's symbol keeps, so what each says lines up.
-    private static let factSymbolWidth: CGFloat = 18
 
     // MARK: - Variables
 
@@ -45,7 +38,7 @@ struct BrowserLayoutEditorSettingsColumn: View {
         switch session.selected {
         case .piece(let id):
             if let place = BrowserLayoutEdit.place(of: id, in: shown) {
-                piece(place, described: session.description(of: id))
+                BrowserLayoutPieceSettings(piece: place.piece, holder: place.holder, session: session) {}
             } else {
                 layout(shown, plan: plan)
             }
@@ -96,7 +89,9 @@ struct BrowserLayoutEditorSettingsColumn: View {
             section("Sides and Bars") {
                 VStack(spacing: CrestSpacing.small) {
                     ForEach(regions(of: plan), id: \.edge.tag) { region in
-                        BrowserLayoutEditorRegionRow(edge: region.edge, readout: region.readout, height: Self.plate) {
+                        BrowserLayoutEditorRegionRow(
+                            edge: region.edge, readout: region.readout, height: BrowserLayoutSettingsHeader.plate
+                        ) {
                             session.selected = .region(region.edge)
                         }
                     }
@@ -106,61 +101,6 @@ struct BrowserLayoutEditorSettingsColumn: View {
             Divider()
             note("Click a piece, a side or a bar to size it and change how it looks.")
         }
-    }
-
-    // MARK: - Actions - A Piece
-
-    @ViewBuilder
-    private func piece(_ place: BrowserLayoutEdit.Place, described: LayoutPieceDescription?) -> some View {
-        let piece = place.piece
-        header(
-            // A group's first icon beside its name would pass for that button
-            // alone, and for Back where that is the first.
-            symbol: piece.isGroup ? piece.kind.symbol : piece.part.symbol, title: piece.title,
-            detail: Text(place.holder),
-            summary: piece.summary.map { Text($0) })
-        ForEach(described?.rows ?? [], id: \.setting) { row in
-            BrowserLayoutPieceSetting(row: row, piece: piece, session: session)
-        }
-        about(piece, held: described?.pinsHeld)
-        if !piece.kind.isRequired {
-            Button(role: .destructive) {
-                session.remove(piece)
-                session.selected = nil
-            } label: {
-                Label(piece.isGroup ? "Remove Group" : "Remove from Layout", systemImage: "minus.circle")
-            }
-            .buttonStyle(.crestDestructive(tint: CrestColor.danger))
-            .fixedSize()
-        }
-    }
-
-    /// What is true of the piece: how many pins it holds where it stands,
-    /// then what the core says of its kind wherever it stands. A piece with
-    /// nothing to add shows no list.
-    @ViewBuilder
-    private func about(_ piece: LayoutPiece, held: LayoutPinsHeld?) -> some View {
-        let traits = piece.kind.traits
-        if held != nil || !traits.isEmpty {
-            section("About") {
-                VStack(alignment: .leading, spacing: CrestSpacing.small) {
-                    if let held { fact(symbol: piece.kind.symbol, pinsHeldLine(held)) }
-                    ForEach(traits, id: \.tag) { trait in
-                        fact(symbol: trait.symbol, Text(trait.title))
-                    }
-                }
-            }
-        }
-    }
-
-    private func pinsHeldLine(_ held: LayoutPinsHeld) -> Text {
-        guard held.holdsMoreLarger else {
-            return Text(
-                "Holds ^[\(held.count) pin](inflect: true).", comment: "How many pinned tabs the piece has room for.")
-        }
-        return Text(
-            "Holds ^[\(held.count) pin](inflect: true). Make it bigger to pin more.",
-            comment: "How many pinned tabs the piece has room for, at a size it may grow past.")
     }
 
     // MARK: - Actions - A Side, a Bar or a Corner
@@ -271,58 +211,12 @@ struct BrowserLayoutEditorSettingsColumn: View {
 
     // MARK: - Actions - Parts
 
-    /// The column's header: what is picked, on a plate, its name, and where
-    /// it stands, and under them what it is. Anything picked has the way
-    /// back to the layout's own settings before it, as a settings page has.
+    /// The column's header: what is picked, and the way back from it.
     private func header(
-        symbol: String, title: LocalizedStringResource, detail: Text, summary: Text? = nil, goesBack: Bool = true
+        symbol: String, title: LocalizedStringResource, detail: Text, goesBack: Bool = true
     ) -> some View {
-        VStack(alignment: .leading, spacing: CrestSpacing.medium) {
-            headline(symbol: symbol, title: title, detail: detail, goesBack: goesBack)
-            if let summary {
-                note(summary)
-            }
-        }
-    }
-
-    private func headline(symbol: String, title: LocalizedStringResource, detail: Text, goesBack: Bool) -> some View {
-        HStack(spacing: CrestSpacing.medium) {
-            if goesBack {
-                back
-            }
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: Self.plate, height: Self.plate)
-                .background {
-                    RoundedRectangle(cornerRadius: CrestRadius.control, style: .continuous)
-                        .fill(CrestColor.chromeSurface)
-                }
-            VStack(alignment: .leading, spacing: 2) {
-                // A group's name lists its buttons, which one line can't hold.
-                Text(title)
-                    .font(.title2.weight(.bold))
-                    .lineLimit(Self.mostTitleLines)
-                    .minimumScaleFactor(Self.leastTitleScale)
-                    .fixedSize(horizontal: false, vertical: true)
-                detail
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-    }
-
-    /// Back to the layout's own settings, letting go of what is picked.
-    private var back: some View {
-        Button {
-            session.selected = nil
-        } label: {
-            Label("This Layout", systemImage: "chevron.backward")
-                .labelStyle(.iconOnly)
-                .font(.system(size: 15, weight: .semibold))
-        }
-        .buttonStyle(CrestChromeButtonStyle())
-        .help("This Layout")
-        .padding(.leading, -CrestSpacing.small)
+        BrowserLayoutSettingsHeader(
+            symbol: symbol, title: title, detail: detail, back: goesBack ? { session.letGoOfPick() } : nil)
     }
 
     /// A titled part of the column.
@@ -339,23 +233,8 @@ struct BrowserLayoutEditorSettingsColumn: View {
         BrowserLayoutSettingsOption(title: title, note: note, isOn: isOn)
     }
 
-    /// One thing true of a piece: its symbol, then what it says.
-    private func fact(symbol: String, _ text: Text) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: CrestSpacing.small) {
-            Image(systemName: symbol)
-                .frame(width: Self.factSymbolWidth)
-            text
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.secondary)
-    }
-
     private func note(_ text: LocalizedStringResource) -> some View {
-        note(Text(text))
-    }
-
-    private func note(_ text: Text) -> some View {
-        text
+        Text(text)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }

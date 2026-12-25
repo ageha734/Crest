@@ -43,13 +43,16 @@ final class MobileLayoutFrames {
 
     /// Where each piece of `map` stands on `ground`, as the window reads.
     func standing(in map: MobileLayoutMap, on ground: MobileLayoutGround) -> MobileLayoutStanding {
-        var standing: [UUID: CGRect] = [:]
+        var (standing, held): ([UUID: CGRect], [UUID: CGRect]) = ([:], [:])
         for edge in LayoutEdge.all {
             for entry in map.lines(along: edge).flatMap(\.entries) {
                 standing[entry.id] = ground.frame(among: all(of: entry.id), along: edge)
+                for button in entry.piece?.holds ?? [] {
+                    held[button.id] = ground.frame(among: all(of: button.id), along: edge)
+                }
             }
         }
-        return MobileLayoutStanding(frames: standing)
+        return MobileLayoutStanding(frames: standing, heldFrames: held)
     }
 }
 
@@ -63,6 +66,9 @@ struct MobileLayoutStanding {
     // MARK: - Variables
 
     let frames: [UUID: CGRect]
+    /// Where the buttons the address field holds stand in it, which are part
+    /// of the field to a finger that picks or lifts it.
+    let heldFrames: [UUID: CGRect]
 
     // MARK: - Actions - Reading
 

@@ -14,7 +14,11 @@ struct MobileLayoutPieceSummary {
 
     init(_ piece: LayoutPiece) {
         let button = piece.actions?.cells.first
-        if let offered = TouchLayoutPiece.offered(as: piece) {
+        if piece.isGroup {
+            title = piece.title
+            symbol = piece.kind.symbol
+            about = piece.summary
+        } else if let offered = TouchLayoutPiece.offered(as: piece) {
             title = offered.title
             symbol = offered.symbol
             about = offered.about

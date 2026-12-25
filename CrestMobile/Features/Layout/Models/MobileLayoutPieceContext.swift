@@ -48,6 +48,22 @@ struct MobileLayoutPieceContext {
     /// rather than opening its menu.
     var isArranging: Bool { model.windowLayout.editing.isActive }
 
+    /// How large a person sized `piece`, or nil for one that stands as large
+    /// as what it holds.
+    func sizing(of piece: LayoutPiece) -> TouchPieceSizing? {
+        model.windowLayout.current?.sizings.first { $0.pieceID == piece.id }
+    }
+
+    /// The buttons of a group that show now: all but those that hide while
+    /// their command can't run. The editor shows every one.
+    func shownButtons(of group: LayoutPiece, commands: MobileBrowserCommandContext?) -> [LayoutPiece] {
+        guard !isArranging else { return group.buttons }
+        return group.buttons.filter { button in
+            guard let cell = button.actions?.cells.first, cell.hides, let command = cell.command else { return true }
+            return MobileLayoutAction.of(command, in: self, commands: commands).isAvailable
+        }
+    }
+
     /// What a finger, and a trackpad beside it, can do with the pieces. Rows
     /// are picked in the sidebar's list alone, which shows what is picked.
     var capabilities: BrowserInteractionCapabilities {

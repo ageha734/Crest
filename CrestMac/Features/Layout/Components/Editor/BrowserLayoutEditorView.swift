@@ -155,34 +155,11 @@ struct BrowserLayoutEditorView: View {
             }
         }
         .frame(width: frame.size.width, height: frame.size.height, alignment: .topLeading)
-        .overlayPreferenceValue(BrowserLayoutGroupPictureButton.LiftKey.self) { lift in
-            if let lift { liftedButton(lift) }
-        }
+        .modifier(BrowserLayoutGroupPictureLiftLayer())
         // Everything here stands on the Space's colours, so it wears the
         // Space's ink, as the sidebar does.
         .modifier(SpacePagerColorScheme(spaces: pieces.sidebar.availableSpaces, shown: model.browser.shownSpace))
         .animation(CrestMotion.collection.unlessReducingMotion(reduceMotion), value: session.shown)
-    }
-
-    /// The button carried in a group's picture, where the pointer has it. Let
-    /// go, it goes from there to its place, and only the motion here moves it.
-    /// The two are one frame over the picture, which itself stands still, so a
-    /// place that changes on the way only turns that one motion.
-    private func liftedButton(_ lift: BrowserLayoutGroupPictureButton.Lift) -> some View {
-        GeometryReader { proxy in
-            let picture = proxy[lift.picture]
-            BrowserLayoutGroupPictureLiftedButton(
-                button: lift.button, isPicked: lift.isPicked, reading: layoutDirection, frame: lift.frame
-            )
-            .animation(
-                lift.isCarried ? nil : CrestMotion.dragReorder.framePaced.unlessReducingMotion(reduceMotion),
-                value: lift.frame
-            )
-            .offset(x: picture.minX, y: picture.minY)
-        }
-        .environment(\.layoutDirection, .leftToRight)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
     /// Puts one thing away, or closes the editor once nothing is left to.

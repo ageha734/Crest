@@ -42,6 +42,7 @@ struct MobileLayoutPieceView: View {
 
     var body: some View {
         drawing
+            .modifier(MobileLayoutPieceSize(sizing: context.sizing(of: piece), form: form))
             .dynamicTypeSize(...form.largestText)
             .environment(\.browserInteractionCapabilities, context.capabilities)
             // Only the pieces in the system's column are its items; the rest
@@ -52,6 +53,14 @@ struct MobileLayoutPieceView: View {
     // MARK: - Actions - Drawing
 
     @ViewBuilder private var drawing: some View {
+        if piece.isGroup {
+            MobileLayoutButtonGroup(piece: piece, form: form, context: context)
+        } else {
+            single
+        }
+    }
+
+    @ViewBuilder private var single: some View {
         switch MobileLayoutPieceRole(piece) {
         case .address: address
         case .pins: pins
@@ -88,7 +97,8 @@ struct MobileLayoutPieceView: View {
 
     @ViewBuilder private var pins: some View {
         switch form {
-        case .row, .bar, .rail, .column: MobileLayoutPinRun(isDown: form == .rail, name: name, context: context)
+        case .row, .bar, .rail, .column:
+            MobileLayoutPinRun(piece: piece, isDown: form == .rail, name: name, context: context)
         case .line: MobileLayoutPinTiles(piece: piece, context: context)
         case .menu: MobileLayoutPinsMenu(name: name, context: context)
         }

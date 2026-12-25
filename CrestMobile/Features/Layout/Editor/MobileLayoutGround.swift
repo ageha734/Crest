@@ -15,12 +15,6 @@ struct MobileLayoutGround {
     static let closedEdge: CGFloat = 32
     /// The room between the tray and a bar.
     private static let barGap: CGFloat = 6
-    /// How far in from a closed edge a piece still opens it.
-    private static let closedReach: CGFloat = 30
-    /// How much further in an edge that holds the carried piece keeps it, so
-    /// it doesn't flicker at the border.
-    private static let slack: CGFloat = 24
-    private static let openedReach: CGFloat = 96
     /// The narrowest the system's column stands beside the window.
     private static let leastColumn: CGFloat = 40
 
@@ -74,6 +68,11 @@ struct MobileLayoutGround {
     var sizableEdges: [LayoutEdge] {
         LayoutEdge.all.filter { $0 != placement.column?.edge }
     }
+
+    /// Where the system draws its column, or nil where it draws none.
+    var systemColumn: CGRect? { placement.column == nil ? nil : column }
+
+    var readsRightToLeft: Bool { direction == .rightToLeft }
 
     /// Whether the system's column runs across the window's top, as it does
     /// while the window stands upright.
@@ -162,33 +161,6 @@ struct MobileLayoutGround {
         }
         let x = inward.dx > 0 ? 0 : page.maxX
         return CGRect(x: x, y: 0, width: inward.dx > 0 ? page.minX : size.width - page.maxX, height: size.height)
-    }
-
-    // MARK: - Actions - Aiming
-
-    /// The edge a piece carried to `point` would go to, or nil over the page.
-    /// `held` is the one it would go to until now. The system's column may
-    /// stand beside a side, and the sides hold the window's corners.
-    func edge(at point: CGPoint, held: LayoutEdge?) -> LayoutEdge? {
-        let edges =
-            [placement.column?.edge].compactMap(\.self) + LayoutEdge.all.filter(\.isSide)
-            + LayoutEdge.all.filter { !$0.isSide }
-        return edges.first { catchment(of: $0, isHeld: $0 == held).contains(point) }
-    }
-
-    private func catchment(of edge: LayoutEdge, isHeld: Bool) -> CGRect {
-        let room = room(of: edge)
-        guard edge != placement.column?.edge else {
-            return isHeld ? room.insetBy(dx: -Self.slack, dy: -Self.slack) : room
-        }
-        // A bar reaches on into the page for a row of its own there.
-        let open = isHeld || !edge.isSide ? Self.slack : 0
-        let reach = isOpen(edge) ? open : isHeld ? Self.openedReach : Self.closedReach
-        let inward = inward(from: edge)
-        let (across, down) = (inward.dx * reach, inward.dy * reach)
-        return CGRect(
-            x: room.minX + min(0, across), y: room.minY + min(0, down), width: room.width + abs(across),
-            height: room.height + abs(down))
     }
 
     /// The side of the layout that stands at `edge` of the window.

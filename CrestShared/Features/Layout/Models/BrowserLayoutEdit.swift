@@ -16,7 +16,7 @@ enum BrowserLayoutEdit {
         let index: Int
         let count: Int
         let isAcross: Bool
-        let target: (Int) -> BrowserLayoutEditorSession.Target
+        let target: (Int) -> LayoutTarget
     }
 
     // MARK: - Actions - Reading
@@ -26,8 +26,7 @@ enum BrowserLayoutEdit {
     static func readingOrder(of layout: DeviceLayout) -> [LayoutPiece] {
         func pieces(in items: [LayoutItem]) -> [LayoutPiece] {
             items.flatMap { item in
-                BrowserLayoutPlan.row(item).map { pieces(in: $0.items) } ?? BrowserLayoutPlan.piece(item).map { [$0] }
-                    ?? []
+                item.row.map { pieces(in: $0.items) } ?? item.piece.map { [$0] } ?? []
             }
         }
         func corner(_ corner: LayoutCorner) -> [LayoutPiece] {
@@ -43,7 +42,7 @@ enum BrowserLayoutEdit {
     /// Where the piece `id` stands in `layout`, or nil where it doesn't.
     static func place(of id: UUID, in layout: DeviceLayout) -> Place? {
         for held in layout.corners {
-            let pieces = held.items.compactMap(BrowserLayoutPlan.piece)
+            let pieces = held.items.compactMap(\.piece)
             if let index = pieces.firstIndex(where: { $0.id == id }) {
                 return Place(
                     piece: pieces[index], holder: held.corner.seen.title, index: index, count: pieces.count,
@@ -52,13 +51,13 @@ enum BrowserLayoutEdit {
         }
         for region in layout.regions {
             for (index, item) in region.items.enumerated() {
-                if let piece = BrowserLayoutPlan.piece(item), piece.id == id {
+                if let piece = item.piece, piece.id == id {
                     return Place(
                         piece: piece, holder: region.edge.seen.title, index: index, count: region.items.count,
                         isAcross: !region.edge.isSide, target: { .column(region.edge, index: $0) })
                 }
-                guard let row = BrowserLayoutPlan.row(item) else { continue }
-                let pieces = row.items.compactMap(BrowserLayoutPlan.piece)
+                guard let row = item.row else { continue }
+                let pieces = row.items.compactMap(\.piece)
                 if let inner = pieces.firstIndex(where: { $0.id == id }) {
                     return Place(
                         piece: pieces[inner], holder: region.edge.seen.title, index: inner, count: pieces.count,
@@ -103,6 +102,11 @@ extension LayoutPieceKind {
 }
 
 extension LayoutPiece {
+    /// Whether the piece grows down a wide side into what the side has left.
+    var growsDownSide: Bool {
+        !kind.isControl && grows && kind.side?.grows == true
+    }
+
     /// The piece with what it is given changed and the rest of its size
     /// kept: its units along its region, whether it grows, the columns it
     /// takes across a side and those it leaves empty before it.

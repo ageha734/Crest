@@ -11,7 +11,6 @@ struct MobileLayoutPieceEditing: ViewModifier {
     static let cornerRadius: CGFloat = 14
     static let ringWidth: CGFloat = 2.5
     private static let wellOpacity = 0.065
-    private static let landingOpacity = 0.22
 
     // MARK: - Variables
 
@@ -32,6 +31,9 @@ struct MobileLayoutPieceEditing: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // A held tab would otherwise lift out of its piece, its drag heard
+            // by the window under the layer that takes the touches.
+            .transformEnvironment(\.browserDragSourcesAreCovered) { if session.isActive { $0 = true } }
             .opacity(isCarried ? 0 : 1)
             .accessibilityHidden(session.isActive)
             .background {
@@ -52,7 +54,7 @@ struct MobileLayoutPieceEditing: ViewModifier {
 
     @ViewBuilder private var well: some View {
         if isCarried {
-            shape.fill(accent.opacity(Self.landingOpacity))
+            shape.fill(accent.opacity(MobileLayoutLanding.opacity))
         } else {
             shape.fill(.primary.opacity(Self.wellOpacity))
         }

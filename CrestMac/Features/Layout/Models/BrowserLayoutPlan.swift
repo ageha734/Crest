@@ -75,11 +75,6 @@ struct BrowserLayoutPlan {
         kind.role.holdsPins ? unit : min(span(Int(kind.sideColumns)), CGFloat(kind.minimumWidth))
     }
 
-    /// Whether `piece` grows down a wide side into what the side has left.
-    nonisolated static func growsDownSide(_ piece: LayoutPiece) -> Bool {
-        piece.kind.controlUnits == nil && piece.grows && piece.kind.side?.grows == true
-    }
-
     /// How tall `piece` stands down a wide side at the rows it is given,
     /// for a piece that may grow there but doesn't; nil for one that grows
     /// or draws its own height, as pins do, their grid as tall as they are.

@@ -43,7 +43,7 @@ struct MobileLayoutEditorTile: View {
         .onTapGesture { session.add(piece) }
         .gesture(
             MobileLayoutCarry(
-                lift: { session.lift(piece, from: ground.reading(frame), at: ground.reading($0), on: ground) },
+                lift: { session.lift(piece, from: ground.reading(frame), at: ground.reading($0)) },
                 move: { session.carry(to: ground.reading($0)) }, drop: session.drop, cancel: session.cancel)
         )
         .accessibilityElement(children: .ignore)

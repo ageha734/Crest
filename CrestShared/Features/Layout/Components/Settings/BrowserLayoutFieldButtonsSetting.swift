@@ -10,7 +10,9 @@ struct BrowserLayoutFieldButtonsSetting: View {
     let setting: LayoutPieceSetting
     let control: LayoutFieldButtonsControl
     let field: LayoutPiece
-    let session: BrowserLayoutEditorSession
+    let session: any BrowserLayoutEditing
+
+    @Environment(\.browserInteractionCapabilities) private var capabilities
 
     // MARK: - Actions - Presentation
 
@@ -58,19 +60,21 @@ struct BrowserLayoutFieldButtonsSetting: View {
             .fontWeight(.semibold)
             .lineLimit(1)
             Spacer(minLength: CrestSpacing.small)
-            Picker(
-                "Shows",
-                selection: Binding(
-                    get: { held.showsOnHover },
-                    set: { session.set(held, leads: held.leads, showsOnHover: $0) })
-            ) {
-                Text("Always").tag(false)
-                Text("On Hover").tag(true)
+            if capabilities.supportsHover {
+                Picker(
+                    "Shows",
+                    selection: Binding(
+                        get: { held.showsOnHover },
+                        set: { session.set(held, leads: held.leads, showsOnHover: $0) })
+                ) {
+                    Text("Always").tag(false)
+                    Text("On Hover").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .fixedSize()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .fixedSize()
             Menu {
                 Group {
                     Button(

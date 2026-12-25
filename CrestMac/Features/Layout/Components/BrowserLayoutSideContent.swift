@@ -13,9 +13,9 @@ struct BrowserLayoutSideContent: View {
     /// it: the lines above the Space's own pieces, those pieces', and those
     /// below, the Space's pieces one block among them.
     private struct Stand {
-        let head: [BrowserLayoutPlan.Line]
-        let space: [BrowserLayoutPlan.Line]
-        let foot: [BrowserLayoutPlan.Line]
+        let head: [BrowserLayoutLine]
+        let space: [BrowserLayoutLine]
+        let foot: [BrowserLayoutLine]
         let room: LayoutSideRoom
 
         /// Whether the Space's pieces stand right under a row's band, or the
@@ -73,7 +73,7 @@ struct BrowserLayoutSideContent: View {
         let shown = shown
         let core = model.browser.core
         let lines = { (items: [LayoutItem]) in
-            BrowserLayoutPlan.lines(
+            BrowserLayoutLine.lines(
                 of: items, columns: shown.isRail ? 1 : grid.count, inRail: shown.isRail, core: core)
         }
         // A row the window's corner left with no pieces, as it holds what the
@@ -168,7 +168,7 @@ struct BrowserLayoutSideContent: View {
     /// own pieces `blendsInk`: its text and symbols take each Space's ink as
     /// a swipe moves between them. The Space's own pieces wear their Space's.
     @ViewBuilder private func lineView(
-        _ line: BrowserLayoutPlan.Line, grid: BrowserLayoutGrid, isTitleRow: Bool, blendsInk: Bool = false
+        _ line: BrowserLayoutLine, grid: BrowserLayoutGrid, isTitleRow: Bool, blendsInk: Bool = false
     ) -> some View {
         Group {
             if shown.isRail || line.isWhole(of: grid.count) {

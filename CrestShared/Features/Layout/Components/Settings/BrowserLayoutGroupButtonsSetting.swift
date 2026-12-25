@@ -9,7 +9,7 @@ struct BrowserLayoutGroupButtonsSetting: View {
 
     let control: LayoutGroupButtonsControl
     let piece: LayoutPiece
-    let session: BrowserLayoutEditorSession
+    let session: any BrowserLayoutEditing
 
     // MARK: - Actions - Presentation
 

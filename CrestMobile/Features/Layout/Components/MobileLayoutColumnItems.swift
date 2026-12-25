@@ -20,9 +20,13 @@ struct MobileLayoutColumnItems: ToolbarContent {
     let placement: ToolbarItemPlacement
     let context: MobileLayoutPieceContext
 
-    /// The pieces that are buttons there, the Spaces as one of them.
+    @Environment(\.mobileBrowserCommandContext) private var commands
+
+    /// The pieces that are buttons there, the Spaces as one of them, and each
+    /// shown button of a group on its own but while the group is arranged.
     private var buttons: [LayoutPiece] {
-        pieces.filter { $0.command != nil || $0.kind == .spaceSelector || $0.kind == .spaceSwitcher }
+        pieces.flatMap { $0.isGroup && !context.isArranging ? context.shownButtons(of: $0, commands: commands) : [$0] }
+            .filter { $0.standsAsButton || $0.kind == .spaceSelector || $0.kind == .spaceSwitcher }
     }
 
     // MARK: - Actions - Drawing

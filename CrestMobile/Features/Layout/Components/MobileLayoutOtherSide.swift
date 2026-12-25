@@ -18,10 +18,11 @@ struct MobileLayoutOtherSide: View {
     var body: some View {
         VStack(spacing: CrestSpacing.small) {
             MobileLayoutSideLines(
-                items: side.parts.head + side.parts.body, isRail: side.isRail,
+                items: side.parts.head + side.parts.body, isRail: side.isRail, grid: side.grid,
                 firstLineInset: max(0, CGFloat(side.headInset) - MobileLayoutSideLines.inset), context: context)
             Spacer(minLength: 0)
-            MobileLayoutSideLines(items: side.parts.foot, isRail: side.isRail, wearsGlass: true, context: context)
+            MobileLayoutSideLines(
+                items: side.parts.foot, isRail: side.isRail, grid: side.grid, wearsGlass: true, context: context)
         }
         .padding(.top, topInset + CrestSpacing.small)
         .padding(.bottom, CrestSpacing.medium)

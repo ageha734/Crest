@@ -34,7 +34,7 @@ extension BrowserLayoutEditorCanvas {
         }
         // The line between two growing pieces takes the pointer before
         // either piece.
-        setShareHovered(shareLine?.hitRect.contains(point) == true)
+        setShareHovered(shareLine?.hitRect().contains(point) == true)
         if isShareHovered {
             setHovered(nil)
             return
@@ -200,7 +200,7 @@ extension BrowserLayoutEditorCanvas {
         for placement in [grabbedPlacement, hoveredPlacement].compactMap({ $0 }) {
             let ring = Self.ring(of: placement)
             let radius = Self.ringRadius(of: placement)
-            if let grip = Self.grips(of: placement).first(where: {
+            if let grip = placement.grips.first(where: {
                 $0.hitRect(of: placement, around: ring, radius: radius).contains(point)
             }) {
                 return (placement, grip)
@@ -242,7 +242,7 @@ extension BrowserLayoutEditorCanvas {
     /// where it takes more than one size.
     var grabbedPlacement: Placement? {
         guard let id = resizing?.piece.id ?? scene?.ringed,
-            let placement = measure?.frames.placement(of: id), !Self.grips(of: placement).isEmpty
+            let placement = measure?.frames.placement(of: id), !placement.grips.isEmpty
         else { return nil }
         return placement
     }
@@ -255,7 +255,7 @@ extension BrowserLayoutEditorCanvas {
         placeShareLine()
         placeMoveGrip()
         let placement = session.drag == nil ? grabbedPlacement : nil
-        let offered = placement.map(Self.grips(of:)) ?? []
+        let offered = placement?.grips ?? []
         let corners = BrowserLayoutEditorGrip.Corners(
             leading: offered.contains(.leadingCorner), trailing: offered.contains(.corner))
         for grip in BrowserLayoutEditorGrip.all {
@@ -284,18 +284,10 @@ extension BrowserLayoutEditorCanvas {
     private func path(
         of grip: BrowserLayoutEditorGrip, on placement: Placement, beside: BrowserLayoutEditorGrip.Corners
     ) -> Path? {
-        let ring = Self.ring(of: placement)
-        guard let path = grip.path(of: placement, around: ring, radius: Self.ringRadius(of: placement), beside: beside)
-        else { return nil }
-        guard !grip.isCorner, grip.movesTrailing(placement), hovered == placement.piece.id, let badge = badgeRect
-        else { return path }
-        let line = path.boundingRect
-        let top = max(line.minY, badge.maxY + Self.handleClearance)
-        guard line.maxY - top >= BrowserLayoutEditorGrip.least else { return nil }
-        var kept = Path()
-        kept.move(to: CGPoint(x: line.midX, y: top))
-        kept.addLine(to: CGPoint(x: line.midX, y: line.maxY))
-        return kept
+        let isUnderBadge = !grip.isCorner && grip.movesTrailing(placement) && hovered == placement.piece.id
+        return grip.path(
+            of: placement, around: Self.ring(of: placement), radius: Self.ringRadius(of: placement), beside: beside,
+            below: isUnderBadge ? badgeRect.map { $0.maxY + Self.handleClearance } : nil)
     }
 
     /// Where the selected piece's size chip stands: past the side of the
@@ -391,14 +383,14 @@ extension BrowserLayoutEditorCanvas {
     }
 
     override func resetCursorRects() {
-        if let line = shareLine { addCursorRect(drawn(line.hitRect), cursor: line.cursor) }
+        if let line = shareLine { addCursorRect(drawn(line.hitRect()), cursor: line.cursor) }
         if let rect = growRect { addCursorRect(drawn(rect), cursor: .pointingHand) }
         if let grip = moveGripPlace { addCursorRect(drawn(grip.hitRect), cursor: .openHand) }
         // The corner's last, so it wins where it meets an edge's.
         for placement in [hoveredPlacement, grabbedPlacement].compactMap({ $0 }) {
             let ring = Self.ring(of: placement)
             let radius = Self.ringRadius(of: placement)
-            for grip in Self.grips(of: placement).reversed() {
+            for grip in placement.grips.reversed() {
                 addCursorRect(
                     drawn(grip.hitRect(of: placement, around: ring, radius: radius)),
                     cursor: grip.cursor(for: placement))

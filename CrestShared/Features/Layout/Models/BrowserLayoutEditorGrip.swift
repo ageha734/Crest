@@ -1,9 +1,3 @@
-//
-//  BrowserLayoutEditorGrip.swift
-//  CrestMac
-//
-
-import AppKit
 import SwiftUI
 
 /// A grabber on the selected piece in the layout editor: on the edge its run
@@ -67,7 +61,7 @@ struct BrowserLayoutEditorGrip: Hashable, Sendable {
     /// piece growing down a wide side takes its height from its share of
     /// what the side leaves, which the line between growers sets, so
     /// nothing sizes its run there.
-    func isOffered(by placement: BrowserLayoutEditorFrames.Placement) -> Bool {
+    func isOffered(by placement: BrowserLayoutPlacement) -> Bool {
         let sharesRun = placement.piece.grows && placement.form == .column
         let columns = isLeading ? placement.leadingColumns : placement.columns
         return (!sizesRun || placement.sizesRun && !sharesRun) && (!sizesColumns || columns != nil)
@@ -75,33 +69,18 @@ struct BrowserLayoutEditorGrip: Hashable, Sendable {
 
     /// Whether it moves the piece's trailing edge: across a row, its run's
     /// end; down a wide side, its columns'.
-    func movesTrailing(_ placement: BrowserLayoutEditorFrames.Placement) -> Bool {
+    func movesTrailing(_ placement: BrowserLayoutPlacement) -> Bool {
         !isLeading && (sizesColumns || placement.form.isAcross)
     }
 
     /// Whether it moves an edge across: the trailing one or the leading.
-    func movesAcross(_ placement: BrowserLayoutEditorFrames.Placement) -> Bool {
+    func movesAcross(_ placement: BrowserLayoutPlacement) -> Bool {
         isLeading || movesTrailing(placement)
     }
 
     /// Whether it moves the piece's bottom edge: down a side, its run's end.
-    func movesBottom(_ placement: BrowserLayoutEditorFrames.Placement) -> Bool {
+    func movesBottom(_ placement: BrowserLayoutPlacement) -> Bool {
         sizesRun && !placement.form.isAcross
-    }
-
-    /// The pointer over it: the frame-resize pointer for its edge or corner.
-    func cursor(for placement: BrowserLayoutEditorFrames.Placement) -> NSCursor {
-        let across = movesAcross(placement)
-        let bottom = movesBottom(placement)
-        let position: NSCursor.FrameResizePosition =
-            switch (across, bottom, isLeading) {
-            case (true, true, true): .bottomLeft
-            case (true, true, false): .bottomRight
-            case (true, false, true): .left
-            case (true, false, false): .right
-            default: .bottom
-            }
-        return NSCursor.frameResize(position: position, directions: .all)
     }
 
     // MARK: - Actions - Measuring
@@ -110,10 +89,11 @@ struct BrowserLayoutEditorGrip: Hashable, Sendable {
     /// piece's plate, whose corners curve `radius`: along the straight run
     /// of its edge and half into each curve, up to its longest and clear of
     /// the corners' grabbers `beside` it; along a corner, its curve and a
-    /// leg each way. Nil where an edge is too short to show it.
+    /// leg each way. An upright one keeps `below` the button on the corner
+    /// above it. Nil where an edge is too short to show it.
     func path(
-        of placement: BrowserLayoutEditorFrames.Placement, around ring: CGRect, radius: CGFloat,
-        beside: BrowserLayoutEditorGrip.Corners
+        of placement: BrowserLayoutPlacement, around ring: CGRect, radius: CGFloat,
+        beside: BrowserLayoutEditorGrip.Corners, below: CGFloat? = nil
     ) -> Path? {
         let across = movesAcross(placement)
         let bottom = movesBottom(placement)
@@ -148,8 +128,11 @@ struct BrowserLayoutEditorGrip: Hashable, Sendable {
         guard length >= Self.least else { return nil }
         var path = Path()
         if across {
-            path.move(to: CGPoint(x: x, y: center - length / 2))
-            path.addLine(to: CGPoint(x: x, y: center + length / 2))
+            let top = max(center - length / 2, below ?? -.infinity)
+            let bottom = center + length / 2
+            guard bottom - top >= Self.least else { return nil }
+            path.move(to: CGPoint(x: x, y: top))
+            path.addLine(to: CGPoint(x: x, y: bottom))
         } else {
             path.move(to: CGPoint(x: center - length / 2, y: ring.maxY))
             path.addLine(to: CGPoint(x: center + length / 2, y: ring.maxY))
@@ -158,23 +141,31 @@ struct BrowserLayoutEditorGrip: Hashable, Sendable {
     }
 
     /// Where it takes a press round `ring`: either side of its edge, along
-    /// the edge's straight run, or round its corner.
-    func hitRect(of placement: BrowserLayoutEditorFrames.Placement, around ring: CGRect, radius: CGFloat) -> CGRect {
+    /// the edge's straight run, or round its corner, as far as what presses
+    /// it needs.
+    func hitRect(
+        of placement: BrowserLayoutPlacement, around ring: CGRect, radius: CGFloat, reach: CGFloat = Self.reach,
+        cornerReach: CGFloat = Self.cornerReach
+    ) -> CGRect {
         let across = movesAcross(placement)
         let bottom = movesBottom(placement)
         let x = isLeading ? ring.minX : ring.maxX
         if across && bottom {
-            let reach = Self.cornerReach
-            return CGRect(x: x - reach, y: ring.maxY - reach, width: 2 * reach, height: 2 * reach)
+            return CGRect(
+                x: x - cornerReach, y: ring.maxY - cornerReach, width: 2 * cornerReach, height: 2 * cornerReach)
         }
-        let reach = Self.reach
         return across
             ? CGRect(x: x - reach, y: ring.minY, width: 2 * reach, height: ring.height)
             : CGRect(x: ring.minX, y: ring.maxY - reach, width: ring.width, height: 2 * reach)
     }
 }
 
-extension BrowserLayoutEditorFrames.Placement {
+extension BrowserLayoutPlacement {
+    /// The grabbers the piece shows: each edge and corner of it that moves.
+    var grips: [BrowserLayoutEditorGrip] {
+        BrowserLayoutEditorGrip.all.filter { $0.isOffered(by: self) }
+    }
+
     /// Whether the piece takes more than one size along its run where it
     /// stands, which its grabber there sets.
     var sizesRun: Bool {

@@ -31,9 +31,11 @@ struct MobileLayoutSidebarHead: View {
                     }
             }
             VStack(spacing: arrangement.isRail ? MobileLayoutSideLines.spacing : MobileLayoutSideLines.lineSpacing) {
-                ForEach(Array(arrangement.parts.head.enumerated()), id: \.element.lineID) { index, item in
-                    line(item)
-                        .padding(context.windowButtonsSide, index == 0 ? arrangement.firstLineInset : 0)
+                ForEach(Array(arrangement.headLines.enumerated()), id: \.element.id) { index, line in
+                    MobileLayoutLineView(
+                        line: line, isRail: arrangement.isRail, grid: arrangement.grid,
+                        startInset: index == 0 ? arrangement.firstLineInset : 0, context: context
+                    ) { itemView($0) }
                 }
                 if let utilitySurface, !arrangement.holdsAddress { search(utilitySurface) }
             }
@@ -45,7 +47,7 @@ struct MobileLayoutSidebarHead: View {
 
     // MARK: - Actions - Drawing
 
-    @ViewBuilder private func line(_ item: LayoutItem) -> some View {
+    @ViewBuilder private func itemView(_ item: LayoutItem) -> some View {
         if item.isAddress, let utilitySurface {
             search(utilitySurface)
         } else {

@@ -8,6 +8,10 @@ struct MobileLayoutSpaces: View {
     /// The most Spaces a row shows side by side. More make one button, since
     /// a switcher this narrow would scroll.
     private static let mostSideBySide = 3
+    /// What the switcher gives up of its own insets in a well it shares a line
+    /// in.
+    private static let wellTrim =
+        MobileLayoutSideLines.sharedWellInset - BrowserSpaceSwitcherLayout.scrollingTrackHorizontalInset
 
     // MARK: - Variables
 
@@ -19,6 +23,7 @@ struct MobileLayoutSpaces: View {
     let context: MobileLayoutPieceContext
 
     @Environment(\.spacePagerPresentation) private var pager
+    @Environment(\.sharesLayoutLine) private var sharesLine
 
     /// The width that shows every Space, each as wide as a finger.
     private var fullWidth: CGFloat {
@@ -40,6 +45,7 @@ struct MobileLayoutSpaces: View {
     var body: some View {
         if isLine {
             switcher
+                .padding(.horizontal, sharesLine && context.isArranging ? Self.wellTrim : 0)
                 .frame(maxWidth: lineWidth)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if fullWidth > MobileLayoutButtonLook.size.width {

@@ -45,7 +45,9 @@ Start from one of six layouts: **Sidebar**, **Top Bar**, **Tab Strip**, **Icons*
 
 - Drag a piece to another place on its side or bar, to another edge, or to an edge with nothing on it to open a side or a bar there.
 - Drag a piece from the tray to add it. Drag it back to take it out. The open tabs and Now Playing always stay.
-- Tap a piece to see its choices.
+- Drag a button onto the address field to hold it inside the field, or onto a group of buttons to add it there.
+- Tap a piece to see its settings, such as its size, whether it grows, and the buttons in a group. Tap the minus at its corner to take it out.
+- Drag the grabbers on a picked piece's edges and corner to change its size. Where two pieces share a bar's spare room, drag the line between them to divide it.
 - Drag a side's edge to change its width. Narrow enough, it becomes a rail of icons.
 
 On iPhone Duo, some buttons stand in the column the system draws beside the page. While you arrange, tap one to move it.

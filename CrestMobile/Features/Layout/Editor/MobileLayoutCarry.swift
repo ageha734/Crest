@@ -9,7 +9,18 @@ struct MobileLayoutCarry: UIGestureRecognizerRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        // MARK: - Variables
+
+        /// Where the finger came down, in the recognizer's view. What the
+        /// recognizer says it moved leaves out the way it took to begin.
+        private(set) var start: CGPoint?
+
         // MARK: - Actions - Recognizing
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if recognizer.numberOfTouches == 0 { start = touch.location(in: recognizer.view) }
+            return true
+        }
 
         func gestureRecognizer(
             _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
@@ -44,8 +55,9 @@ struct MobileLayoutCarry: UIGestureRecognizerRepresentable {
         let point = context.converter.location(in: .global)
         switch recognizer.state {
         case .began:
-            let moved = recognizer.translation(in: recognizer.view)
-            lift(CGPoint(x: point.x - moved.x, y: point.y - moved.y))
+            let reached = recognizer.location(in: recognizer.view)
+            let start = context.coordinator.start ?? reached
+            lift(CGPoint(x: point.x - reached.x + start.x, y: point.y - reached.y + start.y))
             move(point)
         case .changed: move(point)
         case .ended: drop()

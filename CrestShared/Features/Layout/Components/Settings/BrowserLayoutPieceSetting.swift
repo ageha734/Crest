@@ -16,7 +16,7 @@ struct BrowserLayoutPieceSetting: View {
 
     let row: LayoutPieceRow
     let piece: LayoutPiece
-    let session: BrowserLayoutEditorSession
+    let session: any BrowserLayoutEditing
 
     private var setting: LayoutPieceSetting { row.setting }
 

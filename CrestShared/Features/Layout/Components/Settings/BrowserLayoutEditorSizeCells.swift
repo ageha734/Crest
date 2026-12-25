@@ -36,7 +36,7 @@ struct BrowserLayoutEditorSizeCells: View {
                 }
                 .overlay {
                     if isRefused {
-                        shape.strokeBorder(BrowserLayoutEditorGrabber.limit, lineWidth: 1)
+                        shape.strokeBorder(CrestColor.danger, lineWidth: 1)
                     } else if isPreviewed {
                         shape.strokeBorder(CrestColor.selectedBorder, lineWidth: CrestLayout.hairline)
                     }
@@ -48,6 +48,8 @@ struct BrowserLayoutEditorSizeCells: View {
     // MARK: - Static Variables
 
     private static let height: CGFloat = 20
+    /// The same under a finger.
+    private static let touchHeight: CGFloat = 36
     /// The most cells across that keep their full gap and corners; past it
     /// they narrow, as a ruler's marks do, so the line still fits.
     private static let roomyCount = 16
@@ -64,6 +66,7 @@ struct BrowserLayoutEditorSizeCells: View {
     let pick: (_ across: Int, _ down: Int) -> Void
 
     @State private var hovered: Cell?
+    @Environment(\.browserInteractionCapabilities) private var capabilities
 
     /// The gap between cells, and how round their corners are: less where
     /// many stand across.
@@ -110,7 +113,7 @@ struct BrowserLayoutEditorSizeCells: View {
         } label: {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: Self.height)
+                .frame(height: capabilities.supportsTouch ? Self.touchHeight : Self.height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(

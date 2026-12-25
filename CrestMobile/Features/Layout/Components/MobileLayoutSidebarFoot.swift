@@ -30,8 +30,8 @@ struct MobileLayoutSidebarFoot: View {
                         .transition(.opacity)
                 } else {
                     MobileLayoutSideLines(
-                        items: arrangement.parts.foot, isRail: arrangement.isRail, wearsGlass: !arrangement.isRail,
-                        context: arrangement.pieces
+                        items: arrangement.parts.foot, isRail: arrangement.isRail, grid: arrangement.grid,
+                        wearsGlass: !arrangement.isRail, context: arrangement.pieces
                     )
                     .environment(\.spacePickerStandsOverList, true)
                     .transition(.opacity)

@@ -1,8 +1,3 @@
-//
-//  BrowserLayoutEditorGripMark.swift
-//  CrestMac
-//
-
 import SwiftUI
 
 /// What a piece's grabber draws in the layout editor: a paper stroke along

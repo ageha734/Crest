@@ -8,6 +8,8 @@ struct MobileLayoutRailPage: View {
     let space: SpaceModel
     let isSelected: Bool
     let items: [LayoutItem]
+    /// The columns the side stands on.
+    let grid: LayoutGrid
     let context: MobileLayoutPieceContext
 
     var body: some View {
@@ -16,7 +18,7 @@ struct MobileLayoutRailPage: View {
                 MobileLayoutUnlockButton(space: space, showsTitle: false, context: context)
                     .dynamicTypeSize(...MobileLayoutPieceForm.rail.largestText)
             } else {
-                MobileLayoutSideLines(items: items, isRail: true, context: context.of(space))
+                MobileLayoutSideLines(items: items, isRail: true, grid: grid, context: context.of(space))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

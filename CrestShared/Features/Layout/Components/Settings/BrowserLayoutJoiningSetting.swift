@@ -7,7 +7,7 @@ struct BrowserLayoutJoiningSetting: View {
 
     let setting: LayoutPieceSetting
     let piece: LayoutPiece
-    let session: BrowserLayoutEditorSession
+    let session: any BrowserLayoutEditing
 
     // MARK: - Actions - Presentation
 

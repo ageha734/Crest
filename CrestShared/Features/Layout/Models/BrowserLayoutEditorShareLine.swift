@@ -1,4 +1,5 @@
-import AppKit
+import CoreGraphics
+import Foundation
 
 /// The line between two pieces that grow beside each other in the layout
 /// editor, across a row or down one side on lines of their own, which a drag
@@ -18,8 +19,8 @@ struct BrowserLayoutEditorShareLine: Equatable {
     // MARK: - Variables
 
     /// The piece before the line and the one after it.
-    let first: BrowserLayoutEditorFrames.Placement
-    let second: BrowserLayoutEditorFrames.Placement
+    let first: BrowserLayoutPlacement
+    let second: BrowserLayoutPlacement
     /// Whether they stand across a row, the line upright between them.
     let isAcross: Bool
 
@@ -42,18 +43,13 @@ struct BrowserLayoutEditorShareLine: Equatable {
             x: room.midX - length / 2, y: room.midY - Self.thickness / 2, width: length, height: Self.thickness)
     }
 
-    /// Where a press takes the line: either side of it, along all the room
-    /// between the pieces.
-    var hitRect: CGRect {
+    /// Where a press takes the line: `reach` either side of it, along all the
+    /// room between the pieces.
+    func hitRect(reach: CGFloat = Self.reach) -> CGRect {
         let room = room
         return isAcross
-            ? CGRect(x: room.midX - Self.reach, y: room.minY, width: 2 * Self.reach, height: room.height)
-            : CGRect(x: room.minX, y: room.midY - Self.reach, width: room.width, height: 2 * Self.reach)
-    }
-
-    /// The pointer over it.
-    var cursor: NSCursor {
-        isAcross ? .resizeLeftRight : .resizeUpDown
+            ? CGRect(x: room.midX - reach, y: room.minY, width: 2 * reach, height: room.height)
+            : CGRect(x: room.minX, y: room.midY - reach, width: room.width, height: 2 * reach)
     }
 
     /// The room between the two pieces, as long as they face each other.
@@ -82,20 +78,20 @@ struct BrowserLayoutEditorShareLine: Equatable {
     /// stands, it one of them: the only two across its row, side by side,
     /// or the only two down its side, one above the other with nothing
     /// between.
-    static func line(in frames: BrowserLayoutEditorFrames, for id: UUID) -> Self? {
-        guard let placement = frames.placement(of: id), placement.piece.grows else { return nil }
+    static func line(in placements: [BrowserLayoutPlacement], for id: UUID) -> Self? {
+        guard let placement = placements.first(where: { $0.piece.id == id }), placement.piece.grows else { return nil }
         let isAcross = placement.form.isAcross
-        let growers = frames.placements.filter { other in
+        let growers = placements.filter { other in
             guard other.piece.grows, other.form.isAcross == isAcross else { return false }
             return isAcross
                 ? other.piece.kind.controlUnits == nil && other.reach == placement.reach
-                : other.form == .column && BrowserLayoutPlan.growsDownSide(other.piece)
+                : other.form == .column && other.piece.growsDownSide
                     && sharesColumns(other.frame, placement.frame)
         }
         guard growers.count == 2 else { return nil }
         let ordered = growers.sorted { isAcross ? $0.frame.minX < $1.frame.minX : $0.frame.minY < $1.frame.minY }
         let (first, second) = (ordered[0], ordered[1])
-        let between = frames.placements.contains { other in
+        let between = placements.contains { other in
             guard other.piece.id != first.piece.id, other.piece.id != second.piece.id else { return false }
             return isAcross
                 ? other.reach == placement.reach && other.frame.minX >= first.frame.maxX - 0.5

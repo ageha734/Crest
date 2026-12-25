@@ -11,13 +11,13 @@ struct MobileSideArrangement {
     /// pieces are others.
     struct BodyLine: Identifiable {
         let id: UUID?
-        let item: LayoutItem
+        let line: BrowserLayoutLine
+        let holdsOpenTabs: Bool
 
-        var holdsOpenTabs: Bool { item.pieces.contains { $0.kind == .openTabs } }
-
-        init(_ item: LayoutItem) {
-            self.item = item
-            id = item.pieces.contains { $0.kind == .openTabs } ? nil : item.lineID
+        init(_ line: BrowserLayoutLine) {
+            self.line = line
+            holdsOpenTabs = line.places.contains { $0.item.pieces.contains { $0.kind == .openTabs } }
+            id = holdsOpenTabs ? nil : line.id
         }
     }
 
@@ -28,6 +28,8 @@ struct MobileSideArrangement {
     let parts: LayoutEdgeParts
     /// Whether the side draws as a rail of icons.
     let isRail: Bool
+    /// The columns the side stands on.
+    let grid: LayoutGrid
     /// The room the window's own buttons take at the start of its first line.
     let headInset: CGFloat
     /// The room they take over its first line, where they don't fit beside it.
@@ -36,12 +38,13 @@ struct MobileSideArrangement {
     let column: TouchColumnPlacement?
     /// What the pieces act on.
     let pieces: MobileLayoutPieceContext
+    /// The lines over the pages of the Spaces.
+    let headLines: [BrowserLayoutLine]
+    /// The lines that page with the Space.
+    let bodyLines: [BodyLine]
 
     /// How much farther in than the rest its first line starts.
     var firstLineInset: CGFloat { max(0, headInset - MobileLayoutSideLines.inset) }
-
-    /// The lines that page with the Space.
-    var bodyLines: [BodyLine] { parts.body.map(BodyLine.init) }
 
     /// Whether one of its lines is the address field, whose place the
     /// Library's search takes while it is open.
@@ -52,7 +55,7 @@ struct MobileSideArrangement {
 
     // MARK: - Initializers
 
-    init(_ placement: TouchWindowPlacement, pieces: MobileLayoutPieceContext) {
+    @MainActor init(_ placement: TouchWindowPlacement, pieces: MobileLayoutPieceContext) {
         let side = placement.sidebar
         parts = side?.parts ?? LayoutEdgeParts(leading: [], head: [], body: [], foot: [], trailing: [])
         isRail = side?.isRail == true
@@ -60,6 +63,14 @@ struct MobileSideArrangement {
         topInset = CGFloat(side?.topInset ?? 0)
         column = placement.column
         self.pieces = pieces
+        let (parts, isRail) = (parts, isRail)
+        let grid = side?.grid ?? LayoutGrid(count: 1, column: 0, gap: 0)
+        self.grid = grid
+        func lines(of items: [LayoutItem]) -> [BrowserLayoutLine] {
+            BrowserLayoutLine.lines(of: items, columns: grid.count, inRail: isRail, core: pieces.browser.core)
+        }
+        headLines = lines(of: parts.head)
+        bodyLines = lines(of: parts.body).map(BodyLine.init)
     }
 }
 
