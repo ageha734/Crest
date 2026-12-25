@@ -8696,9 +8696,6 @@
     "Move" : {
       "comment" : "A button whose menu moves the selected tabs to another Space."
     },
-    "Move Back" : {
-
-    },
     "Move Bar to Bottom" : {
 
     },
@@ -9986,9 +9983,6 @@
     "Opened a window" : {
 
     },
-    "Opened in %@ for protected video" : {
-
-    },
     "Opened in Background Tab" : {
 
     },
@@ -11202,6 +11196,16 @@
     },
     "Profiles, bookmarks, open tabs, and passwords" : {
       "comment" : "What importing from another browser brings. Keep product names as they are."
+    },
+    "Protected video on %@ needs %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Protected video on %1$@ needs %2$@"
+          }
+        }
+      }
     },
     "Protected video, with WebKit fallback" : {
 

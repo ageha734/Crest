@@ -3,8 +3,8 @@ import Foundation
 /// A transient message at the top of a browser window. It asks nothing of the
 /// person: anything that needs a decision is a dialog, and everything else
 /// that Crest reports — a copy, a zoom change, an action that could not run —
-/// is one of these. It may offer one action that undoes what it reports, such
-/// as moving a page back to the engine it left.
+/// is one of these. It may offer one action that follows from what it reports,
+/// such as opening a site whose protected video needs another engine there.
 struct BrowserNotice: Equatable, Hashable {
     // MARK: - Static Variables
 

@@ -299,12 +299,12 @@ internal sealed class Page {
     private string? rehostedAddress;
     private Guid? rehostedEntry;
 
-    /// Why the page moved to another engine, each reason once.
-    private readonly HashSet<RehostReason> movedFor = [];
-
-    /// The document that already handled a protected-media capability probe,
-    /// either by preparing an engine fallback or by reporting it unplayable.
+    /// The document whose protected media was already reported unplayable.
     private long? protectedMediaAttempt;
+
+    /// The sites whose protected media the page already offered to play on
+    /// another engine.
+    private readonly HashSet<SiteOrigin> protectedMediaOffers = [];
 
 
 
@@ -347,12 +347,11 @@ internal sealed class Page {
         WindowId = windowId;
     }
 
-    /// The page moves to `engine` for `reason`, and `engine` opens it anew and
+    /// The page moves to `engine`, and `engine` opens it anew and
     /// loads `address` once it has created it. Nothing the old engine showed
     /// stays but the page's history, and the page shows itself heading to
     /// `address` at once.
-    public void Rehost(Engine engine, string? address, RehostReason reason) {
-        movedFor.Add(reason);
+    public void Rehost(Engine engine, string? address) {
         History.Leave(engine.Kind, address);
         Arrive(engine, address, load: address, entry: null);
     }
@@ -360,7 +359,6 @@ internal sealed class Page {
     /// The page goes back or forward to a history entry another engine held,
     /// and `engine` opens it anew, heading to `address`: restoring the
     /// history it kept, or loading `entry` afresh once it created the page.
-    /// A return is no move of the page's own, so it records no reason.
     public void Return(Engine engine, string address, Guid? entry) =>
         Arrive(engine, address, load: entry is null ? null : address, entry);
 
@@ -392,16 +390,16 @@ internal sealed class Page {
     }
 
     /// Records the current document's protected-media probe once per document,
-    /// so repeated capability probes never repeat a canceled before-unload
-    /// prompt or an unplayable-media notice.
+    /// so repeated capability probes never repeat an unplayable-media notice.
     public bool TryProtectedMediaAttempt() {
         if (protectedMediaAttempt == Documents) return false;
         protectedMediaAttempt = Documents;
         return true;
     }
 
-    /// Whether the page ever moved to another engine for `reason`.
-    public bool MovedFor(RehostReason reason) => movedFor.Contains(reason);
+    /// Records that the page offered `site`'s protected media another engine,
+    /// so a site that asks on every document never repeats the offer.
+    public bool TryProtectedMediaOffer(SiteOrigin site) => protectedMediaOffers.Add(site);
 
     /// The load the page makes now that its new engine created it, taken
     /// once: its address and the history entry it stands for, if any; null

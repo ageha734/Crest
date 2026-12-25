@@ -157,7 +157,7 @@ internal sealed partial class Pages(Device device, Engines engines, IClock clock
     internal void Rehost(Page page, Engine engine, string? address, RehostReason reason, CoreTurn turn) {
         var from = page.Engine;
         if (page.Phase.HoldsEnginePage) turn.Issue(from, new ClosePage(page.Id, KeepsState: true));
-        Update(page, turn.Changes, () => page.Rehost(engine, address, reason));
+        Update(page, turn.Changes, () => page.Rehost(engine, address));
         turn.Issue(engine, new CreatePage(page.Id, page.ProfileId, device.Workspace(page.WorkspaceId).IsPrivateBrowsing,
             page.NativeWindowId, RestoreState: null));
         turn.Changes.Publish(new PageRehosted(page.Id, page.SpaceId, address is null ? null : new WebAddress(address).Origin, from.Kind,

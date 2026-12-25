@@ -82,6 +82,12 @@ public sealed record PageRemoved(Guid PageId) : Change;
 /// `PageRemoved` also says.
 public sealed record PageUnloaded(Guid PageId, Guid WorkspaceId, Guid TabId) : Change;
 
+/// The page showing the site `Origin` in window `WindowId` asked for protected
+/// media its engine cannot play, and `Engine` can. The page stays unless the
+/// person takes the offer. Published at most once for each site a page shows,
+/// and never for a site with a chosen engine.
+public sealed record ProtectedMediaOffered(Guid PageId, Guid SpaceId, Guid WindowId, SiteOrigin Origin, EngineKind Engine) : Change;
+
 /// A live, shown page asked for a protected-media key system `KeySystem` that
 /// no registered engine on this device can play. Published at most once per
 /// document.

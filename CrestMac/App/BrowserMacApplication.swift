@@ -44,7 +44,7 @@ final class BrowserMacApplication {
     let downloadPrompts: BrowserDownloadPrompts
     /// Confirms each download that finishes while the app is running.
     let downloadNotices: BrowserDownloadNotices
-    /// Offers a switch to another engine for protected video, and a way back.
+    /// Offers another engine for protected video the page cannot play.
     let engineMoveNotices: BrowserEngineMoveNotices
     /// Follows the system's memory pressure for every window's pages; nil in
     /// an isolated launch, which leaves its pages alone.

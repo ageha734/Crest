@@ -640,17 +640,15 @@ engine.
   `protected-media` capability from the start unless the person chose an
   engine for the site. When a page, or a frame of its own site, asks for a key
   system Chromium lacks, Widevine or PlayReady, Chromium reports
-  `ProtectedMediaUnavailable`. The core automatically attempts a move once per
-  document to an engine with the `protected-media` capability, which WebKit has
-  through the platform's FairPlay. It checks `beforeunload` before moving and
-  validates that the document and website choice have not changed while waiting.
-  Only an allowed move records that engine for the site. Cancelling preserves
-  the page and its website choice without another prompt for that document.
-  No automatic move starts when no engine plays protected media, when the page
-  already moved for this reason, when another close is pending, or when the
-  site already has a choice. The
-  Mac window shows a notice with **Move Back**, which records the engine the
-  page left for the site and moves it back.
+  `ProtectedMediaUnavailable`. The page stays, because a site may only be
+  asking what the browser can play and another engine has its own sign-ins.
+  The core publishes `ProtectedMediaOffered`, once for each site the page
+  shows, naming an engine with the `protected-media` capability, which WebKit
+  has through the platform's FairPlay. The Mac window's notice offers **Open in
+  WebKit**, which sends `RehostPage` and records that engine for the site once
+  the page's `beforeunload` allows the move. A site that already has a choice
+  offers nothing. When no engine plays protected media the core publishes
+  `ProtectedMediaUnplayable` instead, once per document.
 - **Profiles and website data.** A Space browses with one profile on every
   engine: its own, or, as a Sub-Space, its primary's. The profile's Chromium
   directory and its WebKit website data store share the profile's identifier;

@@ -574,6 +574,8 @@ export class CoreStateChanges implements ChangePerformer<ChangeApplication> {
     public offeredPageAdopted(): void {}
     public pageRehosted(): void {}
     public pageUnloaded(): void {}
+    /** Windows has no other engine to offer, so this never arrives there. */
+    public protectedMediaOffered(): void {}
     /** The window hears this through `CoreState.subscribe` and posts a notice for its shown page. */
     public protectedMediaUnplayable(): void {}
     public quitWithDownloadsAsked(): void {}
