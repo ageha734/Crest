@@ -23,6 +23,9 @@ struct MobileBrowserSpaceTabListScroll<Content: View>: View {
     let follower: MobileSidebarListFollower
     /// Whether the person sees the list, or would with its Space shown.
     let listIsOnScreen: Bool
+    /// Whether the list ends where its section does, as it does while the
+    /// window is being arranged, instead of running on under what stands below.
+    let endsWithSection: Bool
     let openNewTab: () -> Void
     /// Whether rows have scrolled under what stands over the list.
     @Binding var runsUnderHead: Bool
@@ -124,8 +127,9 @@ struct MobileBrowserSpaceTabListScroll<Content: View>: View {
     // MARK: - Actions - Reach
 
     /// What shows of the list: all of it down to the window's foot, under the
-    /// controls there, and upward until it has faded out behind the Space's
-    /// name, so nothing of it crowds the name or lies behind the pinned tabs.
+    /// controls there, or to the round corners of its section, and upward
+    /// until it has faded out behind the Space's name, so nothing of it crowds
+    /// the name or lies behind the pinned tabs.
     private func reach(beyond insets: EdgeInsets) -> some View {
         let fade = min(MobileListHeadBlur.reach, insets.top)
         return VStack(spacing: 0) {
@@ -134,10 +138,13 @@ struct MobileBrowserSpaceTabListScroll<Content: View>: View {
                 endPoint: .bottom
             )
             .frame(height: fade + MobileListHeadBlur.foot)
-            Color.black
+            UnevenRoundedRectangle(
+                bottomLeadingRadius: endsWithSection ? MobileLayoutPieceEditing.cornerRadius : 0,
+                bottomTrailingRadius: endsWithSection ? MobileLayoutPieceEditing.cornerRadius : 0,
+                style: .continuous)
         }
         .padding(.top, -fade)
-        .padding(.bottom, -insets.bottom)
+        .padding(.bottom, endsWithSection ? 0 : -insets.bottom)
     }
 
     // MARK: - Actions - Cards
