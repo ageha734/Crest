@@ -145,6 +145,11 @@ final class BrowserCommandPaletteStageView<Palette: View>: NSView {
 
     // MARK: - Actions - Window
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        (window as? BrowserMacWindow)?.commandPaletteCard = card
+    }
+
     /// Lets go of everything the stage holds, as it leaves the window.
     func stop() {
         finishTimer?.invalidate()

@@ -278,7 +278,7 @@ extension BrowserRootModel {
         }
         address = (selectedPage?.live.displayURL ?? browser.shownTab?.address)?.absoluteString ?? input
         isAddressEditing = false
-        AddressFocusAction.resign()
+        AddressFocusAction.resign(in: pages.presentationWindow)
     }
 
     func synchronizeAfterSelectionChange() {
@@ -289,6 +289,7 @@ extension BrowserRootModel {
         // them, such as in the name of a Space it just added.
         if !browser.showsSpaceManager {
             AddressFocusAction.resign(
+                in: pages.presentationWindow,
                 keepingFocusIn: browser.shownTabAssignment.flatMap(pages.presentedPage(matching:))?.nativeView)
         }
         synchronizeSelection()
@@ -297,7 +298,7 @@ extension BrowserRootModel {
     func synchronizeAfterSpaceChange() {
         guard isPrepared else { return }
         isAddressEditing = false
-        if !browser.showsSpaceManager { AddressFocusAction.resign() }
+        if !browser.showsSpaceManager { AddressFocusAction.resign(in: pages.presentationWindow) }
         if selectedSpaceIsLocked || !pages.isPresentingSelection() {
             if selectedSpaceIsLocked {
                 pages.deactivatePagePresentation()

@@ -2,11 +2,6 @@ import AppKit
 
 @MainActor
 enum AddressFocusAction {
-    static func resign(keepingFocusIn page: NSView? = nil) {
-        guard let window = NSApp.keyWindow else { return }
-        resign(in: window, keepingFocusIn: page)
-    }
-
     /// Gives up the responder that owns focus at this selection boundary,
     /// unless it is inside `page`, the page the selection moved to.
     ///
@@ -20,7 +15,8 @@ enum AddressFocusAction {
     /// This must remain synchronous. Deferring the clear lets SwiftUI mount the
     /// destination page first, turning an address-focus dismissal into a clear
     /// of that page's newly restored responder instead.
-    static func resign(in window: NSWindow, keepingFocusIn page: NSView? = nil) {
+    static func resign(in window: NSWindow?, keepingFocusIn page: NSView? = nil) {
+        guard let window else { return }
         if let page, let responder = window.firstResponder as? NSView, responder.isDescendant(of: page) {
             return
         }

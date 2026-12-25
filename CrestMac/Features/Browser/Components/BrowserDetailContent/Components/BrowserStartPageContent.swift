@@ -27,6 +27,7 @@ struct BrowserStartPageContent: View {
     var body: some View {
         if let space {
             let resolvedFocusRequest = chrome?.startPageFocusRequest ?? focusRequest
+            let isSelected = space.id == browser.selectedSpaceID && tab?.id == browser.shownTab?.id
             let resolvedPalettePresented = chrome?.isCommandPalettePresented ?? isCommandPalettePresented
             let resolvedCommands = commands ?? makeCommands?()
             let standIn = tab == nil ? standInTabID(in: space) : nil
@@ -38,9 +39,7 @@ struct BrowserStartPageContent: View {
                 isSourceAvailable: isSourceAvailable,
                 isCommandPaletteObscured: resolvedPalettePresented,
                 layout: .macOSPage,
-                focusRequest: space.id == browser.selectedSpaceID && tab != nil && tab?.id == browser.shownTab?.id
-                    ? resolvedFocusRequest
-                    : nil,
+                focusRequest: isSelected && tab != nil ? resolvedFocusRequest : nil,
                 promotion: tab.map { tab in
                     BrowserStartPagePromotion(
                         namespace: tabPromotionNamespace,
@@ -54,6 +53,8 @@ struct BrowserStartPageContent: View {
                 commands: resolvedCommands,
                 didCommitPalettePick: { pages.select() }
             )
+            .transformEnvironment(\.spaceContentIsInteractive) { $0 = $0 && !resolvedPalettePresented }
+            .transformEnvironment(\.commandPaletteFocusesOnShow) { $0 = $0 && isSelected }
         } else {
             BrowserUnloadedPageSurface()
         }
