@@ -61,10 +61,12 @@ public sealed partial class CrestApp {
 
     /// The commands a layout may hold a button for on this device, in the
     /// order people read them: those the platform supports and whose whole
-    /// feature the engines offer. The caller holds the lock.
+    /// feature the engines offer, and where a person arranges the window by
+    /// touch, those its editor has a piece for. The caller holds the lock.
     internal IEnumerable<BrowserCommand> OfferedButtons() {
         var offered = RegisteredEngines().Offered;
-        return BrowserCommand.All.Where(command => command.Button is not null && command.IsOffered(device.Platform, offered.Contains));
+        return BrowserCommand.All.Where(command => command.Button is not null && (command.IsOffered(device.Platform, offered.Contains)
+            || (device.Platform.ArrangesByTouch && TouchLayoutPiece.All.Any(piece => piece.Command == command))));
     }
 
     /// Hands `publish` the engines when they changed since the core last

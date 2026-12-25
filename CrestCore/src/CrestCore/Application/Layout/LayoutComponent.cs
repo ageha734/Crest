@@ -79,6 +79,10 @@ internal abstract class LayoutComponent {
     /// sizes in units of its own.
     public virtual int? ControlColumns => Kind.ControlUnits;
 
+    /// The units it may take across a bar or a row, or null where it has no
+    /// form there.
+    public virtual LayoutSpan? AcrossSpan => Kind.Bar;
+
     /// The units its piece keeps where its place gives it none to choose: one
     /// for a control its kind sizes.
     public virtual int FixedUnits => 1;
@@ -115,7 +119,7 @@ internal abstract class LayoutComponent {
     /// stood over: as wide there where it may be, and growing where it took
     /// the width its line left it.
     public LayoutPiece AcrossRow(int columns) {
-        if (Kind.Bar is not { } span) return Piece;
+        if (AcrossSpan is not { } span) return Piece;
         return Piece with {
             Units = Math.Clamp(columns, span.Minimum, span.Maximum),
             Grows = span.Grows && (Piece.Breadth <= 0 || !span.Holds(columns)),
@@ -130,7 +134,7 @@ internal abstract class LayoutComponent {
         var breadth = landing.StoodInColumn && landing.InSideColumn && Kind.SideColumns > 0 && Piece.Breadth >= Kind.SideColumns
             ? Piece.Breadth : 0;
         var along = landing.InRail ? Kind.Rail : Kind.Side;
-        if (((landing.InSideColumn ? along : Kind.Bar) ?? Kind.Bar ?? Kind.Side) is not { } span)
+        if (((landing.InSideColumn ? along : AcrossSpan) ?? AcrossSpan ?? Kind.Side) is not { } span)
             return Piece with { Units = FixedUnits, Grows = false, Breadth = 0 };
         if (Piece.Grows && span.Grows) return Piece with { Breadth = breadth };
         if (landing.Cells is { } cells && !StartsGrowing(span)) {
@@ -433,7 +437,7 @@ internal abstract class LayoutComponent {
     /// bar's.
     protected virtual LayoutSpan? FormSpan(LayoutResizeFacts facts) =>
         facts.Form == LayoutForm.Column ? Kind.Side is { Grows: true } || Kind.Role.HoldsPins ? Kind.Side : null
-        : facts.Form.IsAcross ? Kind.Bar ?? Kind.Side
+        : facts.Form.IsAcross ? AcrossSpan ?? Kind.Side
         : Kind.Rail ?? Kind.Bar;
 
     /// `span` held to the pins a Space has here, where it holds the pinned

@@ -59,10 +59,14 @@ public sealed class LayoutProblem {
 
     public static readonly LayoutProblem MissingAppMenu = new(name: "missingAppMenu", message: "Every layout keeps Crest’s menu.");
 
+    /// A side arranged by touch widens for its rows, but only so far.
+    public static readonly LayoutProblem SideRowFull = new(name: "sideRowFull",
+        message: "That’s as many buttons as fit in a sidebar’s row.");
+
     public static IReadOnlyList<LayoutProblem> All { get; } = [
         MissingEdge, RepeatedPiece, RepeatedIdentity, MissingOpenTabs, MissingWindowButtons, MissingSiteRoute, WindowButtonsPlace,
         ControlOutsideRow, BarHoldsRows, NestedRow, ClosedEdgeHoldsPieces, SizeOutOfRange, SideWidth, TooManyRows, NoForm,
-        TooManyPieces, UnknownKeptItem, CornerPlace, MissingWidgets, MissingAppMenu
+        TooManyPieces, UnknownKeptItem, CornerPlace, MissingWidgets, MissingAppMenu, SideRowFull
     ];
 
     #endregion

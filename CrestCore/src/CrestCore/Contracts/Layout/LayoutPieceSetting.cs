@@ -18,11 +18,11 @@ public sealed class LayoutPieceSetting {
     /// Whether a piece in a two-row bar takes both rows, at the bar's end
     /// nearest it.
     public static readonly LayoutPieceSetting SpansRows = new(name: "spansRows", title: "Both Rows",
-        note: "Stands beside the bar’s rows at its nearer end.");
+        note: "Stands beside the bar’s rows at its nearer end.", showsByTouch: false);
 
     /// The same in a bar whose near end the window's buttons keep.
     public static readonly LayoutPieceSetting SpansRowsPastWindowButtons = new(name: "spansRowsPastWindowButtons", title: "Both Rows",
-        note: "Stands beside the bar’s rows, at the end across from the window’s buttons.");
+        note: "Stands beside the bar’s rows, at the end across from the window’s buttons.", showsByTouch: false);
 
     /// How a side's room is split with the one other piece that grows there.
     public static readonly LayoutPieceSetting Share = new(name: "share", title: "Share");
@@ -39,15 +39,15 @@ public sealed class LayoutPieceSetting {
         note: "The others fill its place while it can’t be used. It comes back once you’ve moved away.");
 
     /// How a group's buttons share its room.
-    public static readonly LayoutPieceSetting Arrangement = new(name: "arrangement", title: "Arrangement");
+    public static readonly LayoutPieceSetting Arrangement = new(name: "arrangement", title: "Arrangement", showsByTouch: false);
 
     /// The same in one of a bar's two rows, too low to stack them.
     public static readonly LayoutPieceSetting ArrangementInBarRow = new(name: "arrangementInBarRow", title: "Arrangement",
-        note: "In one of a bar’s two rows they stand side by side.");
+        note: "In one of a bar’s two rows they stand side by side.", showsByTouch: false);
 
     /// The same down a rail, too narrow for two.
     public static readonly LayoutPieceSetting ArrangementInRail = new(name: "arrangementInRail", title: "Arrangement",
-        note: "In a rail they stand one above another.");
+        note: "In a rail they stand one above another.", showsByTouch: false);
 
     public static readonly LayoutPieceSetting JoinsAction = new(name: "joinsAction", title: "Add Action…",
         note: "Up to four actions share one place. Another goes beside them.");
@@ -73,17 +73,17 @@ public sealed class LayoutPieceSetting {
         title: "Grow Into the Palette", note: "The field grows into the command palette, rather than it opening in place.");
 
     /// Where New Tab opens the palette, for a field with room beside it.
-    public static readonly LayoutPieceSetting NewTabPalette = new(name: "newTabPalette", title: "New Tab Palette");
+    public static readonly LayoutPieceSetting NewTabPalette = new(name: "newTabPalette", title: "New Tab Palette", showsByTouch: false);
 
     public static readonly LayoutPieceSetting TintsPalette = new(name: "tintsPalette", title: "Tint the Palette",
         note: "The palette’s selected row takes the Space’s color.");
 
     // Spaces
 
-    public static readonly LayoutPieceSetting SpaceIcons = new(name: "spaceIcons", title: "Look", motion: DesignMotion.StyleChange);
-    public static readonly LayoutPieceSetting IconSize = new(name: "iconSize", title: "Icon Size");
-    public static readonly LayoutPieceSetting SpaceSizing = new(name: "spaceSizing", title: "Spaces", motion: DesignMotion.StyleChange);
-    public static readonly LayoutPieceSetting SpaceScale = new(name: "spaceScale", title: "Space Size");
+    public static readonly LayoutPieceSetting SpaceIcons = new(name: "spaceIcons", title: "Look", motion: DesignMotion.StyleChange, showsByTouch: false);
+    public static readonly LayoutPieceSetting IconSize = new(name: "iconSize", title: "Icon Size", showsByTouch: false);
+    public static readonly LayoutPieceSetting SpaceSizing = new(name: "spaceSizing", title: "Spaces", motion: DesignMotion.StyleChange, showsByTouch: false);
+    public static readonly LayoutPieceSetting SpaceScale = new(name: "spaceScale", title: "Space Size", showsByTouch: false);
 
     // Pinned tabs and extensions
 
@@ -93,14 +93,14 @@ public sealed class LayoutPieceSetting {
         note: "A short last row stretches across the piece.");
 
     public static readonly LayoutPieceSetting KeepsRoom = new(name: "keepsRoom", title: "Fixed Size",
-        note: "Keeps its whole size in a Space that pins fewer.");
+        note: "Keeps its whole size in a Space that pins fewer.", showsByTouch: false);
 
-    public static readonly LayoutPieceSetting Alignment = new(name: "alignment", title: "Alignment");
+    public static readonly LayoutPieceSetting Alignment = new(name: "alignment", title: "Alignment", showsByTouch: false);
 
     // Open tabs and widgets
 
     public static readonly LayoutPieceSetting HidesTitle = new(name: "hidesTitle", title: "Hide Space Title",
-        note: "Saved tabs stay open, and its menu shows on the line above the open tabs.");
+        note: "Saved tabs stay open, and its menu shows on the line above the open tabs.", showsByTouch: false);
 
     public static readonly LayoutPieceSetting WidgetLook = new(name: "widgetLook", title: "Look", motion: DesignMotion.SpaceSwipe);
 
@@ -127,15 +127,20 @@ public sealed class LayoutPieceSetting {
     /// What a change of it plays, or null where nothing moves.
     public DesignMotion? Motion { get; }
 
+    /// Whether it changes anything in a window a person arranges by touch, where
+    /// a group's buttons stand in one line and the Spaces draw their own way.
+    internal bool ShowsByTouch { get; }
+
     #endregion
 
     #region Constructors
 
-    private LayoutPieceSetting(string name, string title, string? note = null, DesignMotion? motion = null) {
+    private LayoutPieceSetting(string name, string title, string? note = null, DesignMotion? motion = null, bool showsByTouch = true) {
         Name = name;
         Title = title;
         Note = note;
         Motion = motion;
+        ShowsByTouch = showsByTouch;
     }
 
     #endregion

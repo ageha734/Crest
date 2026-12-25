@@ -229,7 +229,7 @@ public sealed record LayoutPiece(Guid Id, LayoutPieceKind Kind, int Units, bool 
         if (IconSize is not null && !Component.DrawsSpaceIcons) return LayoutProblem.NoForm;
         if (place.InRail && !Kind.HasRailForm) return LayoutProblem.NoForm;
         if (Kind.IsControl) return place.InSideColumn ? LayoutProblem.ControlOutsideRow : Grows ? LayoutProblem.SizeOutOfRange : null;
-        var span = !place.InSideColumn ? Kind.Bar : place.InRail ? Kind.Rail : Kind.Side;
+        var span = !place.InSideColumn ? Component.AcrossSpan : place.InRail ? Kind.Rail : Kind.Side;
         if (span is null) return place.InSideColumn ? LayoutProblem.ControlOutsideRow : LayoutProblem.NoForm;
         return (Grows ? span.Grows : span.Holds(Units)) ? null : LayoutProblem.SizeOutOfRange;
     }
@@ -252,7 +252,7 @@ public sealed record LayoutPiece(Guid Id, LayoutPieceKind Kind, int Units, bool 
     /// The piece at the nearest size it may stand at `place`, without what
     /// it may not keep there.
     internal LayoutPiece Fitted(LayoutPlace place) {
-        var span = !place.InSideColumn ? Kind.Bar : place.InRail ? Kind.Rail : Kind.Side;
+        var span = !place.InSideColumn ? Component.AcrossSpan : place.InRail ? Kind.Rail : Kind.Side;
         var fitted = this with {
             Units = Kind.IsControl || span is null ? Component.FixedUnits : Math.Clamp(Units, span.Minimum, span.Maximum),
             Grows = Grows && !Kind.IsControl && span?.Grows == true,

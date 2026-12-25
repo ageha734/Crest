@@ -20,6 +20,9 @@ internal sealed record TouchSide(LayoutRegion Region) {
     public double LeastWidth =>
         Math.Min(Region.Items.OfType<LayoutRow>().Select(RowWidth).Append(TouchLayoutSizes.LeastSide).Max(), TouchLayoutSizes.MostSide);
 
+    /// The rows too wide for the widest side.
+    public IEnumerable<LayoutRow> Overfull => Region.IsRail ? [] : Region.Items.OfType<LayoutRow>().Where(row => RowWidth(row) > TouchLayoutSizes.MostSide);
+
     #endregion
 
     #region Actions - Sizing
@@ -43,7 +46,7 @@ internal sealed record TouchSide(LayoutRegion Region) {
 
     /// How wide `row` needs its side to be, each piece at its least. Room
     /// between buttons counts for nothing.
-    private static double RowWidth(LayoutRow row) => TouchLayoutSizes.SideRowInsets + row.Pieces()
+    public static double RowWidth(LayoutRow row) => TouchLayoutSizes.SideRowInsets + row.Pieces()
         .Select(piece => new TouchPieceSize(piece).LeastInSide).Where(width => width > 0).Sum(width => width + TouchLayoutSizes.SideGap);
 
     #endregion

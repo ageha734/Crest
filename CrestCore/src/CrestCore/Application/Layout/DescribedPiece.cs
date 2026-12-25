@@ -3,11 +3,11 @@ using CrestCore.Contracts;
 namespace CrestCore.Application;
 
 /// A piece as its settings are described: the layout that holds it, how the
-/// editor stands that layout, how Crest looks on this device and what that
+/// editor stands every piece of it, how Crest looks on this device and what that
 /// device starts with, what an edit needs and the button picked in it. It
 /// describes what is set of any piece, and makes the rows its component
 /// describes of its own.
-internal sealed record DescribedPiece(LayoutPiece Piece, DeviceLayout Layout, StandingLayout Standing, DeviceAppearance Appearance,
+internal sealed record DescribedPiece(LayoutPiece Piece, DeviceLayout Layout, IReadOnlyList<StandingPiece> Standing, DeviceAppearance Appearance,
     DevicePlatform Platform, LayoutEditFacts Facts, Guid? Button) {
     #region Static Variables
 
@@ -21,7 +21,7 @@ internal sealed record DescribedPiece(LayoutPiece Piece, DeviceLayout Layout, St
 
     /// How the piece stands where the editor draws it, or null where it has no
     /// room there.
-    private StandingPiece? Stood { get; } = Standing.Pieces.FirstOrDefault(piece => piece.Id == Piece.Id && !piece.IsFolded);
+    private StandingPiece? Stood { get; } = Standing.FirstOrDefault(piece => piece.Id == Piece.Id && !piece.IsFolded);
 
     /// The units it may take where it stands, or null where it takes none.
     private LayoutSpan? Span => Stood?.Resizing.Span;
@@ -42,16 +42,30 @@ internal sealed record DescribedPiece(LayoutPiece Piece, DeviceLayout Layout, St
     /// to its most; it still shows, to say so.
     private bool HasUnits => Span is { } span && (span.Maximum > span.Minimum || Piece.Kind.Role.HoldsPins);
 
+    /// Whether a person arranges the window by touch.
+    private bool ByTouch => Platform.LayoutSizes.SizesByContent;
+
     /// The units it reads as: a control's columns, the size it stands at where
-    /// it holds pins, which pins past its size raise, and its own otherwise.
-    private int ShownUnits => Piece.Component.ControlColumns ?? (Piece.Kind.Role.HoldsPins && Stood is { } stood ? StandingUnits(stood) : Piece.Units);
+    /// it holds pins, which pins past its size raise, or where nobody sized it
+    /// by touch, and its own otherwise.
+    private int ShownUnits {
+        get {
+            if (Piece.Component.ControlColumns is { } columns) return columns;
+            if (Stood is not { } stood) return Piece.Units;
+            if (ByTouch && !Piece.IsSized && Span is { } span)
+                return Math.Clamp((int)Math.Round(Units(stood), MidpointRounding.AwayFromZero), span.Minimum, span.Maximum);
+            return Piece.Kind.Role.HoldsPins ? StandingUnits(stood) : Piece.Units;
+        }
+    }
 
     #endregion
 
     #region Actions - Describing
 
-    internal LayoutPieceDescription Description() =>
-        new([.. Size(), .. Growing(), .. Spanning(), .. Sharing(), .. Piece.Component.Settings(this)], PinsHeld());
+    internal LayoutPieceDescription Description() {
+        IEnumerable<LayoutPieceRow> rows = [.. Size(), .. Growing(), .. Spanning(), .. Sharing(), .. Piece.Component.Settings(this)];
+        return new([.. rows.Where(row => !ByTouch || row.Setting.ShowsByTouch)], PinsHeld());
+    }
 
     /// Its size where it may take another: down a wide side its columns by
     /// its rows, and anywhere else its length.
@@ -102,7 +116,7 @@ internal sealed record DescribedPiece(LayoutPiece Piece, DeviceLayout Layout, St
         if (!StandsInColumn || !Piece.Component.GrowsDown(inRail: false)) yield break;
         var others = Layout.Regions.First(region => region.Items.Any(item => item.Id == Piece.Id)).Items.OfType<LayoutPiece>()
             .Where(piece => piece.Id != Piece.Id && piece.Component.GrowsDown(inRail: false)
-                && Standing.Pieces.FirstOrDefault(stood => stood.Id == piece.Id)?.Frame.Y != Stood?.Frame.Y).ToList();
+                && Standing.FirstOrDefault(stood => stood.Id == piece.Id)?.Frame.Y != Stood?.Frame.Y).ToList();
         if (others is not [var other]) yield break;
         var share = LayoutShare.All.FirstOrDefault(share => share.Weight == Piece.Weight && share.OtherWeight == other.Weight) ?? LayoutShare.Half;
         yield return new(LayoutPieceSetting.Share, new LayoutChoiceControl(

@@ -11,7 +11,7 @@ public sealed record DescribeLayoutPiece(StandLayout Drawn, LayoutEditFacts Fact
 
     internal override LayoutPieceDescription Answer(CrestApp app) =>
         Drawn.Layout.Piece(Id) is { } piece
-            ? new DescribedPiece(piece, Drawn.Layout, Drawn.Answer(app), app.Device.Appearance, app.Device.Platform, Facts, Button).Description() : new([], null);
+            ? new DescribedPiece(piece, Drawn.Layout, Drawn.Answer(app).Pieces, app.Device.Appearance, app.Device.Platform, Facts, Button).Description() : new([], null);
 
     #endregion
 }
