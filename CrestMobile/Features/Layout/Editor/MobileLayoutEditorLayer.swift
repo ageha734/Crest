@@ -79,6 +79,9 @@ struct MobileLayoutEditorLayer: View {
         .onChange(of: sidebarStand) { old, stand in
             if let width = stand.width(after: old) { session.follow(sidebarWidth: width) }
         }
+        .onChange(of: session.picked?.edge) { _, edge in
+            if let edge, edge == placement.sidebar?.edge { session.showSidebar() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { session.end() }
         }
@@ -95,7 +98,8 @@ struct MobileLayoutEditorLayer: View {
     /// The window as the editor sees it, which the session keeps to describe a
     /// piece by.
     private func ground(_ proxy: GeometryProxy) -> MobileLayoutGround {
-        let ground = MobileLayoutGround(proxy, placement: placement, direction: direction)
+        let ground = MobileLayoutGround(
+            proxy, placement: placement, hidesSidebar: session.hidesSidebar, direction: direction)
         session.stand(on: ground, mostPins: browser.availableSpaces.map(\.shownPins.count).max() ?? 0)
         return ground
     }

@@ -22,7 +22,8 @@ extension MobileBrowserRootContent {
             space: browser.shownSpace,
             spaces: browser.availableSpaces,
             showSidebar: showRegularSidebar,
-            restoreSidebar: restoreRegularSidebar,
+            // The layout editor has a button of its own for the sidebar.
+            restoreSidebar: model.windowLayout.editing.isActive ? nil : restoreRegularSidebar,
             commitSidebarWidth: commitRegularSidebarWidth,
             sidebarTakesTyping: sidebarInteraction.takesTyping,
             pageStaysForKeyboard: pageStaysForKeyboard,
@@ -132,8 +133,12 @@ extension MobileBrowserRootContent {
             if previous != half { sidebarInteraction.cancel() }
         }
         .onChange(of: model.windowLayout.editing.isActive) { _, isEditing in
-            navigation.docksSidebarWhileEditing = isEditing
+            navigation.sidebarWhileEditing = isEditing ? .docked : nil
             if isEditing { clearPageForEditor() }
+        }
+        .onChange(of: model.windowLayout.editing.hidesSidebar) { _, hidesSidebar in
+            guard model.windowLayout.editing.isActive else { return }
+            navigation.sidebarWhileEditing = hidesSidebar ? .collapsed : .docked
         }
         // The width a drag in the editor came to rest at is the window's own,
         // as one the sidebar's edge was dragged to is.

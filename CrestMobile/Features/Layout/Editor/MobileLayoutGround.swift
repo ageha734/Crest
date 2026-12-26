@@ -21,6 +21,9 @@ struct MobileLayoutGround: @MainActor Equatable {
     // MARK: - Variables
 
     let placement: TouchWindowPlacement
+    /// Whether the sidebar is out of sight, so the bars and the page have its
+    /// room.
+    let hidesSidebar: Bool
     /// The whole window, as the system reports it.
     private let window: CGRect
     private let safeArea: EdgeInsets
@@ -64,9 +67,10 @@ struct MobileLayoutGround: @MainActor Equatable {
             height: max(0, page.height - top - bottom))
     }
 
-    /// The edges a person sizes: all but the one the system draws.
+    /// The edges a person sizes: all but the one the system draws, and the
+    /// sidebar's while it is hidden.
     var sizableEdges: [LayoutEdge] {
-        LayoutEdge.all.filter { $0 != placement.column?.edge }
+        LayoutEdge.all.filter { $0 != placement.column?.edge && !(hidesSidebar && $0 == placement.sidebar?.edge) }
     }
 
     /// Where the system draws its column, or nil where it draws none.
@@ -100,8 +104,9 @@ struct MobileLayoutGround: @MainActor Equatable {
     // MARK: - Initializers
 
     /// The window `proxy` measures the room of, within its safe area.
-    init(_ proxy: GeometryProxy, placement: TouchWindowPlacement, direction: LayoutDirection) {
+    init(_ proxy: GeometryProxy, placement: TouchWindowPlacement, hidesSidebar: Bool, direction: LayoutDirection) {
         self.placement = placement
+        self.hidesSidebar = hidesSidebar
         self.direction = direction
         safeArea = proxy.safeAreaInsets
         let room = proxy.frame(in: .global)
@@ -169,7 +174,7 @@ struct MobileLayoutGround: @MainActor Equatable {
     }
 
     private func side(along edge: LayoutEdge) -> TouchSidePlacement? {
-        [placement.sidebar, placement.otherSide].compactMap(\.self).first { $0.edge == edge }
+        [hidesSidebar ? nil : placement.sidebar, placement.otherSide].compactMap(\.self).first { $0.edge == edge }
     }
 
     private func bar(along edge: LayoutEdge) -> TouchBarPlacement? {

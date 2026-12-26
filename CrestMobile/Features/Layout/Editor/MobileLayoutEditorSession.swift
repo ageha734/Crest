@@ -39,6 +39,9 @@ final class MobileLayoutEditorSession {
     // MARK: - Variables
 
     private(set) var isActive = false
+    /// Whether the editor shows the window as it stands with its sidebar
+    /// hidden, so its bars can be arranged at their full width.
+    private(set) var hidesSidebar = false
     /// The window as the editor's layer has it, for what takes the touches on
     /// the system's column from outside that layer.
     var ground: MobileLayoutGround?
@@ -117,7 +120,24 @@ final class MobileLayoutEditorSession {
     func begin() {
         guard !isActive else { return }
         settledSidebarWidth = nil
+        hidesSidebar = false
         CrestMotion.perform(.chrome) { isActive = true }
+    }
+
+    /// Shows the window with its sidebar hidden, or with it back. A piece
+    /// picked before may have gone out of sight, so it is let go.
+    func toggleSidebar() {
+        CrestMotion.perform(.chrome) {
+            pick(nil)
+            hidesSidebar.toggle()
+        }
+    }
+
+    /// Brings the sidebar back for a piece that landed there, which stays
+    /// picked.
+    func showSidebar() {
+        guard hidesSidebar else { return }
+        CrestMotion.perform(.chrome) { hidesSidebar = false }
     }
 
     func end() {

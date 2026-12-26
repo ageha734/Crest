@@ -61,9 +61,10 @@ final class MobileBrowserNavigationState {
     /// Whether a fold divides a split's pages now, which leaves no room for a
     /// docked sidebar beside them.
     private(set) var foldDividesSplit = false
-    /// Whether the wide window's editor keeps the sidebar docked for as long
-    /// as it is open. The window never saves it.
-    var docksSidebarWhileEditing = false
+    /// Where the wide window's editor keeps the sidebar for as long as it is
+    /// open, docked or hidden, or nil while it is closed. The window never
+    /// saves it.
+    var sidebarWhileEditing: BrowserSidebarPresentation?
     /// The half of the window a fold offers the open tabs as cards, or nil. It
     /// stands over the sidebar the person chose, which the window goes on
     /// keeping, and saving, as it was.
@@ -116,10 +117,10 @@ final class MobileBrowserNavigationState {
 
     /// Where the sidebar shows. One a pointer brought out floats over the
     /// page, while the window still keeps it, and saves it, as hidden. The
-    /// window's editor docks it either way, and so does a fold that gives the
+    /// window's editor docks or hides it either way, and so does a fold that gives the
     /// open tabs a half as cards, until the person puts those away.
     var visibleRegularSidebarPresentation: BrowserSidebarPresentation {
-        if docksSidebarWhileEditing { return .docked }
+        if let sidebarWhileEditing { return sidebarWhileEditing }
         if cardsHalf != nil { return cardsAreAway ? .collapsed : .docked }
         return isRegularSidebarRevealedByPointer ? .floating : regularSidebarPresentation
     }
@@ -358,7 +359,7 @@ final class MobileBrowserNavigationState {
         if presentation.presentsPageOverTabViewer {
             setRegularSidebarRevealedByPointer(false)
             adaptToCardsHalf(nil)
-            docksSidebarWhileEditing = false
+            sidebarWhileEditing = nil
         }
         self.presentation = presentation
         hasAdaptedPresentation = true

@@ -108,6 +108,13 @@ struct MobileLayoutEditorTray: View {
         return HStack(spacing: CrestSpacing.extraSmall) {
             MobileLayoutEditorTitle()
             Spacer(minLength: CrestSpacing.small)
+            if let sidebar = ground.placement.sidebar {
+                let action: BrowserSidebarToggleAction = session.hidesSidebar ? .show : .hide
+                Button(
+                    String(localized: action.title),
+                    systemImage: sidebar.edge == .trailing ? "sidebar.right" : "sidebar.left",
+                    action: session.toggleSidebar)
+            }
             Button("Undo", systemImage: "arrow.uturn.backward") {
                 CrestMotion.perform(.dragReorder) { model.undo() }
             }
