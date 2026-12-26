@@ -176,9 +176,10 @@ iPad, App Store releases from `ios-v<version>` tags and a TestFlight timeline of
 every upload `testflight.json` recorded, each covering the versions since the
 upload before it, at
 `https://crestbrowser.com/releases/ios/<app-store|testflight>/<version>/`. Each
-page opens the channel's timeline at that release, with `release.json` beside
-it. An address for a version without its own page goes to the release that
-contains it, then to the channel.
+page shows that release alone, with `release.json` beside it, and links to its
+place in the channel's timeline at `/releases/<platform>/<channel>/`, which
+holds every release in full. An address for a version without its own page goes
+to the release that contains it, then to the channel.
 
 The site's credits page, `https://crestbrowser.com/credits/`, is built in the
 site repository from its `data/credits.json`, Crest's GitHub contributors and the
