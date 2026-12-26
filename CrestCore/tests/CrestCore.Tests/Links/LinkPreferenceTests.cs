@@ -262,6 +262,29 @@ public sealed class LinkPreferenceTests {
     }
 
     [Fact]
+    public void AKeptPageGoesToAWindowThatIsStillOpenOrToOneThatOpens() {
+        var session = GuardedSession(withOpenSecondSpace: true);
+        var (app, _, _, workspace, from) = PageHost(session);
+        using var disposal = app;
+        var mine = Identity(session).Space;
+        var agents = SpaceId(session["spaces"]![1]!);
+        TestGrants.Unlock(app.Send, workspace, mine);
+        app.Send(new ShowSpace(from, agents));
+        var other = Guid.NewGuid();
+        app.Send(new OpenWindow(other, workspace, Saved: false, null, agents, [], RestoresTabs: true));
+        ReopenedWindow Window(params Guid[] stacked) => app.Query(new WindowForKeptPage(mine, from, stacked));
+
+        Assert.Equal(new ReopenedWindow(from, OpensWindow: false), Window(other, from));
+        app.Send(new ShowSpace(other, mine));
+        Assert.Equal(new ReopenedWindow(other, OpensWindow: false), Window(from, other));
+        app.Send(new ShowSpace(other, agents));
+        app.Send(new CloseWindow(from));
+        Assert.Equal(new ReopenedWindow(other, OpensWindow: false), Window(other));
+        app.Send(new CloseWindow(other));
+        Assert.True(Window().OpensWindow);
+    }
+
+    [Fact]
     public void ACopiedLinkLeavesOutWhatCrestAndTheMaintainedListCallTrackingUntilTheDeviceTurnsThatOff() {
         using var directory = new StorageDirectory();
         const string article = "https://example.com/article?id=7&utm_source=news&UTM_Medium=email&fbclid=IwAR0&page=2#top";

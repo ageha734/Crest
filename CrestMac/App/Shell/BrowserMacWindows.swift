@@ -346,9 +346,11 @@ final class BrowserMacWindows {
     // MARK: - Actions - Browser windows
 
     /// Opens the browser window `request` names, or brings forward the one
-    /// open under its identity, as `activation` says.
+    /// open under its identity, as `activation` says. With `showsItsTab`, one
+    /// that opens shows the tab it holds, such as a page just put in it, even
+    /// when it is the launch's startup window.
     func open(
-        _ request: BrowserMacWindowRequest, activation: BrowserMacWindowActivation,
+        _ request: BrowserMacWindowRequest, activation: BrowserMacWindowActivation, showsItsTab: Bool = false,
         placing place: ((BrowserMacWindow) -> Void)? = nil
     ) {
         let kind = BrowserMacWindowKind.browsing(request)
@@ -360,7 +362,7 @@ final class BrowserMacWindows {
         show(
             kind, id: request.id, closeGate: model.closeGate,
             cascadingFrom: NSApp.keyWindow.flatMap { browserWindowID(of: $0) == nil ? nil : $0 }, placing: place,
-            activation: activation, content: { _ in application.browserWindowContent(model) },
+            activation: activation, content: { _ in application.browserWindowContent(model, showsItsTab: showsItsTab) },
             closed: { [weak self] controller in
                 self?.browserWindowClosed(controller)
             })
@@ -521,28 +523,43 @@ final class BrowserMacWindows {
         return request.id
     }
 
-    /// Keeps the page in a window already showing the chosen Space, if one is
-    /// open in the same workspace. The core selects the tab in that window.
+    /// Keeps the page in the window the core names, which shows it: one already
+    /// showing the chosen Space first. When the Quick Window's own window has
+    /// closed and no other is open, a window opens to take the page.
     @discardableResult
     func promoteQuickWindow(_ id: UUID, to assignment: BrowserSpaceRuntimeAssignment) -> Bool {
         guard let quick = quickWindows[id] else { return false }
         let source = quick.model.browser
-        let query = FrontWindowShowing(spaceID: assignment.spaceID, windowIDs: application.stackedWindowIDs)
-        let windowID: UUID?
+        let coordinator = application.windowCoordinator
+        let placement: ReopenedWindow
         do {
-            windowID = try source.core.query(query).windowID
+            placement = try source.core.query(
+                WindowForKeptPage(
+                    spaceID: assignment.spaceID, fromWindowID: source.windowID,
+                    windowIDs: application.stackedWindowIDs))
         } catch {
             DiagnosticLog.popups.error("Could not resolve the Quick Window destination: \(error)")
             return false
         }
-        let target = windowID.flatMap { application.windowCoordinator.existingModel(for: $0) }.flatMap {
+        // A window that opens for the page takes it before it shows.
+        let request = BrowserMacWindowRequest.reopening(placement.windowID)
+        let window =
+            placement.opensWindow ? coordinator.model(for: request) : coordinator.existingModel(for: request.id)
+        let target = window.flatMap {
             $0.browser.family === source.family && $0.browser.spaceModel(matching: assignment) != nil ? $0 : nil
         }
         let destination = target.map {
             BrowserQuickWindowBrowsingContext(browser: $0.browser, pages: $0.pages, supportsLivePagePromotion: true)
         }
-        guard quick.model.promote(to: assignment, in: destination) else { return false }
-        showBrowserWindow(for: destination?.browser ?? source, copying: quick.request.value.targetWindowID)
+        guard quick.model.promote(to: assignment, in: destination) else {
+            if placement.opensWindow { coordinator.closeWindow(request.id) }
+            return false
+        }
+        if placement.opensWindow {
+            open(request, activation: .key, showsItsTab: true)
+        } else {
+            showBrowserWindow(for: destination?.browser ?? source, copying: quick.request.value.targetWindowID)
+        }
         closeQuickWindowWithoutAsking(id)
         return true
     }

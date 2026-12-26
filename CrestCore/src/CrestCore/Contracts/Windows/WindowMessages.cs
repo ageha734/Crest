@@ -53,9 +53,6 @@ public sealed record LaunchWindowPlan(IReadOnlyList<Guid> WindowIds, Guid Startu
 /// saved window's identity to open.
 public sealed record ReopenedWindow(Guid WindowId, bool OpensWindow);
 
-/// The open window showing the requested Space, or no window when none matches.
-public sealed record ShownSpaceWindow(Guid? WindowId);
-
 /// The window an engine-created browser window's tabs join and the Space they
 /// belong to: an open window, or with `OpensWindow`, a new one to open. Both
 /// are null when the tabs are declined.

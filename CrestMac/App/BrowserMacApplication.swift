@@ -363,13 +363,13 @@ final class BrowserMacApplication {
     }
 
     /// What the browser window `model` shows.
-    func browserWindowContent(_ model: BrowserMacWindowModel) -> some View {
+    func browserWindowContent(_ model: BrowserMacWindowModel, showsItsTab: Bool = false) -> some View {
         BrowserMacWindowScene(
             model: model, coordinator: windowCoordinator,
             pagePoolRegistry: pagePoolRegistry, spaceAccess: spaceAccess,
             spaceSettingsPresentation: spaceSettingsPresentation,
             startupBehavior: startPageWindowIDs.contains(model.id)
-                ? .showStartPage : model.id == startupWindowID ? startupBehavior : .lastActiveTab,
+                ? .showStartPage : model.id == startupWindowID && !showsItsTab ? startupBehavior : .lastActiveTab,
             shortcuts: shortcuts, sidebarWidgets: sidebarWidgets, softwareUpdates: softwareUpdates
         )
         .environment(
