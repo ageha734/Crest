@@ -31,6 +31,14 @@ final class CorePage {
     /// The core's model of the page, until the page is gone.
     var state: PageStateModel? { core?.state.pages[id] }
 
+    /// Whether the page can ask the person something: not once it's released,
+    /// and as the core published its Space.
+    var canAskQuestions: Bool {
+        guard !isReleased else { return false }
+        guard let core, let state else { return true }
+        return core.state.space(state.spaceID, in: state.workspaceID)?.isLocked != true
+    }
+
     /// What the page shows now as the core holds it: its engine's latest
     /// report and why its latest navigation failed. Blank until the core
     /// holds the page.

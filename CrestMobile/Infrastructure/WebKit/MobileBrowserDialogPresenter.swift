@@ -199,10 +199,13 @@ struct MobileBrowserDialogPresenter {
     func presentExternalApplicationPermission(
         origin: SiteOrigin,
         destinationURL: URL,
-        spaceName: String
+        spaceName: String,
+        dismissal: BrowserPromptDismissal? = nil
     ) async -> BrowserExternalSchemePromptResponse {
         let scheme = destinationURL.scheme?.lowercased() ?? "link"
         return await withCheckedContinuation { continuation in
+            // An action or the question's dismissal answers, whichever comes first.
+            let answer = AlertAnswer(continuation)
             let alert = UIAlertController(
                 title: String(localized: "Open this “\(scheme)” link in another app?"),
                 message: String(
@@ -213,18 +216,19 @@ struct MobileBrowserDialogPresenter {
             )
             alert.addAction(
                 UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
-                    continuation.resume(returning: .cancel)
+                    answer.resume(.cancel)
                 })
             alert.addAction(
                 UIAlertAction(title: String(localized: "Open"), style: .default) { _ in
-                    continuation.resume(returning: .open)
+                    answer.resume(.open)
                 })
             alert.addAction(
                 UIAlertAction(title: String(localized: "Always Allow"), style: .default) { _ in
-                    continuation.resume(returning: .openAndRemember)
+                    answer.resume(.openAndRemember)
                 })
-            present(alert) {
-                continuation.resume(returning: .cancel)
+            dismissal?.attach { answer.resume(.cancel) }
+            present(alert, dismissal: dismissal) {
+                answer.resume(.cancel)
             }
         }
     }

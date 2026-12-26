@@ -248,11 +248,13 @@ final class MobileBrowserPage: NSObject {
             spaceID: space.id,
             spaceName: space.settings.name,
             permissionCenter: permissionCenter,
-            prompt: { origin, destinationURL, requestedSpaceName in
+            canAsk: { corePage.canAskQuestions },
+            prompt: { origin, destinationURL, requestedSpaceName, dismissal in
                 await dialogPresenter.presentExternalApplicationPermission(
                     origin: origin,
                     destinationURL: destinationURL,
-                    spaceName: requestedSpaceName
+                    spaceName: requestedSpaceName,
+                    dismissal: dismissal
                 )
             },
             opensExternalURL: opensExternalURL
@@ -532,6 +534,7 @@ final class MobileBrowserPage: NSObject {
         enginePage.close()
         faviconSession.stop()
         sitePermissionSession.resetMediaGrants()
+        externalSchemeCoordinator.withdrawQuestions()
         sitePermissionRequests.endPresentation()
         translation.reset()
         readerModeSession.invalidate()

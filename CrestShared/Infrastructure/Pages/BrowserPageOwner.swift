@@ -420,6 +420,10 @@ extension BrowserPageOwner {
     /// protected Space lingers.
     func relockProtectedSpace(_ space: SpaceModel) {
         guard space.settings.requiresAuthentication else { return }
+        // A page's questions go with it.
+        for page in host.livePages where page.spaceID == space.id {
+            page.externalSchemeCoordinator.withdrawQuestions()
+        }
         prepareRelock(of: space)
         if activePage?.spaceID == space.id
             || presentedTabIDs.contains(where: { host.page(for: $0)?.spaceID == space.id })

@@ -253,7 +253,27 @@ final class BrowserPage: NSObject {
     @ObservationIgnored let profileID: UUID
     @ObservationIgnored let spaceName: String
     @ObservationIgnored let navigationDecider: BrowserNavigationDecider
-    @ObservationIgnored let externalSchemeCoordinator: BrowserExternalSchemeCoordinator
+    @ObservationIgnored private let opensExternalURL: (URL) -> Void
+    /// Hands the page's links for other apps over, asking in the window that
+    /// shows the page. A popup whose destination belongs to another
+    /// application is routed into the same consent path an ordinary
+    /// external-scheme navigation takes.
+    @ObservationIgnored private(set) lazy var externalSchemeCoordinator = BrowserExternalSchemeCoordinator(
+        spaceID: spaceID,
+        spaceName: spaceName,
+        permissionCenter: permissionCenter,
+        canAsk: { [corePage] in corePage.canAskQuestions },
+        prompt: { [weak self, dialogPresenter] origin, destinationURL, requestedSpaceName, dismissal in
+            await dialogPresenter.presentExternalApplicationPermission(
+                origin: origin,
+                destinationURL: destinationURL,
+                spaceName: requestedSpaceName,
+                on: self?.nativeView.window,
+                dismissal: dismissal
+            )
+        },
+        opensExternalURL: opensExternalURL
+    )
     /// The URL Crest asked this page to load, as opposed to one web content
     /// asked for. Only an app-initiated load may reach a `file:` URL.
     @ObservationIgnored var appInitiatedURL: URL?
@@ -426,23 +446,7 @@ final class BrowserPage: NSObject {
             httpAuthentication: httpAuthenticationSession
         )
         navigationDecider = BrowserNavigationDecider()
-        // A popup whose destination belongs to another application is routed
-        // into the same consent path an ordinary external-scheme navigation
-        // takes.
-        let externalSchemeCoordinator = BrowserExternalSchemeCoordinator(
-            spaceID: spaceID,
-            spaceName: spaceName,
-            permissionCenter: permissionCenter,
-            prompt: { origin, destinationURL, requestedSpaceName in
-                await dialogPresenter.presentExternalApplicationPermission(
-                    origin: origin,
-                    destinationURL: destinationURL,
-                    spaceName: requestedSpaceName
-                )
-            },
-            opensExternalURL: opensExternalURL
-        )
-        self.externalSchemeCoordinator = externalSchemeCoordinator
+        self.opensExternalURL = opensExternalURL
         super.init()
         zoomSession.apply = { [weak self] _ in
             guard let self else { return }
@@ -622,6 +626,7 @@ final class BrowserPage: NSObject {
     }
 
     private func tearDown() {
+        externalSchemeCoordinator.withdrawQuestions()
         sitePermissionRequests.endPresentation()
         translation.reset()
         fileUploadAccess.invalidate()
