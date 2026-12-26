@@ -194,7 +194,7 @@ internal sealed partial class CarryPass {
     /// alone and anything lifted off a card pass rows as one row does, however
     /// tall they were drawn.
     private CarryPoint InsertionProbe() {
-        if (layout is null || (lift.Picks is null && lift.Item.PassesByPointer) || lift.Arrangement.MovesOnRest
+        if (layout is null || (lift.Picks is null && lift.Item.PassesByPointer) || lift.Arrangement.PassesByPointer
             || lift.Arrangement.Axis != CarryAxis.Down || lifted.Height <= Metrics.RowHeight * CarryAim.TallRows
             || direction == 0
             || (aimedSpaceId is not null && aimedSpaceId != lift.SpaceId))

@@ -257,10 +257,9 @@ final class BrowserSidebarReorderGeometry {
     /// Whether a lift is in flight, which holds what was registered still.
     private var isHolding: Bool { frozenScrollContentOrigins != nil }
 
-    /// Whether a list on screen waits for the pointer to rest before anything
-    /// in it moves.
-    var movesOnRest: Bool {
-        zones.values.contains { $0.zone.arrangement?.movesOnRest == true }
+    /// Whether a list on screen shows its tabs as cards.
+    var holdsCards: Bool {
+        zones.values.contains { $0.zone.arrangement?.holdsCards == true }
     }
 
     /// Whether one list stands over the others, as an open tab group does.

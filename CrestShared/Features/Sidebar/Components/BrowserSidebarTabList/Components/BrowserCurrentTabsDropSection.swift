@@ -63,7 +63,8 @@ struct BrowserCurrentTabsDropSection: View {
             state: sidebarInteraction.sidebarReorderState,
             // A grid or a line of cards is a zone of its own, just as large as
             // its cards.
-            isActive: cards?.carryTiles == nil
+            isActive: cards?.carryTiles == nil,
+            arrangement: cards?.carry
         )
         .modifier(
             BrowserSidebarSectionReservation(

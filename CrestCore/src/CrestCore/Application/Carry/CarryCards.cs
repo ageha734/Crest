@@ -97,9 +97,9 @@ internal sealed class CarryCards {
     #region Actions - Landing
 
     /// How far into a card at `frame` the point `at` stands from the nearest of
-    /// its edges, as a share of its width or height; less than nothing beside
-    /// the card.
-    internal static double Depth(CarryPoint at, LayoutFrame frame) => Math.Min(Before(at, frame), After(at, frame));
+    /// the edges the cards follow one another by, as a share of its width or
+    /// height; less than nothing beside the card.
+    internal double Depth(CarryPoint at, LayoutFrame frame) => Math.Min(Before(at, frame), After(at, frame));
 
     /// The place `at` stands nearest beside the card `row` at `frame`: before
     /// it from its leading edge and its top, and after it from the others.
@@ -109,12 +109,17 @@ internal sealed class CarryCards {
     }
 
     /// How far `at` stands into `frame` from its leading edge or its top.
-    private static double Before(CarryPoint at, LayoutFrame frame) =>
-        Math.Min((at.X - frame.X) / frame.Width, (at.Y - frame.Y) / frame.Height);
+    private double Before(CarryPoint at, LayoutFrame frame) => Nearer((at.X - frame.X) / frame.Width, (at.Y - frame.Y) / frame.Height);
 
     /// How far `at` stands into `frame` from its trailing edge or its bottom.
-    private static double After(CarryPoint at, LayoutFrame frame) =>
-        Math.Min((frame.MaxX - at.X) / frame.Width, (frame.MaxY - at.Y) / frame.Height);
+    private double After(CarryPoint at, LayoutFrame frame) =>
+        Nearer((frame.MaxX - at.X) / frame.Width, (frame.MaxY - at.Y) / frame.Height);
+
+    /// The nearer of an edge `across` and one `down`, of those a card has
+    /// another beside: cards in one column pass top to bottom only, and cards
+    /// in one line side to side only.
+    private double Nearer(double across, double down) =>
+        placed.StandsInOneLine ? across : placed.StandsInOneColumn ? down : Math.Min(across, down);
 
     /// The landing at the `index`th place among the cards that stay.
     private CarryInsert At(int index) =>

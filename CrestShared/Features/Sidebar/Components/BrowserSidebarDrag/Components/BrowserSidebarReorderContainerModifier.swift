@@ -205,6 +205,11 @@ private struct BrowserSidebarReorderRowGeometryObserver: ViewModifier {
     let usesVirtualRowGeometry: Bool
 
     @Environment(\.browserSidebarSelectionStage) private var selectionStage
+    @Environment(\.browserTabCard) private var card
+
+    /// A card that measures itself stands in a pile: the other lists of cards
+    /// measure theirs all at once. A row stands as its section does.
+    private var arrangement: CarryArrangement? { card == nil ? nil : .pile }
 
     /// What the row last measured. A row that leaves the screen and comes back
     /// in the same place measures nothing new, so it registers this again.
@@ -232,7 +237,7 @@ private struct BrowserSidebarReorderRowGeometryObserver: ViewModifier {
                         }
                     return BrowserSidebarReorderRow(
                         id: item.id, space: item.spaceAssignment, section: section,
-                        frame: frame, parentItemID: parentItemID)
+                        frame: frame, parentItemID: parentItemID, arrangement: arrangement)
                 } action: { row in
                     measuredRow = row
                     guard let row else {

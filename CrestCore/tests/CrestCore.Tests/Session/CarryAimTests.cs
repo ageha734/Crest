@@ -140,11 +140,12 @@ public sealed class CarryAimTests {
         }
     }
 
-    /// Cards hold still under a carry that passes them. One moves out of the
-    /// way once the carry rests at its edge, and a rest further in opens the
-    /// parts around it, which stay until the carry rests at the edge again.
+    /// A card moves out of the way as a carry reaches its edge, without
+    /// waiting. Its middle changes nothing for a carry that passes and opens
+    /// the parts around it for one that rests, which stay until the carry is
+    /// back at the edge.
     [Fact]
-    public void ACardMovesForARestAtItsEdgeAndOpensItsPartsForOneFurtherIn() {
+    public void ACardMovesForACarryAtItsEdgeAndOpensItsPartsForOneRestingFurtherIn() {
         var f = new OrderSpace();
         using var device = new TestDevice(f.Session);
         var window = device.Open(f.Space, (f.Space, f.C1));
@@ -160,29 +161,49 @@ public sealed class CarryAimTests {
         var lift = new CarryLift(new CarriedTab(f.C5), f.Space, current, Holder: null, CarryArrangement.Cards, Picks: null, Picking(f.C5),
             device.Query(new DropTargets(device.Workspace, window, f.Space, Picking(f.C5))));
         CarryState? state = null;
-        CarryState To(double x, double y, bool rests) => state = device.Query(new AimCarry(device.Workspace, window, lift, scene, new(x, y),
+        CarryState To(double x, double y, bool rests = false) => state = device.Query(new AimCarry(device.Workspace, window, lift, scene, new(x, y),
             ContentMoved: false, rests, state));
-        To(47, 370, rests: false);
-
-        Assert.Empty(To(1, 260, rests: false).Shifts);
+        Assert.Empty(To(47, 370).Shifts);
         Assert.Equal(Slot(4), state!.Landing);
 
-        Assert.Equal([new(cards[2], 105, 0, 0), new(cards[3], -105, 110, 0)], To(1, 260, rests: true).Shifts);
+        Assert.Equal([new(cards[2], 105, 0, 0), new(cards[3], -105, 110, 0)], To(1, 260).Shifts);
         Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C2), state!.Place);
         Assert.Equal(Slot(2), state!.Landing);
 
+        Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C2), To(30, 170).Place);
         Assert.Equal(new SidebarTabSide(f.C1, 0), To(30, 170, rests: true).Place);
         LayoutFrame[] parts = [new(14.25, 150, 33.25, 35), new(14.25, 115, 66.5, 35), new(47.5, 150, 33.25, 35)];
         Assert.Equal(parts, state!.TabDrop!.OnCard!.Parts.Select(part => new LayoutFrame(Math.Round(part.X, 6), Math.Round(part.Y, 6),
             Math.Round(part.Width, 6), Math.Round(part.Height, 6))));
-        Assert.Equal(new SidebarTabCentre(f.C1), To(2, 102, rests: false).Place);
-        Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C1), To(2, 102, rests: true).Place);
+        Assert.Equal(new SidebarTabCentre(f.C1), To(16, 117).Place);
+        Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C1), To(2, 102).Place);
+    }
+
+    /// A card of a pile is as tall as several rows, and what it lands on is
+    /// what the pointer is over: the way the pointer last moved changes
+    /// nothing.
+    [Fact]
+    public void ASplitCarriedInAPileKeepsThePartsUnderThePointerWhicheverWayItMoves() {
+        var f = new OrderSpace();
+        using var device = new TestDevice(f.Session);
+        var window = device.Open(f.Space, (f.Space, f.C1));
+        CarryRow Card(CarryRowId key, double y) => new(key, f.Space, new CarryTabsSection(TabPlacement.Current, null), new(0, y, 200, 100),
+            Parent: null, ScrollRegionId: null, Shown: true, Holder: null, CarryArrangement.Pile);
+        CarriedSplit split = new(f.Split, [f.A, f.B]);
+        var scene = Scene(f.Space, [Card(new(SidebarRowKind.Tab, f.C1), y: 100), Card(split.Row, y: 200)],
+            [Zone(f.Space, TabPlacement.Current, y: 100, height: 200)]);
+
+        foreach (var points in new CarryPoint[][] { [new(100, 250), new(100, 151), new(100, 150)], [new(100, 250), new(100, 150), new(100, 151)] }) {
+            var state = Carry(device, window, f.Space, split, Picking(f.A, f.B), scene, points);
+
+            Assert.Equal(new SidebarTabCentre(f.C1), state.Place);
+        }
     }
 
     /// Cards in one line across move aside along it and never wrap, and the
     /// room beside the first of them aims into the line too.
     [Fact]
-    public void CardsInOneLineMoveAlongItAndTakeACarryRestingBesideTheFirst() {
+    public void CardsInOneLineMoveAlongItAndTakeACarryBesideTheFirst() {
         var f = new OrderSpace();
         using var device = new TestDevice(f.Session);
         var window = device.Open(f.Space, (f.Space, f.C1));
@@ -200,14 +221,15 @@ public sealed class CarryAimTests {
         var lift = new CarryLift(new CarriedTab(f.C5), f.Space, current, Holder: null, CarryArrangement.CardsAcross, Picks: null,
             Picking(f.C5), device.Query(new DropTargets(device.Workspace, window, f.Space, Picking(f.C5))));
         CarryState? state = null;
-        CarryState To(double x, double y, bool rests) => state = device.Query(new AimCarry(device.Workspace, window, lift, scene, new(x, y),
-            ContentMoved: false, rests, state));
-        To(550, 250, rests: false);
+        CarryState To(double x, double y) => state = device.Query(new AimCarry(device.Workspace, window, lift, scene, new(x, y),
+            ContentMoved: false, Rests: false, state));
+        To(550, 250);
 
-        Assert.Equal([new(cards[2], 110, 0, 0), new(cards[3], 110, 0, 0)], To(282, 250, rests: true).Shifts);
+        // How far down a card the carry stands makes no difference.
+        Assert.Equal([new(cards[2], 110, 0, 0), new(cards[3], 110, 0, 0)], To(282, 390).Shifts);
         Assert.Equal(Slot(2), state!.Landing);
 
-        Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C1), To(5, 250, rests: true).Place);
+        Assert.Equal(new SidebarListGap(TabPlacement.Current, null, f.C1), To(5, 250).Place);
         Assert.Equal(Slot(0), state!.Landing);
     }
 
@@ -222,6 +244,7 @@ public sealed class CarryAimTests {
     [InlineData("lineDown")]
     [InlineData("chipsAcross")]
     [InlineData("chipsDown")]
+    [InlineData("pile")]
     public void ARowCarriedAlongALineThatReadsRightToLeftLandsUnderThePointer(string arranged) {
         var arrangement = CarryArrangement.All.Single(arrangement => arrangement.Name == arranged);
         var f = new OrderSpace();

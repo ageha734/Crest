@@ -30,6 +30,10 @@ public sealed class DesignLayout {
     /// How far a carry's pointer may drift and still count as holding still.
     public const int CarryRestStillness = 4;
 
+    /// How far a carry's pointer may drift over a tab card, far larger than a
+    /// row, and still count as holding still.
+    public const int CarryCardRestStillness = 10;
+
     /// Height of the determinate progress line across a page waiting for paint.
     public const int PageLoadingProgressHeight = 2;
 

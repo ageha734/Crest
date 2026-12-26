@@ -21,6 +21,8 @@ struct BrowserSidebarReorderZoneModifier: ViewModifier {
     var visibleRegion: CGRect? = nil
     /// Whether the zone opens as a lift begins, and takes its room then.
     var opensForLift = false
+    /// How the zone lays its rows out, or nil for as its section stands.
+    var arrangement: CarryArrangement? = nil
 
     /// Identity for this registration. The mobile space pager keeps neighbouring
     /// pages alive and they register the same targets, so registrations must not
@@ -61,6 +63,7 @@ struct BrowserSidebarReorderZoneModifier: ViewModifier {
                         minimumHeight: minimumHeight,
                         visibleRegion: visibleRegion,
                         opensForLift: opensForLift,
+                        arrangement: arrangement,
                         identity: identity,
                         supportsTouch: capabilities.supportsTouch,
                         scrollRegionID: scrollRegionID,
@@ -82,6 +85,7 @@ private struct BrowserSidebarReorderZoneGeometryObserver: View {
     let minimumHeight: CGFloat
     let visibleRegion: CGRect?
     let opensForLift: Bool
+    let arrangement: CarryArrangement?
     let identity: UUID
     let supportsTouch: Bool
     let scrollRegionID: UUID?
@@ -101,6 +105,7 @@ private struct BrowserSidebarReorderZoneGeometryObserver: View {
         let minimumHeight = minimumHeight
         let visibleRegion = visibleRegion
         let opensForLift = opensForLift
+        let arrangement = arrangement
         let supportsTouch = supportsTouch
         let space = space
         let pinnedArrangement = pinnedArrangement
@@ -128,7 +133,8 @@ private struct BrowserSidebarReorderZoneGeometryObserver: View {
                     supportsTouch: supportsTouch,
                     pinnedArrangement: pinnedArrangement,
                     opensForLift: opensForLift,
-                    space: space)
+                    space: space,
+                    arrangement: arrangement)
             } action: { zone in
                 measuredZone = zone
                 guard let zone else {
@@ -177,7 +183,8 @@ extension View {
         topInset: CGFloat = 0,
         minimumHeight: CGFloat = 0,
         visibleRegion: CGRect? = nil,
-        opensForLift: Bool = false
+        opensForLift: Bool = false,
+        arrangement: CarryArrangement? = nil
     ) -> some View {
         modifier(
             BrowserSidebarReorderZoneModifier(
@@ -186,7 +193,7 @@ extension View {
                 isActive: isActive,
                 requiresSelectedSpace: requiresSelectedSpace,
                 topInset: topInset, minimumHeight: minimumHeight, visibleRegion: visibleRegion,
-                opensForLift: opensForLift
+                opensForLift: opensForLift, arrangement: arrangement
             )
         )
     }

@@ -56,7 +56,7 @@ struct BrowserOpenTabsCards: Equatable, Sendable {
         static let stack = Arrangement(
             piles: true, leastWidth: 140, span: Span(inset: sideInset, widest: 480),
             largeTextSpan: Span(inset: sideInset, widest: 480), faceHeight: .picture(286), spacing: gap,
-            titleSizeStep: -2, cornerRadius: BrowserTabCard.cornerRadius, carry: .listDown)
+            titleSizeStep: -2, cornerRadius: BrowserTabCard.cornerRadius, carry: .pile)
         /// Large cards in one line, one in the middle and the next ones
         /// showing at the sides.
         static let deck = Arrangement(

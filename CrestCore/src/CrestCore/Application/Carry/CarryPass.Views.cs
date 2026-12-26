@@ -43,7 +43,7 @@ internal sealed partial class CarryPass {
             result.Add(zone with { Frame = frame });
         }
         foreach (var (drop, row) in CarryTabDrop.In(scene.Shown(spaceId))) {
-            if (!row.Arrangement.OffersTabParts || row.Arrangement.MovesOnRest || Placed(row) is not { } placed) continue;
+            if (!row.Arrangement.OffersTabParts || row.Arrangement.HoldsCards || Placed(row) is not { } placed) continue;
             bool aimed = target?.TabDrop?.Row == drop.Row;
             var floats = scene.Float(row);
             var floating = floats.Parts(placed, drop.Parts(lift.Targets).Count);

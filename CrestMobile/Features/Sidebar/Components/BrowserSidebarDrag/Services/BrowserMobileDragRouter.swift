@@ -12,6 +12,9 @@ final class BrowserMobileDragRouter: NSObject, UIDragInteractionDelegate {
     private static let routers = NSMapTable<UIView, BrowserMobileDragRouter>.weakToStrongObjects()
     /// The routers whose drags are under way.
     private static var dragging: Set<BrowserMobileDragRouter> = []
+    /// The most room a picture takes while it is carried. A row's is smaller,
+    /// and a card shrinks to it, so what it is over stays in view.
+    private static let heldExtent: CGFloat = 150
     private let anchors = NSHashTable<BrowserMobileDragAnchor>.weakObjects()
     private weak var host: UIView?
     /// The host for as long as a drag from it is under way.
@@ -93,12 +96,27 @@ final class BrowserMobileDragRouter: NSObject, UIDragInteractionDelegate {
             active.previewView = view
             // UIKit owns movement and the transition between these snapshots.
             // Only a changed destination shape requests a new image.
-            active.item.previewProvider = {
-                let parameters = UIDragPreviewParameters()
-                parameters.backgroundColor = .clear
-                return UIDragPreview(view: view, parameters: parameters)
-            }
+            show(Self.held(view), for: active)
         }
+    }
+
+    private func show(_ view: UIView, for active: BrowserMobileDragSession) {
+        active.item.previewProvider = {
+            let parameters = UIDragPreviewParameters()
+            parameters.backgroundColor = .clear
+            return UIDragPreview(view: view, parameters: parameters)
+        }
+    }
+
+    /// `picture` as large as it is carried: a row's as it is, and a card's
+    /// shrunk to fit the room a carried picture takes.
+    private static func held(_ picture: UIView) -> UIView {
+        let size = picture.bounds.size
+        guard size.height > heldExtent, let image = (picture as? UIImageView)?.image else { return picture }
+        let scale = heldExtent / max(size.width, size.height)
+        let view = UIImageView(image: image)
+        view.frame.size = CGSize(width: size.width * scale, height: size.height * scale)
+        return view
     }
 
     func dragInteraction(
@@ -142,6 +160,10 @@ final class BrowserMobileDragRouter: NSObject, UIDragInteractionDelegate {
     func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
         draggingHost = host
         Self.dragging.insert(self)
+        if let active = sessions.object(forKey: session), let picture = active.previewView {
+            let held = Self.held(picture)
+            if held !== picture { show(held, for: active) }
+        }
     }
 
     func dragInteraction(_ interaction: UIDragInteraction, prefersFullSizePreviewsFor session: any UIDragSession)

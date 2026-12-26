@@ -19,12 +19,13 @@ final class BrowserMobileDragEdgeScroller: NSObject {
 
         static let down = Axis(
             position: \.y, length: \.height, start: \.minY, end: \.maxY, startInset: \.top, endInset: \.bottom,
-            covered: \.adjustedContentInset)
+            covered: \.adjustedContentInset, maximumStep: 14)
         /// What insets a line of cards lets its first and last card rest in the
-        /// middle, and covers none of it.
+        /// middle, and covers none of it. It moves slower, as its cards are large
+        /// and few pass at a time.
         static let across = Axis(
             position: \.x, length: \.width, start: \.minX, end: \.maxX, startInset: \.left, endInset: \.right,
-            covered: \.safeAreaInsets)
+            covered: \.safeAreaInsets, maximumStep: 6)
 
         // MARK: - Variables
 
@@ -36,6 +37,8 @@ final class BrowserMobileDragEdgeScroller: NSObject {
         let endInset: KeyPath<UIEdgeInsets, CGFloat>
         /// How much of the scroll view something else lies over.
         let covered: KeyPath<UIScrollView, UIEdgeInsets>
+        /// The most the list moves in a sixtieth of a second, at its edge.
+        let maximumStep: CGFloat
 
         // MARK: - Actions - Scrolling
 
@@ -71,8 +74,6 @@ final class BrowserMobileDragEdgeScroller: NSObject {
 
     /// How far from an edge of what shows of the list it begins to scroll.
     private static let edgeBand: CGFloat = 56
-    /// The most the list moves in a sixtieth of a second, at its edge.
-    private static let maximumStep: CGFloat = 14
     /// The longest one frame counts for, so a late one never jumps.
     private static let longestFrame: TimeInterval = 1 / 30
     /// How far a list may reach past its scroll view as each measures itself.

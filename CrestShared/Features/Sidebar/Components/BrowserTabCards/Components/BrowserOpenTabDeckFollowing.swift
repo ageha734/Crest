@@ -16,6 +16,8 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
         let cards: BrowserOpenTabsCards
         /// Whether a card is carried, or still on its way to its place.
         let carriesCard: Bool
+        /// What a finger carries, or nil until it moves.
+        let carriedItem: BrowserSidebarReorderItemID?
         /// Whether the person works in the list, which must not move under
         /// them meanwhile.
         let isHeld: Bool
@@ -25,6 +27,11 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
     private final class Course {
         var aim: Aim?
         var carriedCard = false
+        /// What the last drag carried, wherever it came from, the first tab of
+        /// it, and the card that showed in as the drag began.
+        var carriedItem: BrowserSidebarReorderItemID?
+        var carriedTabID: UUID?
+        var carriedFrom: BrowserSidebarReorderItemID?
         /// The card that rests in the middle, which stays there as others come
         /// and go. SwiftUI's own scroll position never tells it: it takes no
         /// notice of a line inside the Space pager.
@@ -39,6 +46,9 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
     /// How long the card a page grows out of stays where it is, until the
     /// page has covered it.
     private static let promotionLength = Duration.milliseconds(600)
+    /// How long a drag that ended may take to change the cards. One that was
+    /// called off never does.
+    private static let dropLength = Duration.milliseconds(200)
     /// How long an open card menu holds the Deck still. A menu whose end was
     /// never told must not hold it for good.
     private static let menuLimit = Duration.seconds(5)
@@ -47,6 +57,8 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
 
     let items: [BrowserSidebarListItem]
     let shownItem: BrowserSidebarReorderItemID?
+    /// The card a tab shows in, or nil while the Deck has none.
+    let card: (UUID) -> BrowserSidebarReorderItemID?
     let context: BrowserSidebarListContext
     let cards: BrowserOpenTabsCards
     let place: BrowserOpenTabDeckPlace
@@ -63,6 +75,7 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
         let carriesCard = state?.hasLiftInFlight == true || state?.landing.preview != nil
         return Aim(
             item: shownItem, itemIDs: items.map(\.id), cards: cards, carriesCard: carriesCard,
+            carriedItem: state?.lift?.item.id,
             isHeld: carriesCard || sidebarInteraction?.isWorkedInByTouch == true)
     }
 
@@ -85,7 +98,14 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
     // MARK: - Actions - Following
 
     private func follow(_ aim: Aim, with proxy: ScrollViewProxy) async {
-        if aim.carriesCard { course.carriedCard = true }
+        if aim.carriesCard {
+            course.carriedCard = true
+            if let carried = state?.lift?.item {
+                course.carriedItem = carried.id
+                course.carriedTabID = carried.rowPicks.tabIDs.first
+                course.carriedFrom = carriedPlace
+            }
+        }
         let previous = course.aim
         guard !aim.isHeld else {
             guard aim.item != previous?.item, sidebarInteraction?.isRowMenuOpen == true else { return }
@@ -101,8 +121,17 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
             }
             show(item, isAnimated: previous?.cards == aim.cards && isNear(item), with: proxy)
         } else if course.carriedCard {
-            // Holding a card at the side may have left the line between two.
-            if let item = place.middleItem(among: items, of: context.assignment, in: state) {
+            // The cards change after the drag has ended, which begins this anew.
+            if previous?.itemIDs == aim.itemIDs {
+                do { try await Task.sleep(for: Self.dropLength) } catch { return }
+            }
+            // The card a drag moved, or the one it dropped its tab into, comes
+            // to rest in the middle. Holding one at the side and letting it go
+            // back may have left the line between two.
+            let landed = carriedPlace.flatMap { item in
+                previous?.itemIDs != aim.itemIDs || item != course.carriedFrom ? item : nil
+            }
+            if let item = landed ?? place.middleItem(among: items, of: context.assignment, in: state) {
                 show(item, isAnimated: true, with: proxy)
             }
         } else if previous?.cards != aim.cards, let item = course.middleItem ?? aim.item {
@@ -111,7 +140,18 @@ struct BrowserOpenTabDeckFollowing: ViewModifier {
             show(item, isAnimated: true, with: proxy)
         }
         course.carriedCard = false
+        course.carriedItem = nil
+        course.carriedTabID = nil
+        course.carriedFrom = nil
         course.aim = aim
+    }
+
+    /// The card that shows what the last drag carried: its tab's, or the
+    /// folder's own, or that of the folder it now lies in.
+    private var carriedPlace: BrowserSidebarReorderItemID? {
+        if let card = course.carriedTabID.flatMap(card) { return card }
+        guard let folder = context.space.folderChain(from: course.carriedItem?.folderID).last else { return nil }
+        return items.first { $0.id == .folder(folder.id) }?.id
     }
 
     /// Brings the nearest card to the middle where the line stopped between

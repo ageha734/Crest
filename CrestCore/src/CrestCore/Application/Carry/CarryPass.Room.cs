@@ -28,7 +28,7 @@ internal sealed partial class CarryPass {
         next = next with { Grids = grids, Gap = null };
         var heldGapTarget = gapTarget;
         gapTarget = null;
-        bool aimsAtCards = insertion?.Arrangement.MovesOnRest == true || AimedCard is not null;
+        bool aimsAtCards = insertion?.Arrangement.HoldsCards == true || AimedCard is not null;
         if (refusal is not null || aimsAtCards) {
             if (refusal is null) gapTarget = insertion is not null ? target : KeptBeside(AimedCard, heldGapTarget);
             layout = next;
@@ -60,7 +60,7 @@ internal sealed partial class CarryPass {
 
     /// The card the carry lands on, or null while it lands on none.
     private CarryRow? AimedCard =>
-        target?.LandingRow is { } id && scene.Row(id, aimedSpaceId ?? lift.SpaceId) is { Arrangement.MovesOnRest: true } card ? card : null;
+        target?.LandingRow is { } id && scene.Row(id, aimedSpaceId ?? lift.SpaceId) is { Arrangement.HoldsCards: true } card ? card : null;
 
     /// The landing `held` open among the cards `card` stands among, or null
     /// where it holds none there.
@@ -165,7 +165,7 @@ internal sealed partial class CarryPass {
     private IReadOnlyList<CarryCards> CardsIn(Guid spaceId) {
         List<CarryCards> result = [];
         foreach (var zone in scene.Zones) {
-            if (!zone.Arrangement.MovesOnRest || zone.Tiles is not { } tiles || zone.Target.Section is not { } section
+            if (!zone.Arrangement.HoldsCards || zone.Tiles is not { } tiles || zone.Target.Section is not { } section
                 || (zone.SpaceId is { } zoneSpaceId && zoneSpaceId != spaceId))
                 continue;
             var bounds = layout?.Projected(zone.Frame, zone.Holder, zone.Arrangement, containsGap: false) ?? zone.Frame;

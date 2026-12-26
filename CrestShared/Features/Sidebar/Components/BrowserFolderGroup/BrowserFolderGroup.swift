@@ -194,7 +194,7 @@ struct BrowserFolderGroup: View {
                 state: sidebarInteraction.sidebarReorderState,
                 // A grid of cards tells the edges of a card from its middle
                 // itself, and takes a drag into the group by the middle.
-                isActive: openTabsCards?.carry.movesOnRest != true
+                isActive: openTabsCards?.carry.holdsCards != true
             )
             .modifier(BrowserFolderReorderContainer(configuration: configuration))
     }

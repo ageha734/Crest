@@ -361,7 +361,7 @@ final class BrowserSidebarCarryPicture {
     func aimsIntoPins(of space: BrowserSpaceRuntimeAssignment) -> Bool {
         guard let insertion = resolvedTarget?.insertion else { return false }
         return insertion.spaceID == space.spaceID && !insertion.arrangement.givesWay
-            && !insertion.arrangement.movesOnRest && constraintMessage == nil
+            && !insertion.arrangement.holdsCards && constraintMessage == nil
     }
 
     /// The landing among the rows of a list of `space`'s sidebar the lift

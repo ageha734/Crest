@@ -66,6 +66,12 @@ internal sealed class CarryTileLayout {
     internal double Width =>
         tiles.Run is { IsAcross: true } run ? (Columns * (run.TileWidth + tileSpacing)) - tileSpacing : Bounds.Width;
 
+    /// Whether the tiles stand in one line across that never wraps.
+    internal bool StandsInOneLine => tiles.Run is { IsAcross: true, Lines: 1 };
+
+    /// Whether every line holds a single tile.
+    internal bool StandsInOneColumn => !StandsInOneLine && Columns == 1;
+
     /// The most tiles one line holds in the list's width.
     private int LineCapacity {
         get {

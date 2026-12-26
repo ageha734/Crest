@@ -41,5 +41,10 @@ struct MobileBrowserReorderDropFeed: ViewModifier {
                 .allowsHitTesting(sidebarInteraction.sidebarReorderState.hasLiftInFlight)
                 .accessibilityHidden(true)
             }
+            .onChange(of: sidebarInteraction.sidebarReorderState.isDragging) { _, isDragging in
+                // The system makes a row's menu ready for the touch that then
+                // carries the row, and never tells that it went.
+                if isDragging { sidebarInteraction.forgetRowMenu() }
+            }
     }
 }

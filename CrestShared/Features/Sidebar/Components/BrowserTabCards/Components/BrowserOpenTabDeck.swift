@@ -30,9 +30,15 @@ struct BrowserOpenTabDeck: View {
     /// The card that stands for the tab the window shows, its own, its split's
     /// or its group's, or nil while the Deck has none.
     private var shownItem: BrowserSidebarReorderItemID? {
-        guard let tab = context.window.shownTabID(in: context.space.id).flatMap(context.space.shownTab),
-            tab.placement == .current
-        else { return nil }
+        context.window.shownTabID(in: context.space.id).flatMap(card)
+    }
+
+    // MARK: - Actions - Finding cards
+
+    /// The card the tab `tabID` shows in, its own, its split's or its group's,
+    /// or nil while the Deck has none.
+    private func card(of tabID: UUID) -> BrowserSidebarReorderItemID? {
+        guard let tab = context.space.shownTab(tabID), tab.placement == .current else { return nil }
         let group = context.space.folderChain(from: tab.folderID).last
         let item =
             group.map { .folder($0.id) } ?? tab.splitGroupID.map { .splitGroup($0) }
@@ -58,7 +64,7 @@ struct BrowserOpenTabDeck: View {
         .environment(\.browserSidebarScrollRegionID, place.scrollRegionID)
         .modifier(
             BrowserOpenTabDeckFollowing(
-                items: items, shownItem: shownItem, context: context, cards: cards, place: place)
+                items: items, shownItem: shownItem, card: card, context: context, cards: cards, place: place)
         )
         .modifier(BrowserOpenTabDeckTouch(scrollRegionID: place.scrollRegionID))
         .onGeometryChange(for: CGRect.self) { proxy in
