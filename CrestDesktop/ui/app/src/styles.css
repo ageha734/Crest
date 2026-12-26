@@ -460,6 +460,16 @@ button {
     min-width: 240px;
 }
 
+/* What a page leaves behind goes with it. */
+[data-space-content]:has(> .page-columns .space-access:not(.overlay)) > .page-columns:not(:has(.space-access)) {
+    display: none;
+}
+
+.browser-window:has([data-space-content]:not([inert], [inert] *) .space-access) .site-control-panel[inert],
+.quick-window:has(.space-access) .sheet-backdrop:has(> .sheet-scrim[inert]) {
+    display: none;
+}
+
 /* The column a lift from the sidebar would take: that card's own surface,
    drawn before it lands. */
 .page-placeholder {

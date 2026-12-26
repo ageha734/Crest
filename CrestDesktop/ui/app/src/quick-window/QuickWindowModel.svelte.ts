@@ -285,9 +285,7 @@ export class QuickWindowModel {
         this.session = session;
         this.shareSources = new WindowShareSources(session);
         this.questions = new WindowQuestions(session);
-        this.questions.present(
-            new ExternalApplicationPrompts(session, (pageId) => !this.isLocked && this.pageId === pageId),
-        );
+        this.questions.present(new ExternalApplicationPrompts(session, (pageId) => this.pageId === pageId));
         this.request = request;
         this.shell = shell;
         this.fullscreen = new PageFullscreen(shell);
