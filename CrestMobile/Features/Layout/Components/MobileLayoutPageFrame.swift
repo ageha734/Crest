@@ -90,11 +90,13 @@ struct MobileLayoutPageFrame<Page: View>: View {
         controlPlacement.runsDownSide && dockedEdge != .leading && otherEdge != .leading
     }
 
-    /// How far the page reaches under a bar. A page in the display's round
-    /// corners stands off its top and bottom by the display's margin, which a
-    /// bar there has already cleared.
+    /// How far the page reaches under a bar. A framed page in the display's
+    /// round corners stands off its top and bottom by the display's margin,
+    /// which a bar there has already cleared. A page without a frame has no
+    /// margin to give up, and starts where the bar ends.
     private var pageOverlap: CGFloat {
-        startsInCorners ? MobileBrowserRootLayout.displayEdgeMargin - CrestSpacing.medium : 0
+        startsInCorners && !BrowserDeviceAppearanceStore.shared.isBorderless
+            ? MobileBrowserRootLayout.displayEdgeMargin - CrestSpacing.medium : 0
     }
 
     /// The room round a bar: a little beside a side, more at the window's
