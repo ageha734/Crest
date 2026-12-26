@@ -10,7 +10,10 @@
         // MARK: - Static Variables
 
         private static let jisInputKeyCodes: Set<UInt16> = [UInt16(kVK_JIS_Eisu), UInt16(kVK_JIS_Kana)]
-        private static let chromiumInputResponderClassNames = ["RenderWidgetHostViewCocoa", "BridgedContentView"]
+        /// Chromium's own input views. First read once an engine is attached, so
+        /// its framework has loaded and the names resolve.
+        private static let chromiumInputResponderClasses: [AnyClass] =
+            ["RenderWidgetHostViewCocoa", "BridgedContentView"].compactMap(NSClassFromString)
 
         // MARK: - Variables
 
@@ -42,7 +45,7 @@
             let previous = handlingSendEvent
             handlingSendEvent = true
             defer { handlingSendEvent = previous }
-            if let engineEvents, !Self.forwardsJISKeyDirectly(event, responder: keyWindow?.firstResponder) {
+            if let engineEvents, !Self.isJISKeyOutsideChromium(event, responder: keyWindow?.firstResponder) {
                 engineEvents.processEvent(event) { self.forward(event) }
             } else {
                 forward(event)
@@ -58,16 +61,13 @@
         /// `[NSApplication sendEvent:]` instead; bypassing it prevents input-source
         /// switching and lets `NSTextView` insert `U+0010` from the unconsumed
         /// event.
-        private static func forwardsJISKeyDirectly(_ event: NSEvent, responder: NSResponder?) -> Bool {
+        private static func isJISKeyOutsideChromium(_ event: NSEvent, responder: NSResponder?) -> Bool {
             event.type == .keyDown && jisInputKeyCodes.contains(event.keyCode) && !isChromiumInputResponder(responder)
         }
 
         private static func isChromiumInputResponder(_ responder: NSResponder?) -> Bool {
             guard let responder else { return false }
-            return chromiumInputResponderClassNames.contains { name in
-                guard let responderClass = NSClassFromString(name) else { return false }
-                return responder.isKind(of: responderClass)
-            }
+            return chromiumInputResponderClasses.contains { responder.isKind(of: $0) }
         }
 
         // MARK: - Actions - Accessibility

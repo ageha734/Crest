@@ -16,9 +16,9 @@ namespace CrestCore.Contracts;
 /// already shows the Space it opens in, else the frontmost window over that
 /// session, never a private or torn-off tab's window, and a Quick Window
 /// promotes into it. So with one window per Space, a link meant for one Space
-/// never takes over the window another Space is in, whichever was used last. With
-/// none open it goes where it would with one open: a Quick Window alone, or a
-/// window a person would open, which opens.
+/// never takes over the window another Space is in, whichever was used last.
+/// With none open it goes where it would with one open: a Quick Window alone,
+/// or a window a person would open, which opens.
 public sealed record RouteExternalLink(IReadOnlyList<Guid> WindowIds, string Url) : Query<ExternalLinkPlacement> {
     #region Actions - Answering
 
