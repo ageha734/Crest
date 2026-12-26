@@ -7,7 +7,8 @@ struct MobileLayoutNowPlaying: View {
     // MARK: - Static Variables
 
     private static let capabilities: BrowserSidebarWidgetCapabilities = [.persistentSidebar, .mediaSessions]
-    private static let fullWidth: CGFloat = 176
+    /// How wide its capsule stands in a bar.
+    static let fullWidth: CGFloat = 176
     private static let artworkSize: CGFloat = 28
     private static let playSize = CGSize(width: 36, height: CrestLayout.minimumHitTarget)
     private static let cardWidth = BrowserChromeLayout.sidebarIdealWidth

@@ -47,6 +47,7 @@ struct MobileLayoutRow: View {
                     ForEach(runs) { run in
                         view(of: run)
                             .layoutValue(key: BrowserLayoutRowFit.PieceID.self, value: run.id)
+                            .layoutValue(key: BrowserLayoutRowFit.WholeWidth.self, value: wholeWidth(of: run.pieces[0]))
                     }
                 }
                 if !inMore.isEmpty {
@@ -84,6 +85,16 @@ struct MobileLayoutRow: View {
             } else {
                 runs.append(Run(pieces: [piece]))
             }
+        }
+    }
+
+    /// The width a piece that folds into a button needs to show whole, or zero
+    /// for any other.
+    private func wholeWidth(of piece: LayoutPiece) -> CGFloat {
+        switch MobileLayoutPieceRole(piece) {
+        case .spaces: MobileLayoutSpaces.fullWidth(in: context.browser)
+        case .nowPlaying: MobileLayoutNowPlaying.fullWidth
+        default: 0
         }
     }
 

@@ -8,48 +8,35 @@ struct MobileLayoutSpaces: View {
     /// The most Spaces a row shows side by side. More make one button, since
     /// a switcher this narrow would scroll.
     private static let mostSideBySide = 3
-    /// What the switcher gives up of its own insets in a well it shares a line
-    /// in.
+    /// What the switcher gives up of its own insets in the editor's well.
     private static let wellTrim =
         MobileLayoutSideLines.sharedWellInset - BrowserSpaceSwitcherLayout.scrollingTrackHorizontalInset
 
     // MARK: - Variables
 
     /// Whether the piece has a line of a side to itself, which the Spaces
-    /// start at its leading edge, as in a row, and scroll along once they
-    /// don't fit.
+    /// share the whole width of, and scroll along once they don't fit.
     let isLine: Bool
+    /// Whether the Spaces spread over the room a row of a side leaves them,
+    /// rather than stand as wide as they need.
+    let fillsRow: Bool
     let name: MobileLayoutPieceSummary
     let context: MobileLayoutPieceContext
 
     @Environment(\.spacePagerPresentation) private var pager
-    @Environment(\.sharesLayoutLine) private var sharesLine
 
-    /// The width that shows every Space, each as wide as a finger.
-    private var fullWidth: CGFloat {
-        let count = context.browser.availableSpaces.count
-        guard count <= Self.mostSideBySide else { return MobileLayoutButtonLook.size.width }
-        return CGFloat(max(1, count)) * MobileLayoutButtonLook.size.width
-            + 2 * CrestSpaceIconPickerMetrics.trackPadding
-    }
-
-    /// The width of a line's Spaces side by side, rather than spread over it.
-    private var lineWidth: CGFloat {
-        let appearance = BrowserDeviceAppearanceStore.shared
-        let style: CrestSpaceIconPickerStyle = appearance.shownSpaceIcons.showsDots ? .touch.dotted() : .touch
-        let scale = appearance.spaceIconSizing.largestScale(chosen: appearance.spaceIconScale)
-        return style.scaled(by: scale).contentWidth(spaceCount: context.browser.availableSpaces.count)
-            + 2 * BrowserSpaceSwitcherLayout.scrollingTrackHorizontalInset
-    }
+    private var fullWidth: CGFloat { Self.fullWidth(in: context.browser) }
 
     var body: some View {
         if isLine {
             switcher
-                .padding(.horizontal, sharesLine && context.isArranging ? Self.wellTrim : 0)
-                .frame(maxWidth: lineWidth)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, context.isArranging ? Self.wellTrim : 0)
+                // The switcher's room above it is shared with below, so it
+                // stands in the middle of its line.
+                .padding(.top, -BrowserSpaceSwitcherLayout.scrollingTrackTopInset / 2)
+                .padding(.bottom, BrowserSpaceSwitcherLayout.scrollingTrackTopInset / 2)
         } else if fullWidth > MobileLayoutButtonLook.size.width {
-            MobileLayoutFoldingPiece(fullWidth: fullWidth) {
+            MobileLayoutFoldingPiece(fullWidth: fullWidth, fillsRow: fillsRow) {
                 switcher
                     // The switcher's own insets hold it off a side's edges.
                     .padding(.horizontal, -BrowserSpaceSwitcherLayout.scrollingTrackHorizontalInset)
@@ -60,6 +47,17 @@ struct MobileLayoutSpaces: View {
         } else {
             button
         }
+    }
+
+    // MARK: - Actions - Reading
+
+    /// The width that shows every Space of `browser`, each as wide as a
+    /// finger, or a button's where there are too many for a row.
+    static func fullWidth(in browser: BrowserStore) -> CGFloat {
+        let count = browser.availableSpaces.count
+        guard count <= mostSideBySide else { return MobileLayoutButtonLook.size.width }
+        return CGFloat(max(1, count)) * MobileLayoutButtonLook.size.width
+            + 2 * CrestSpaceIconPickerMetrics.trackPadding
     }
 
     // MARK: - Actions - Drawing

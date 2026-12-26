@@ -99,8 +99,10 @@ public sealed record LayoutStage(LayoutFrame Page, bool ShowsAddressField, bool 
 public sealed record LayoutComponentSizing(Guid ComponentId, LayoutSizingFacts Facts, LayoutPieceSizing Sizing);
 
 /// How wide a piece of a row stands as the platform measures it: its least,
-/// its full, and whether it grows into whatever room the row leaves.
-public sealed record LayoutMeasure(Guid ComponentId, double Least, double Full, bool Grows);
+/// its full, and whether it grows into whatever room the row leaves. One that
+/// shows whole down to a width and as a button below it, as the Spaces do in a
+/// touch window's bar, says that width as `Whole`; zero narrows freely.
+public sealed record LayoutMeasure(Guid ComponentId, double Least, double Full, bool Grows, double Whole = 0);
 
 /// Where a piece stands along its row: how far from the row's start, how
 /// wide, and whether it shows, folded into the row's More menu, or has

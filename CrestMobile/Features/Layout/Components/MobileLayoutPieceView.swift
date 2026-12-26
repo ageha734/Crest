@@ -116,7 +116,8 @@ struct MobileLayoutPieceView: View {
 
     @ViewBuilder private var spaces: some View {
         switch form {
-        case .row, .bar, .line: MobileLayoutSpaces(isLine: form == .line, name: name, context: context)
+        case .row, .bar, .line:
+            MobileLayoutSpaces(isLine: form == .line, fillsRow: form == .row, name: name, context: context)
         case .rail, .column, .menu: spacesButton
         }
     }

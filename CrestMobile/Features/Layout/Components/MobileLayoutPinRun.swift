@@ -45,7 +45,8 @@ struct MobileLayoutPinRun: View {
             .accessibilityLabel("Pinned Tabs")
             // The editor keeps a place for them while a Space has none.
             .overlay { if pins.isEmpty, places == 0, context.isArranging { Image(systemName: name.symbol) } }
-            .frame(minWidth: pins.isEmpty && context.isArranging ? MobileLayoutTabChip.pinWidth : nil)
+            // Across a bar one pin always shows, and the rest scroll.
+            .frame(minWidth: (pins.isEmpty ? context.isArranging : !isDown) ? MobileLayoutTabChip.pinWidth : nil)
             .frame(minHeight: pins.isEmpty && context.isArranging ? MobileLayoutTabChip.height : nil)
         }
     }

@@ -24,7 +24,7 @@ public sealed record PlaceRow(LayoutRow Row, double Width, double Gap, bool Fold
         var entries = Row.Items.OfType<LayoutPiece>()
             .Where(piece => measured.ContainsKey(piece.Id))
             .Select(piece => new LayoutRowFit.Entry(LayoutComponent.Of(piece), measured[piece.Id].Least, measured[piece.Id].Full,
-                measured[piece.Id].Grows))
+                measured[piece.Id].Grows, measured[piece.Id].Whole))
             .ToList();
         var kept = KeptInView.ToHashSet();
         return new LayoutRowFit(entries, Gap, Folds, MoreWidth, piece => kept.Contains(piece.Id), KeepsInReach).Fit(Width);

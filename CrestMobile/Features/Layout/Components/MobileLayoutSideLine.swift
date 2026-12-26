@@ -10,8 +10,10 @@ struct MobileLayoutSideLine: View {
     var wearsGlass = false
     let context: MobileLayoutPieceContext
 
-    /// Whether the line is a row of buttons, or one button.
+    /// Whether the line is a row of buttons, or one button. Spaces alone in a
+    /// row fill it, as they do a line of their own.
     private var isRow: Bool {
+        if item.pieces.count == 1, case .spaces = MobileLayoutPieceRole(item.pieces[0]) { return false }
         guard case .layoutPiece(let piece) = item else { return true }
         return piece.standsAsButton
     }

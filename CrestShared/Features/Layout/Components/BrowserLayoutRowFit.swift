@@ -15,6 +15,12 @@ struct BrowserLayoutRowFit: Layout {
         static let defaultValue: UUID? = nil
     }
 
+    /// The width down to which a subview shows its piece whole, before it
+    /// shows a button for it; zero for one that narrows freely.
+    struct WholeWidth: LayoutValueKey {
+        static let defaultValue: CGFloat = 0
+    }
+
     /// Marks the row's overflow button, which shows only once a piece folds.
     struct IsOverflow: LayoutValueKey {
         static let defaultValue = false
@@ -85,7 +91,8 @@ struct BrowserLayoutRowFit: Layout {
         let measures = subviews.indices.compactMap { index in
             subviews[index][PieceID.self].map {
                 LayoutMeasure(
-                    componentID: $0, least: cache.widths[index], full: cache.full[index], grows: cache.grows[index])
+                    componentID: $0, least: cache.widths[index], full: cache.full[index], grows: cache.grows[index],
+                    whole: subviews[index][WholeWidth.self])
             }
         }
         let placement = try? core.query(

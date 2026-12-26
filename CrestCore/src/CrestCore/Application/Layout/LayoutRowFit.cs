@@ -8,15 +8,29 @@ namespace CrestCore.Application;
 /// whatever the window keeps in view never folds. A piece that folded comes
 /// back once a wider one that folded after it leaves it room. What is left
 /// narrows, each
-/// piece giving up room in proportion to what it may give, or else those
-/// that grow share the spare room by weight.
+/// piece giving up room in proportion to what it may give, one that shows
+/// either whole or as a button only once the others can give no more, or else
+/// those that grow share the spare room by weight.
 internal sealed class LayoutRowFit {
     #region Types
 
     /// A piece of the row with the widths it stands at.
-    public sealed record Entry(LayoutComponent Component, double Least, double Full, bool Grows) {
+    public sealed record Entry(LayoutComponent Component, double Least, double Full, bool Grows, double Whole = 0) {
         /// Whether it has anything to show: room it takes or grows into.
         public bool Shows => Full > 0 || Grows;
+
+        /// Whether it stands whole or as a button, and nothing between.
+        public bool Steps => Whole > Least && (Grows || Whole <= Full + Tolerance);
+
+        /// It while it stands whole, which it narrows to and no further. One
+        /// that grows starts from there.
+        public Entry StandingWhole => !Steps ? this
+            : Grows ? this with { Least = Whole, Full = Whole }
+            : this with { Least = Math.Min(Whole, Full) };
+
+        /// It as a button, which takes a button's room and leaves the rest,
+        /// however it grows while whole.
+        public Entry AsButton => this with { Full = Least, Grows = false, Whole = 0 };
     }
 
     #endregion
@@ -124,6 +138,7 @@ internal sealed class LayoutRowFit {
     /// where the row runs short, and those that grow at their least and a
     /// share of the spare room by weight.
     private Dictionary<int, double> Widths(IReadOnlyList<int> shown, double width) {
+        var entries = Stepped(shown, width);
         var growers = shown.Where(index => entries[index].Grows).ToList();
         var fixedWidth = shown.Where(index => !entries[index].Grows).Sum(index => entries[index].Full);
         var growersLeast = growers.Sum(index => entries[index].Least);
@@ -139,6 +154,19 @@ internal sealed class LayoutRowFit {
                 ? entry.Least + spare * Math.Max(1, entry.Component.Weight) / weights
                 : entry.Full - (entry.Full - entry.Least) * giving;
         });
+    }
+
+    /// The row's pieces as they stand along `width`: those that step stay
+    /// whole while the rest can narrow enough for them, and past that become
+    /// buttons, the widest first, until the row fits.
+    private List<Entry> Stepped(IReadOnlyList<int> shown, double width) {
+        var standing = entries.Select(entry => entry.StandingWhole).ToList();
+        var gaps = Math.Max(0, shown.Count - 1) * gap;
+        foreach (var index in shown.Where(index => entries[index].Steps).OrderByDescending(index => entries[index].Whole)) {
+            if (shown.Sum(each => standing[each].Least) + gaps <= width + Tolerance) break;
+            standing[index] = entries[index].AsButton;
+        }
+        return standing;
     }
 
     /// Keeps `widths` within `room` where the row holds more than fits even
