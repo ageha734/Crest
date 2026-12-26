@@ -35,6 +35,7 @@
         spaces,
         passive,
         overlay = false,
+        onUnlock = () => void SpaceAccess.shared.unlockSpace(session, space),
         children,
     }: {
         session: Session;
@@ -45,6 +46,8 @@
         passive: boolean;
         /** Whether it lies over a card of the Space manager rather than holding the page row. */
         overlay?: boolean;
+        /** What Unlock does, where the window can't ask for the owner itself. */
+        onUnlock?: () => void;
         children?: Snippet;
     } = $props();
 
@@ -88,7 +91,7 @@
                 data-testid="unlock-private-space"
                 disabled={passive || authenticating || anyAuthenticating}
                 aria-label={unlockLabel}
-                onclick={() => void SpaceAccess.shared.unlockSpace(session, space)}
+                onclick={onUnlock}
             >
                 {#if authenticating}
                     <span class="space-access-spinner" aria-hidden="true"></span>
