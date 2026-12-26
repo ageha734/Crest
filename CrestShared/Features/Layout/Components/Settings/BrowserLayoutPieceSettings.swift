@@ -39,11 +39,12 @@ struct BrowserLayoutPieceSettings<Looks: View>: View {
     }
 
     /// What is true of the piece: how many pins it holds where it stands,
-    /// then what the core says of its kind wherever it stands. A piece with
-    /// nothing to add shows no list.
+    /// then what the core says of its kind wherever it stands. A layout that
+    /// lets the piece go doesn't say it keeps one. A piece with nothing to add
+    /// shows no list.
     @ViewBuilder
     private func about(held: LayoutPinsHeld?) -> some View {
-        let traits = piece.kind.traits
+        let traits = piece.kind.traits.filter { $0 != .required || !session.mayRemove(piece) }
         if held != nil || !traits.isEmpty {
             BrowserLayoutSettingsSection(title: "About") {
                 VStack(alignment: .leading, spacing: CrestSpacing.small) {
