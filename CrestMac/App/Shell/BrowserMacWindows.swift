@@ -501,9 +501,7 @@ final class BrowserMacWindows {
                     // refused one, never holds back.
                     dismiss: { [weak self] in self?.closeQuickWindowWithoutAsking(request.id) },
                     openBrowserWindow: { [weak self] in
-                        guard let self, !application.windowCoordinator.activateExistingWindow(for: context.browser)
-                        else { return }
-                        open(.normal(sourceWindowID: request.targetWindowID), activation: .key)
+                        self?.showBrowserWindow(for: context.browser, copying: request.targetWindowID)
                     },
                     source: source
                 )
@@ -521,6 +519,18 @@ final class BrowserMacWindows {
             source.keepBehind(shellWindows(apartFrom: window))
         }
         return request.id
+    }
+
+    /// Brings forward the window that shows what a Quick Window left in
+    /// `browser`, or opens one when none is open. Private pages have a window
+    /// of their own and never open an ordinary one.
+    private func showBrowserWindow(for browser: BrowserStore, copying sourceWindowID: UUID?) {
+        guard !browser.isPrivateBrowsing else {
+            openPrivateWindow()
+            return
+        }
+        guard !application.windowCoordinator.activateExistingWindow(for: browser) else { return }
+        open(.normal(sourceWindowID: sourceWindowID), activation: .key)
     }
 
     /// Opens an empty Quick Window beside the key one, in its Space, which
