@@ -521,6 +521,32 @@ final class BrowserMacWindows {
         return request.id
     }
 
+    /// Keeps the page in a window already showing the chosen Space, if one is
+    /// open in the same workspace. The core selects the tab in that window.
+    @discardableResult
+    func promoteQuickWindow(_ id: UUID, to assignment: BrowserSpaceRuntimeAssignment) -> Bool {
+        guard let quick = quickWindows[id] else { return false }
+        let source = quick.model.browser
+        let query = FrontWindowShowing(spaceID: assignment.spaceID, windowIDs: application.stackedWindowIDs)
+        let windowID: UUID?
+        do {
+            windowID = try source.core.query(query).windowID
+        } catch {
+            DiagnosticLog.popups.error("Could not resolve the Quick Window destination: \(error)")
+            return false
+        }
+        let target = windowID.flatMap { application.windowCoordinator.existingModel(for: $0) }.flatMap {
+            $0.browser.family === source.family && $0.browser.spaceModel(matching: assignment) != nil ? $0 : nil
+        }
+        let destination = target.map {
+            BrowserQuickWindowBrowsingContext(browser: $0.browser, pages: $0.pages, supportsLivePagePromotion: true)
+        }
+        guard quick.model.promote(to: assignment, in: destination) else { return false }
+        showBrowserWindow(for: destination?.browser ?? source, copying: quick.request.value.targetWindowID)
+        closeQuickWindowWithoutAsking(id)
+        return true
+    }
+
     /// Brings forward the window that shows what a Quick Window left in
     /// `browser`, or opens one when none is open. Private pages have a window
     /// of their own and never open an ordinary one.

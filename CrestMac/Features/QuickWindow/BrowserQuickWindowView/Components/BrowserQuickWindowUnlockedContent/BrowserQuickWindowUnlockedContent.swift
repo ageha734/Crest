@@ -14,6 +14,7 @@ struct BrowserQuickWindowUnlockedContent: View {
     @Namespace private var commandSurfaceNamespace
 
     @Environment(BrowserChromeState.self) private var chrome: BrowserChromeState?
+    @Environment(\.browserMacWindows) private var windows
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -126,8 +127,6 @@ struct BrowserQuickWindowUnlockedContent: View {
     }
 
     private func promote(_ assignment: BrowserSpaceRuntimeAssignment) {
-        guard model.promote(to: assignment) else { return }
-        openBrowserWindow()
-        dismiss()
+        windows?.promoteQuickWindow(model.presentedRequest.id, to: assignment)
     }
 }
