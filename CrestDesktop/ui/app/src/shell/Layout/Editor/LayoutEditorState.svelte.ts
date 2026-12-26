@@ -51,7 +51,8 @@ export class LayoutEditorState {
     /**
      * Takes a key while the editor shows, as the Mac's `BrowserLayoutEditorView`
      * does: Escape puts one thing away, Tab goes through the pieces and then on
-     * to the controls, the arrows move the picked piece and Delete takes it out.
+     * to the controls, the arrows move the picked piece, Enter goes
+     * to its settings and Delete takes it out.
      */
     public captureKey(event: KeyboardEvent, isCovered: boolean): void {
         const { keys } = this;

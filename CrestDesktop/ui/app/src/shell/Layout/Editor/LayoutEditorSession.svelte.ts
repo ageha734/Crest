@@ -59,6 +59,14 @@ import { LayoutShareLine } from "./LayoutShareLine";
  * never overwritten; the core owns what is legal and what Undo takes back.
  */
 export class LayoutEditorSession {
+    // #region Static Variables
+
+    /** The first control among the settings of what is picked that the keyboard may come to. */
+    private static readonly firstSetting =
+        '.layout-tray-settings .layout-setting :is(button, input, select, [tabindex]):not([tabindex="-1"], :disabled)';
+
+    // #endregion
+
     // #region Variables
 
     public readonly session: Session;
@@ -296,6 +304,13 @@ export class LayoutEditorSession {
     // #endregion
 
     // #region Actions - Keyboard
+
+    /** Gives the keyboard to the first setting of what is picked. Answers whether there was one. */
+    public enterSettings(): boolean {
+        const setting = this.picked && this.element?.querySelector<HTMLElement>(LayoutEditorSession.firstSetting);
+        setting?.focus();
+        return Boolean(setting);
+    }
 
     /** Moves the picked piece one place along its run, or the button picked in a group one place among the group's. */
     public step(backwards: boolean, isAcross: boolean): void {

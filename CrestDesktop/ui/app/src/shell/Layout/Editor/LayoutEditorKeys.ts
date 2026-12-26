@@ -33,6 +33,7 @@ export class LayoutEditorKeys {
         // A control of the tray keeps the keys that move among its own.
         if (LayoutEditorKeys.isOnCanvas(event)) {
             if (SpecialKey.tab.matches(event)) return this.editor.takesChanges && this.editor.pickNext(event.shiftKey);
+            if (SpecialKey.returnKey.matches(event)) return this.editor.enterSettings();
             if (this.move(event)) return true;
         }
         return this.remove(event);
