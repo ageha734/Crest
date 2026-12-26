@@ -85,7 +85,7 @@
   },
   "content/browser/web_contents/web_contents_view_mac.mm": {
     "before": "3f2fe3113857dff0d05ccc40f2ea2912a1708bf150456ca152730c98a8cc06fa",
-    "after": "ba912f0e8bd568f737937341562621432ab6639aaf69d8342bee277bf7b67f01"
+    "after": "118a182538503c8a398f464cc6dc5d9462699925d192a3925b17fe1f96e378e4"
   },
   "content/public/browser/web_contents_view_delegate.h": {
     "before": "60cf4992f87376a9abbe408e4af59eb77dbd879d796dc5077d0b4ceae70bb400",
@@ -393,7 +393,7 @@
   },
   "content/app_shim_remote_cocoa/web_contents_view_cocoa.mm": {
     "before": "0896b1cedae5ef87f65ba1b8b1f8cb58bea6a0216ee3af24b7b51688dfe49bb0",
-    "after": "78c3fc1f5de81aa3db7f99722bdf48a31697635d00357b3d593e9c8afd43e5bb"
+    "after": "6963bfe04a5a5a08c2a4645abec6781081cb053692ff0ff695e3452ac29c6a18"
   },
   "content/browser/web_contents/web_drag_dest_mac.mm": {
     "before": "3211d07cc6b89739dc3a8ccd8f4b1856948b90987b27aa6d2fbca0570e915b60",
@@ -642,5 +642,25 @@
   "third_party/blink/renderer/modules/document_picture_in_picture/picture_in_picture_controller_test.cc": {
     "before": "d78639d11c3feadf27e6542c08dfc3ca3b54bcc253605f00e206aa85ec1ca0a4",
     "after": "5e99dc6fa8afc6fd564300795d78fb0db85cfc469c1d0d21b297bb091552d9ce"
+  },
+  "ui/base/cocoa/drag_permission.h": {
+    "before": "d862f10c26e8bdf65cca6001b820b4c85711f17f825c73a7172f2725e5dd7bae",
+    "after": "f5e2c4db3ff999b845b3245110f5015ff4c4a6dc2d74ad29bc4edafad7b76dde"
+  },
+  "ui/base/cocoa/drag_permission.mm": {
+    "before": "11ac55b31fd665c41f07f3092cfe641c59827e38a3b1b6cac2ee29424fe2bb37",
+    "after": "66b0217d41a7451f5f81b57612ebc47ac70b9871ac9fa2fc5fac4e09454d2960"
+  },
+  "components/web_modal/modal_dialog_host.h": {
+    "before": "e7b474ebd8e660ba129502c45a403c5c4ed6cba7d645fa348f5632a88b77fbd2",
+    "after": "941fbff2752a165047e9b4a955195443b160b81cb40e1bd7c710d041d97a43db"
+  },
+  "components/constrained_window/native_web_contents_modal_dialog_manager_views.cc": {
+    "before": "8450f8d1e77ce204343c4660c1934a58685b42eb5369d67fc30772aa64785fe5",
+    "after": "201eefd1951138f927959fb7d1caeb166364565894a0f4ded695e1624d2a6ceb"
+  },
+  "chrome/browser/ui/chrome_web_modal_dialog_manager_delegate.cc": {
+    "before": "74be0b98c48668054d27e7d03599953d6449cdc034921c9201f758b8cc69f7f7",
+    "after": "cd53bdc168ff56d14ed7a462d60df2a78f985dffcefe700a8f8e1b00d75740b6"
   }
 }

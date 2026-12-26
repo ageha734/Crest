@@ -135,10 +135,12 @@ The host's `content-filter.patch` puts a filtering URL loader factory in front o
 each Crest page's document and frame-navigation factories. A request the filter
 blocks fails with `ERR_BLOCKED_BY_CLIENT`; a top-level document is never
 blocked. Each redirect a request it allowed is about to follow is checked the
-same way, as the request it becomes. The filter judges every request as part
-of the top-level page, as Brave does: a filter's `$domain` and `$third-party`
-options and the site's own rules are about the page the tab shows, not the
-frame that asks. Whether a page blocks at all is the core's answer at each main-frame
+same way, as the request it becomes. The filter judges every request as its
+own document's, as uBlock Origin and Adblock Plus do, which the lists are
+written for: a filter's `$domain` and `$third-party` options are about the
+frame that asks, and for a frame's own address, about the document around it.
+A list that blocks every third-party script of a site therefore leaves alone a
+video player the site embeds from another. Whether a page blocks at all is the core's answer at each main-frame
 commit (`PageBlocksContent`), the same as `ContentBlockingApplies`, so a site's
 switch takes effect when the page reloads, and a list update at once.
 

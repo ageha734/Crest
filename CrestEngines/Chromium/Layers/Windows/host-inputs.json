@@ -50,5 +50,9 @@
   "chrome/install_static/chromium_install_modes.h": {
     "after": "6b6d5a71c5ced47ccdf9bc48d6c0e1cd2b034cf3c7d6bbd265ef81e4ef497887",
     "before": "f1e173ce85627969b995e1844a9260d31aef8f4b27ccdca9ac728b60c4f23cd1"
+  },
+  "content/browser/renderer_host/legacy_render_widget_host_win.cc": {
+    "after": "c9846df07bd6c3bc2073a84b49f0d00282922017ba4da6fe74fc44fd6383925f",
+    "before": "0504f835986ebeb00fa947b9540c01483387d0df47327d29961664333a73e6ee"
   }
 }
