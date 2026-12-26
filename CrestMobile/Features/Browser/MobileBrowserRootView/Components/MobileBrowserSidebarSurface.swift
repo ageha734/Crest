@@ -74,6 +74,7 @@ struct MobileBrowserSidebarSurface: View {
     @Environment(\.mobileCardsHalf) private var cardsHalf
     @Environment(\.mobileFoldShowsCards) private var foldShowsCards
     @Environment(\.mobileWindowAnchor) private var windowAnchor
+    @Environment(MobileOpeningKeyboard.self) private var openingKeyboard: MobileOpeningKeyboard?
     @State private var showsPasswords = false
     @State private var presentedSpaceSheet: MobileBrowserSidebarSpaceSheet?
     /// The tab group opened from its card in one of this sidebar's lists.
@@ -90,7 +91,7 @@ struct MobileBrowserSidebarSurface: View {
                 utilityPresentation: utilityPresentation,
                 chromeActions: chromeActions,
                 presentsSelectedSpacePage: presentsSelectedSpacePage,
-                spaceSelectionChanged: synchronizeAddress(for:)
+                spaceSelectionChanged: spaceSelectionChanged(to:)
             ) { context in
                 MobileBrowserSidebarContent(
                     configuration: contentConfiguration(context)
@@ -257,6 +258,13 @@ struct MobileBrowserSidebarSurface: View {
 
     func dismissSpaceSheet() {
         presentedSpaceSheet = nil
+    }
+
+    /// Shows the address of the Space the person went to, whose Start Page
+    /// leaves the keyboard down.
+    private func spaceSelectionChanged(to space: SpaceModel?) {
+        synchronizeAddress(for: space)
+        if browser.shownTab.map({ $0.surface == .startPage }) ?? true { openingKeyboard?.spaceOpensOnStartPage() }
     }
 
     /// Brings the address field back in step once the session has moved.

@@ -170,6 +170,13 @@ extension MobileBrowserRootContent {
         )
     }
 
+    /// Gets the window ready to show the Space it went to, whose Start Page
+    /// leaves the keyboard down.
+    func prepareForSpaceSwitch() {
+        dismissAddressFocus()
+        if showsStartPage { openingKeyboard?.spaceOpensOnStartPage() }
+    }
+
     func dismissAddressFocus() {
         isAddressEditing = false
         BrowserAddressFocusDismissal.dismiss()

@@ -128,11 +128,12 @@ internal sealed class Window {
     /// each Space, or will show on entering one, and the commands it cannot
     /// run now, and what is left of the `pinRoom` its layout has for a Space's
     /// pinned tabs. A window over a private workspace keeps nothing, which its
-    /// commands read.
-    public WindowState State(SessionState session, bool isPrivate, Func<int, PinRoom> pinRoom) {
+    /// commands read. One that `fallsBack` enters a Space it shows no tab in
+    /// on the Space's fallback tab.
+    public WindowState State(SessionState session, bool isPrivate, Func<int, PinRoom> pinRoom, bool fallsBack = true) {
         ArgumentNullException.ThrowIfNull(session);
         IReadOnlyList<ShownCards> cards = [.. session.Spaces.OrderBy(candidate => candidate.Id).Select(session.Viewed)
-            .Select(candidate => Entered(candidate) is { } tabId ? Published(candidate, tabId) : null)
+            .Select(candidate => Entered(candidate, fallsBack) is { } tabId ? Published(candidate, tabId) : null)
             .OfType<ShownCards>()];
         var facts = CommandFacts(session, isPrivate, pinRoom);
         return new(Id, WorkspaceId, ShownSpaceId,
@@ -338,19 +339,30 @@ internal sealed class Window {
             heldUnloaded.UnionWith(Cards(space, shown).TabIds.Where(tabId => !ready.Contains(tabId)));
     }
 
+    /// Shows `space`, on the tab the window showed there while it still exists
+    /// and is one of `ready`, the tabs that show without loading, else on no
+    /// tab, so entering a Space loads nothing.
+    public void ShowSpaceWithoutLoading(SpaceState space, IReadOnlySet<Guid> ready) {
+        bool arrives = ShownSpaceId != space.Id;
+        if (arrives) cameFor = null;
+        ShownSpaceId = space.Id;
+        Present(space.Id, Left(space) is { } tabId && ready.Contains(tabId) ? tabId : null, arrives);
+    }
+
     /// The tab the window shows in `space`, or, in a Space it doesn't show,
     /// the one it shows on entering it, so a Space that slides in already
     /// shows the page it lands on. The Space it shows keeps what it shows
-    /// there, even nothing.
-    private Guid? Entered(SpaceState space) {
-        if (space.Id != ShownSpaceId) return Entering(space);
-        return Tab(space.Id) is { } tabId && Contains(space, tabId) ? tabId : null;
-    }
+    /// there, even nothing, and so does every Space unless entering one
+    /// `fallsBack`.
+    private Guid? Entered(SpaceState space, bool fallsBack) =>
+        fallsBack && space.Id != ShownSpaceId ? Entering(space) : Left(space);
+
+    /// The tab the window showed in `space`, while the Space still holds it.
+    private Guid? Left(SpaceState space) => Tab(space.Id) is { } tabId && Contains(space, tabId) ? tabId : null;
 
     /// The tab showing `space` shows: the one the window showed there while
     /// it still exists, else the Space's fallback tab.
-    public Guid? Entering(SpaceState space) =>
-        Tab(space.Id) is { } tabId && Contains(space, tabId) ? tabId : space.FallbackTab();
+    public Guid? Entering(SpaceState space) => Left(space) ?? space.FallbackTab();
 
     /// Moves the window to `spaceId` and keeps what it shows there, even nothing.
     public void MoveTo(Guid spaceId) => ShownSpaceId = spaceId;

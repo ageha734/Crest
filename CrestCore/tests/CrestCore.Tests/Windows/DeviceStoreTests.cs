@@ -215,6 +215,46 @@ public sealed class DeviceStoreTests {
             change => change is PageOpened { Page.TabId: var tab } && tab == unloaded);
     }
 
+    /// On iPhone and iPad a window goes to a Space without loading anything
+    /// there: it shows the tab it left while that tab's page is loaded, and
+    /// otherwise no tab, however often the person goes back and forth.
+    [Fact]
+    public void AMobileWindowEntersASpaceOnTheTabItLeftOnlyWhileItsPageIsLoaded() {
+        using var app = new CrestApp(new AppConfiguration(null, DevicePlatform.Mobile));
+        var binding = new RecordingEngine();
+        var engine = app.RegisterEngine(new EngineRegistration(EngineKind.WebKit, EngineCapability.All, IsDefault: true), binding.Run);
+        var workspace = TestWorkspaces.Opened(app.Send(new OpenWorkspace(WorkspaceKind.Persistent, app.Query(new FirstInstallSession()))));
+        var window = Guid.NewGuid();
+        var home = Shown(app.Send(new OpenWindow(window, workspace, Saved: false, null, null, [], RestoresTabs: true))).ShownSpaceId;
+        Guid loaded = Guid.NewGuid(), page = Guid.NewGuid();
+        app.Send(new OpenTab(workspace, window, home, loaded, new TabContent("https://loaded.test/", null, null),
+            TabPlacement.Current, AfterTabId: null, Shows: true, TabOpening.Beside));
+        app.Send(new RestoreTabPage(page, workspace, home, loaded, window));
+        app.Report(engine, new PageCreated(page));
+        app.Drain();
+        Guid space = Guid.NewGuid(), unloaded = Guid.NewGuid();
+        app.Send(new CreateSpace(workspace, window, space));
+        app.Send(new OpenTab(workspace, window, space, unloaded, new TabContent("https://unloaded.test/", null, null),
+            TabPlacement.Current, AfterTabId: null, Shows: true, TabOpening.Beside));
+
+        for (int visit = 0; visit < 2; visit++) {
+            Assert.Equal(loaded, ShownTab(Shown(app.Send(new ShowSpace(window, home))), home));
+            var entered = app.Send(new ShowSpace(window, space));
+            Assert.DoesNotContain(entered, change => change is PageOpened);
+            Assert.Null(ShownTab(Shown(entered), space));
+            Assert.DoesNotContain(Shown(entered).Cards, cards => cards.SpaceId == space);
+        }
+
+        // Once the page of the tab it left is gone, going back shows no tab either.
+        app.Send(new ReleasePage(page, KeepsState: true));
+        app.Drain();
+        var back = Shown(app.Send(new ShowSpace(window, home)));
+        Assert.Null(ShownTab(back, home));
+        Assert.DoesNotContain(back.Cards, cards => cards.SpaceId == home || cards.SpaceId == space);
+        // Choosing a tab there still shows it.
+        Assert.Equal(unloaded, ShownTab(Shown(app.Send(new ShowTab(window, space, unloaded))), space));
+    }
+
     /// A window that forgot its tabs publishes, for each Space it doesn't
     /// show, the cards it shows on entering it, so a Space that slides in
     /// shows the page it lands on; the Space it shows keeps showing nothing.

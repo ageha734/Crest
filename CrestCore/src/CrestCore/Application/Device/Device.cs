@@ -340,7 +340,7 @@ internal sealed partial class Device {
     /// with what it chose to show. The caller holds the device lock.
     internal WindowChanged? Publishing(Window window, SessionState session) {
         var state = window.State(Drawn(session), workspaces.GetValueOrDefault(window.WorkspaceId)?.Kind.IsPrivate == true,
-            held => new(held, PinCapacity(window, held)));
+            held => new(held, PinCapacity(window, held)), fallsBack: !Platform.Tabs.OpensSpacesWithoutLoading);
         published.TryGetValue(window.Id, out var before);
         if (state == before) return null;
         published[window.Id] = state;

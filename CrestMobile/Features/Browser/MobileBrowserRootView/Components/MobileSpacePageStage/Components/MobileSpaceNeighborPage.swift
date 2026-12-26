@@ -3,9 +3,10 @@ import SwiftUI
 /// Another Space's cards as the page area slides them in beside the shown
 /// Space's, or keeps them under the shown Space's until those have drawn: a
 /// lone card, or a split's row, as the shown Space would draw them. Each holds
-/// the page its tab keeps in memory, live, its Start Page, or the tab's icon
-/// and title where it keeps no page. They take no touches and load nothing,
-/// and a locked Space's card stays empty.
+/// the page its tab keeps in memory, live, the Start Page a Space opens on
+/// when the tab left there keeps none, or a tab's icon and title until its
+/// page has drawn. They take no touches and load nothing, and a locked
+/// Space's card stays empty.
 struct MobileSpaceNeighborPage: View {
     // MARK: - Variables
 
@@ -25,9 +26,13 @@ struct MobileSpaceNeighborPage: View {
     private var isLocked: Bool { model.spaceAccess.isLocked(space) }
     private var appearance: BrowserChromeAppearance { .device(windowCornerRadius: windowCornerRadius) }
 
-    /// The tab the window shows in the Space.
+    /// The tab the window shows on entering the Space, or nil for its Start
+    /// Page, as the core decides it: a tab whose page is gone doesn't load.
     private var shownTab: TabStateModel? {
-        browser.selectedTabID(in: space.id).flatMap { space.shownTab($0) }
+        guard let tab = browser.selectedTabID(in: space.id).flatMap({ space.shownTab($0) }) else { return nil }
+        guard tab.surface.showsPage else { return tab }
+        _ = pages.residencyRevision
+        return pages.containsResidentPage(for: tab.id) ? tab : nil
     }
 
     // MARK: - Actions - Presentation
@@ -37,7 +42,7 @@ struct MobileSpaceNeighborPage: View {
             let presentation = BrowserPageSurfacePresentation(
                 space: space, isLocked: isLocked, cards: browser.cards(in: space), hasEnteredSplitContent: false,
                 resolvedTarget: nil)
-            if case .columns(_, let members, _) = presentation {
+            if shownTab != nil, case .columns(_, let members, _) = presentation {
                 row(of: members)
             } else {
                 lone(shownTab)

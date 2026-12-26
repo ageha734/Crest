@@ -12,7 +12,8 @@ import Observation
 /// not when the window restores its focus. The keyboard comes up again as
 /// soon as the person chooses what the window shows, with a new tab, the
 /// address field or a tab of their own, and once the window shows a page,
-/// Crest has opened.
+/// Crest has opened. A Space the person goes to that shows its Start Page
+/// leaves the keyboard down the same way.
 @Observable
 @MainActor
 final class MobileOpeningKeyboard {
@@ -65,6 +66,13 @@ final class MobileOpeningKeyboard {
     func launchOpensNewTab() {
         guard !holdsForLink else { return }
         release()
+    }
+
+    /// The person went to a Space that shows its Start Page, which keeps the
+    /// keyboard down until they reach for the field.
+    func spaceOpensOnStartPage() {
+        anchor.putKeyboardAway()
+        holdsKeyboard = true
     }
 
     // MARK: - Actions - Person

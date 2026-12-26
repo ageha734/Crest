@@ -244,6 +244,7 @@ extension MobileBrowserRootContent {
             openNewTab: beginNewTab,
             openLocation: openLocation,
             prepareForSelectionSynchronization: dismissAddressFocus,
+            prepareForSpaceSwitch: prepareForSpaceSwitch,
             toggleSidebar: toggleSidebarFromCommand,
             presentHistory: presentHistoryFromCommand,
             presentArchive: presentArchiveFromCommand,

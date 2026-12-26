@@ -19,6 +19,12 @@ internal sealed class TabRules {
     /// and keeps the state the engine returns for them.
     internal bool ManagesTabPageResidency { get; }
 
+    /// Whether going to a Space shows the tab left there only while it shows
+    /// without loading, and otherwise no tab, which the platform draws as the
+    /// Start Page. A platform that doesn't goes to the tab left there, or to
+    /// the Space's fallback tab.
+    internal bool OpensSpacesWithoutLoading { get; }
+
     #endregion
 
     #region Constructors
@@ -28,11 +34,13 @@ internal sealed class TabRules {
         bool supportsFaviconReturnToSavedUrl,
         bool supportsSplitFocusFollowingPointer,
         bool supportsRecentTabSwitcher,
-        bool managesTabPageResidency) {
+        bool managesTabPageResidency,
+        bool opensSpacesWithoutLoading) {
         SupportsFaviconReturnToSavedUrl = supportsFaviconReturnToSavedUrl;
         SupportsSplitFocusFollowingPointer = supportsSplitFocusFollowingPointer;
         SupportsRecentTabSwitcher = supportsRecentTabSwitcher;
         ManagesTabPageResidency = managesTabPageResidency;
+        OpensSpacesWithoutLoading = opensSpacesWithoutLoading;
     }
 
     #endregion
