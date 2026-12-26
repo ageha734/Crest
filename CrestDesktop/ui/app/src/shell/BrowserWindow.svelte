@@ -1,7 +1,7 @@
 <script lang="ts">
     import { untrack } from "svelte";
 
-    import { BrowserCommand, type PageState, type SpaceState } from "@crest/contracts";
+    import { LayoutEdge, type SpaceState } from "@crest/contracts";
 
     import SpaceBoard from "../library/SpaceBoard/SpaceBoard.svelte";
     import { CommandPalette } from "../palette/CommandPalette";
@@ -9,14 +9,17 @@
     import SpaceAccessView from "../spaces/SpaceAccessView.svelte";
     import { SpaceContentStrip } from "../spaces/SpaceContentStrip";
     import RecentTabSwitcher from "../switcher/RecentTabSwitcher.svelte";
-    import AppMenuButton from "./AppMenuButton.svelte";
+    import LibraryCornerLayer from "../utilities/Library/LibraryCornerLayer.svelte";
     import { BrowserWindowModel, type BrowserWindowSource } from "./BrowserWindowModel.svelte";
-    import { ChromeBarTransition } from "./ChromeBarTransition";
-    import ChromeButton from "./ChromeButton.svelte";
-    import DeveloperToolbar from "./DeveloperTools/DeveloperToolbar.svelte";
     import DownloadFlights from "./DownloadFlights.svelte";
     import FullscreenDisclosure from "./FullscreenDisclosure.svelte";
-    import NavigationButtons from "./NavigationButtons.svelte";
+    import BottomBar from "./Layout/BottomBar.svelte";
+    import LayoutEditor from "./Layout/Editor/LayoutEditor.svelte";
+    import FarSide from "./Layout/FarSide.svelte";
+    import LayoutCorners from "./Layout/LayoutCorners.svelte";
+    import LayoutSidePanel from "./Layout/LayoutSidePanel.svelte";
+    import LibraryPanel from "./Layout/LibraryPanel.svelte";
+    import TopBar from "./Layout/TopBar.svelte";
     import Notices from "./Notices.svelte";
     import { NoticesModel } from "./NoticesModel.svelte";
     import PageColumns, { type ColumnCard } from "./PageColumns.svelte";
@@ -25,13 +28,11 @@
     import QuestionSheets from "./questions/QuestionSheets.svelte";
     import ShareSourcePicker from "./ScreenSharing/ShareSourcePicker.svelte";
     import { Sidebar } from "./Sidebar";
-    import PageAddress from "./Sidebar/PageAddress.svelte";
     import SidebarDialogLayer from "./SidebarDialogs.svelte";
     import SidebarSlot from "./SidebarSlot.svelte";
     import { SidebarSlotModel } from "./SidebarSlotModel.svelte";
     import { SpaceBanner } from "./SpaceBanner";
     import SpaceCard from "./SpaceCard.svelte";
-    import TitleBar from "./TitleBar.svelte";
 
     const props: BrowserWindowSource = $props();
     const model = untrack(() => new BrowserWindowModel(props));
@@ -60,56 +61,11 @@
         windowQuestions,
         menus: windowMenus,
         layers,
+        windowLayout,
     } = model;
 </script>
 
 <svelte:window onkeydowncapture={(event) => model.captureKey(event)} />
-
-{#snippet pageBar(
-    barSpace: SpaceState,
-    barTab: string | null,
-    barPage: PageState | null,
-    focused: boolean,
-    leading: boolean,
-)}
-    {@const session = model.session}
-    {@const browsing = model.browsing}
-    {@const developerPage = layers.developerPage(barPage)}
-    {#if layout.showsDockButton(leading)}
-        <ChromeButton
-            symbol={layout.dockSymbol}
-            label={layout.dockLabel}
-            command={BrowserCommand.toggleSidebar}
-            className="page-bar-dock"
-            onClick={() => layout.toggleDock()}
-        />
-    {/if}
-    <NavigationButtons
-        {browsing}
-        menus={windowMenus}
-        windowId={session.windowId}
-        page={barPage}
-        keysActHere={focused}
-    />
-    {#if developerPage}
-        {#key developerPage}
-            <DeveloperToolbar model={developerPage} inAddressBar keysActHere={focused} />
-        {/key}
-    {/if}
-    <div class="page-address-host address-area" class:accessories-only={!!developerPage}>
-        <PageAddress
-            {session}
-            menus={windowMenus}
-            {browsing}
-            space={barSpace}
-            page={barPage}
-            {focused}
-            showsAddress={!developerPage}
-            tab={projection.tabIn(barSpace, barTab)}
-            activate={barTab ? () => void focus.editLocation(barTab) : undefined}
-        />
-    </div>
-{/snippet}
 
 {#if !projection.space}
     <div class="window-loading"></div>
@@ -121,19 +77,6 @@
     {@const browsing = model.browsing}
     {@const shell = session.shell}
     {@const host = model}
-    {#snippet windowBar()}
-        {#if layers.showsPageToolbar}
-            <div
-                class="page-address-toolbar window-address-toolbar"
-                role="group"
-                aria-label={layout.addressBarLabel}
-                inert={projection.shownSpaceLocked}
-                transition:ChromeBarTransition.top={layout.appearance.sidebarOnRight}
-            >
-                {@render pageBar(space, projection.shownTabId, projection.page, true, true)}
-            </div>
-        {/if}
-    {/snippet}
     <div
         bind:this={layout.windowRoot}
         role={model.isPrivate ? "region" : undefined}
@@ -142,12 +85,12 @@
         class:paper-selection={layout.appearance.tabs.selectedTabStyle.liesOnPaper}
         class:tint-selected-pins={layout.appearance.tabs.tintsSelectedPins}
         class:dim-unloaded={layout.appearance.tabs.dimsUnloadedTabs}
-        class:top-address={layout.topAddress}
-        class:window-address={layers.hasWindowAddress}
-        class:sidebar-right={layout.appearance.sidebarOnRight}
+        class:sidebar-right={windowLayout.side?.edge === LayoutEdge.trailing}
+        class:has-no-side={!windowLayout.side}
         class:sidebar-reserved={layout.sidebarReserved}
         class:borderless={layout.appearance.isBorderless}
         class:page-fullscreen={layout.fullscreen.active}
+        class:layout-editing={model.layoutEditor.isPresented}
         class:space-board-presented={model.spaceBoard.isPresented}
         class:space-board-covered={model.spaceBoard.hidesWindow}
         data-native-material={layout.material.isNative}
@@ -167,7 +110,12 @@
         style:--tab-content-scale={layout.appearance.tabContentScale}
         style:--pin-spacing="{layout.appearance.pinSpacing}px"
         style:--sidebar-spacing={layout.appearance.sidebarSpacing.factor}
-        style:--sidebar-width="{layout.sidebarWidth}px"
+        style:--sidebar-width="{windowLayout.sideWidth(layout.sidebarWidth)}px"
+        style:--title-bar-height="{windowLayout.titleBarHeight}px"
+        style:--bottom-bar-height="{windowLayout.bottomBarHeight}px"
+        style:--side-top="{windowLayout.sideTop}px"
+        style:--side-bottom="{windowLayout.sideBottom}px"
+        style:--far-side="{windowLayout.farSideWidth}px"
         style:--sidebar-retreat-margin="{SidebarSlotModel.retreatMargin}px"
         style:--pin-fill={layout.treatments.pinFill}
         style:--pin-glow={layout.treatments.pinGlow}
@@ -176,7 +124,7 @@
         style:--address-border={layout.treatments.addressBorder}
     >
         <SpaceBanner spaces={projection.spaces} spaceId={space.id} paints={session.paints} />
-        {#if layout.showsSidebar}
+        {#if layout.showsSidebar && windowLayout.side}
             <SidebarSlot
                 appearance={session.appearance}
                 paints={session.paints}
@@ -186,25 +134,25 @@
                 {shell}
                 menuLayer={props.menuLayer}
             >
-                <Sidebar
-                    {session}
-                    {browsing}
-                    {space}
-                    spaces={projection.spaces}
-                    shownTabId={projection.shownTabId}
-                    shownTabs={projection.shownTabs}
-                    page={projection.page}
-                    pagesByTab={projection.pagesByTab}
-                    previews={layers}
-                    addressInSidebar={!layout.topAddress}
-                    showsNavigation={!shell && !layout.topAddress}
-                    downloads={shell ? downloads : null}
-                    {windowSidebar}
-                    {sidebarMenus}
-                    utilityPresentation={utilities}
-                    docked={layout.sidebar.isDocked}
-                    onToggleDock={() => layout.toggleDock()}
-                />
+                {#if model.pieces.sidebarHoldsTabs}
+                    <Sidebar
+                        {session}
+                        {space}
+                        spaces={projection.spaces}
+                        shownTabId={projection.shownTabId}
+                        shownTabs={projection.shownTabs}
+                        page={projection.page}
+                        pagesByTab={projection.pagesByTab}
+                        previews={layers}
+                        downloads={shell ? downloads : null}
+                        {windowSidebar}
+                        {sidebarMenus}
+                        utilityPresentation={utilities}
+                        pieces={model.pieces}
+                    />
+                {:else}
+                    <LayoutSidePanel side={windowLayout.side} pieces={model.pieces} />
+                {/if}
             </SidebarSlot>
         {/if}
         <SpaceContentStrip
@@ -216,9 +164,6 @@
             embedsPages={!!shell}
             onRest={() => focus.restore()}
         >
-            {#snippet toolbar()}
-                {#if !shell}{@render windowBar()}{/if}
-            {/snippet}
             {#snippet render(candidate: SpaceState, live: boolean)}
                 <!-- Another Space's cards are its preview in passing, still, as the Mac's. -->
                 {@const rowCards = projection.cardsIn(candidate, live)}
@@ -270,30 +215,12 @@
                         onFocus={(tabId, byPointer) => focus.focusCard(tabId, byPointer)}
                     >
                         {#snippet renderCard(tabId: string, card: ColumnCard)}
-                            {#if layout.topAddress && rowCards.tabIds.length > 1}
-                                {@const cardPage = projection.pageFor(tabId)}
-                                <div
-                                    class="page-address-toolbar split-address-toolbar"
-                                    role="group"
-                                    aria-label={layout.splitAddressLabel(projection.tabIn(candidate, tabId))}
-                                    transition:ChromeBarTransition.top={layout.appearance.sidebarOnRight}
-                                >
-                                    {@render pageBar(
-                                        candidate,
-                                        tabId,
-                                        cardPage,
-                                        live && card.focused,
-                                        tabId === rowCards.tabIds[0],
-                                    )}
-                                </div>
-                            {/if}
                             <SpaceCard
                                 {host}
                                 space={candidate}
                                 {tabId}
                                 pages={projection.pages}
                                 passive={!live}
-                                developerToolbarInAddressBar={layout.topAddress}
                                 {card}
                             />
                         {/snippet}
@@ -375,25 +302,15 @@
          those before it and doesn't clip them to scrolling, so a page or
          list scrolled up beneath the title bar would otherwise take back
          the stretch that moves the window. -->
-        {#if shell}
-            <TitleBar {shell}>
-                {#snippet leading()}<AppMenuButton menu={model.appMenu} />{/snippet}
-                {@render windowBar()}
-                {#if !layout.topAddress}
-                    <div
-                        class="title-bar-navigation-buttons"
-                        transition:ChromeBarTransition.sidebar={layout.appearance.sidebarOnRight}
-                    >
-                        <NavigationButtons
-                            {browsing}
-                            menus={windowMenus}
-                            windowId={session.windowId}
-                            page={projection.page}
-                            keysActHere={windowSidebar.pageKeysActOnShownTab}
-                        />
-                    </div>
-                {/if}
-            </TitleBar>
+        <LibraryPanel pieces={model.pieces} />
+        {#if model.edges.far}<FarSide pieces={model.pieces} reveal={model.edges.far} />{/if}
+        <LayoutCorners pieces={model.pieces} />
+        <BottomBar pieces={model.pieces} reveal={model.edges.bottom} />
+        <TopBar {shell} pieces={model.pieces} reveal={model.edges.top} />
+        {#if !model.pieces.sidebarHoldsLibrary}<LibraryCornerLayer corner={model.pieces.corner} />{/if}
+        <!-- The layout editor comes after the title bar as the Space manager does, for its buttons' presses. -->
+        {#if model.layoutEditor.isPresented}
+            <LayoutEditor presentation={model.layoutEditor} pieces={model.pieces} chrome={layout} />
         {/if}
         <!-- The Space manager comes after the title bar, so its bar's buttons keep their presses where
          Chromium lays each box's drag area over those before it; the caption buttons stay above it. -->

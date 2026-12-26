@@ -151,6 +151,9 @@ struct BrowserSettingsSurfaceViews: SettingsSurfaceDrawing {
 
     func addressBarPlacement() -> EmptyView { EmptyView() }
 
+    /// Only the desktop app picks its layout in Settings; the Mac has the editor.
+    func windowLayout() -> EmptyView { EmptyView() }
+
     func spaceIconDisplay() -> EmptyView { EmptyView() }
 
     func appearanceAccent() -> some View { appearanceAccentView }
@@ -232,6 +235,7 @@ protocol SettingsSurfaceDrawing {
     associatedtype SavedSitePermissionsView: View
     associatedtype WebsiteDataView: View
     associatedtype ClearBrowsingDataView: View
+    associatedtype WindowLayoutView: View
 
     func defaultBrowser() -> DefaultBrowserView
     func translationLanguages() -> TranslationLanguagesView
@@ -267,6 +271,7 @@ protocol SettingsSurfaceDrawing {
     func savedSitePermissions() -> SavedSitePermissionsView
     func websiteData() -> WebsiteDataView
     func clearBrowsingData() -> ClearBrowsingDataView
+    func windowLayout() -> WindowLayoutView
 }
 
 extension SettingsSurface {
@@ -306,6 +311,7 @@ extension SettingsSurface {
         case .savedSitePermissions: drawer.savedSitePermissions()
         case .websiteData: drawer.websiteData()
         case .clearBrowsingData: drawer.clearBrowsingData()
+        case .windowLayout: drawer.windowLayout()
         }
     }
 }
@@ -346,6 +352,7 @@ private enum SettingsSurfaceDrawingMember {
     case savedSitePermissions
     case websiteData
     case clearBrowsingData
+    case windowLayout
 }
 
 private struct SettingsSurfaceDrawingMemberVisitor: SettingsSurfaceVisitor {
@@ -383,4 +390,5 @@ private struct SettingsSurfaceDrawingMemberVisitor: SettingsSurfaceVisitor {
     func savedSitePermissions() -> SettingsSurfaceDrawingMember { .savedSitePermissions }
     func websiteData() -> SettingsSurfaceDrawingMember { .websiteData }
     func clearBrowsingData() -> SettingsSurfaceDrawingMember { .clearBrowsingData }
+    func windowLayout() -> SettingsSurfaceDrawingMember { .windowLayout }
 }

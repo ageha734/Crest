@@ -5,6 +5,7 @@ import type { Session } from "../Session";
 import type { UtilityPresentation } from "../utilities/UtilityPresentation.svelte";
 import { DeveloperTools } from "./DeveloperTools/DeveloperTools";
 import type { WindowExtensionPopups } from "./ExtensionActions/WindowExtensionPopups.svelte";
+import type { LayoutEditorState } from "./Layout/Editor/LayoutEditorState.svelte";
 import type { PageZoom } from "./PageZoom.svelte";
 import type { WindowReaderMode } from "./ReaderMode/WindowReaderMode.svelte";
 import type { WindowSidebar } from "./Sidebar/WindowSidebar.svelte";
@@ -33,6 +34,7 @@ export class WindowCommandContext {
     private readonly zoom: PageZoom;
     private readonly reader: WindowReaderMode;
     private readonly extensionPopups: WindowExtensionPopups;
+    private readonly layoutEditor: LayoutEditorState;
 
     // #endregion
 
@@ -48,6 +50,7 @@ export class WindowCommandContext {
         zoom: PageZoom,
         reader: WindowReaderMode,
         extensionPopups: WindowExtensionPopups,
+        layoutEditor: LayoutEditorState,
     ) {
         this.session = session;
         this.contents = contents;
@@ -58,6 +61,7 @@ export class WindowCommandContext {
         this.zoom = zoom;
         this.reader = reader;
         this.extensionPopups = extensionPopups;
+        this.layoutEditor = layoutEditor;
     }
 
     // #endregion
@@ -122,6 +126,7 @@ export class WindowCommandContext {
     /** What stands in front of the tab, but for the palette, which its owner adds. */
     private standing(): CommandFront[] {
         const standing: CommandFront[] = [];
+        if (this.layoutEditor.isPresented) standing.push(CommandFront.layoutEditor);
         if (this.utilities.hasSearch) standing.push(CommandFront.librarySearch);
         if (this.peek.isShown) standing.push(CommandFront.peek);
         if (this.sidebar.input?.standsInFront) standing.push(CommandFront.sidebarSelection);

@@ -21,7 +21,7 @@ public sealed class AnswerRefreshTests {
     #region Actions - Tests
 
     /// Every question that names its changes is held while what it could read
-    /// moves: settings and appearance, search, links, filters, downloads,
+    /// moves: settings, appearance and the layout, search, links, filters, downloads,
     /// tabs, Spaces, their groups and locks, pages, engines, and at last the
     /// window and the workspace going away.
     [Theory]
@@ -49,6 +49,7 @@ public sealed class AnswerRefreshTests {
             new DecideSitePermission(space, origin, SitePermission.Camera, null, SitePermissionDecision.DenyPersistently),
             new SetAppearanceNumber(AppearanceNumber.DarkSpaceDimming, 0.6),
             new SetAppearanceSwitch(AppearanceSwitch.AllowsFloatingSidebar, false),
+            new SetAppearanceSwitch(AppearanceSwitch.SidebarOnRight, true), new SetTitleBarHides(true),
             new SetAppPreferenceSwitch(workspace, AppPreferenceSwitch.OffersTranslation, false),
             new SetPaletteSourceOffered(workspace, PaletteSource.PasteAndGo, false),
             new SetPaletteSourceOffered(workspace, PaletteSource.PasteAndGo, true),

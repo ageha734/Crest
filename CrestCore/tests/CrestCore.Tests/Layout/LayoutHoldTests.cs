@@ -117,10 +117,11 @@ public sealed class LayoutHoldTests {
         LayoutHold Hold(DeviceLayout shown, double width, double sidebar = 289) => app.Query(new PlaceWindow(shown, new WindowFacts(width, 800,
             sidebar, SidebarShown: true, SidebarDocked: true, PageOnly: false, LayoutGrid.DesignedGap, Drawing))).Hold;
 
-        // The top bar takes a second row just short of the width its row needs.
-        Assert.Equal(473.833, Hold(layout, 1280).LeastWidth, 3);
+        // The top bar takes a second row just short of the width its row needs,
+        // with room beside the buttons to drag the window by.
+        Assert.Equal(513.833, Hold(layout, 1280).LeastWidth, 3);
         Assert.Equal(double.PositiveInfinity, Hold(layout, 1280).MostWidth);
-        Assert.True(Hold(layout, 473).MostWidth <= 473.834);
+        Assert.True(Hold(layout, 513).MostWidth <= 513.834);
         // The sidebar holds six columns from 265.6 to 312.4, and two from 78.3 to 125.1.
         Assert.Equal((265.583, 312.417), Rounded(Hold(layout, 1280)));
         Assert.Equal((78.25, 125.083), Rounded(Hold(layout, 1280, sidebar: 120)));

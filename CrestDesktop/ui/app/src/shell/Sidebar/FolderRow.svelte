@@ -105,14 +105,13 @@
     onkeydown={(event) => model.keyDown(event)}
     oncontextmenu={onContextMenu}
 >
-    {#if !folder.isGroup}
-        <FolderArtwork
-            symbol={folder.displaySymbol}
-            color={folder.displayColor}
-            tone={folder.inkTone}
-            expanded={!!expanded}
-        />
-    {/if}
+    <!-- A group's artwork shows only in a strip or down a rail, where its name has little room or none. -->
+    <FolderArtwork
+        symbol={folder.displaySymbol}
+        color={folder.displayColor}
+        tone={folder.inkTone}
+        expanded={!!expanded}
+    />
     {#if renaming}
         <RenameField initial={folder.title} placeholder={model.renamePlaceholder} onDone={onRenamed} />
     {:else}

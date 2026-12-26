@@ -9,6 +9,7 @@ import { SpacePager } from "../spaces/SpacePager";
 import type { RecentTabHold } from "../switcher/RecentTabHold.svelte";
 import type { WindowClipboard } from "../WindowClipboard";
 import type { HeldModifiers } from "./HeldModifiers.svelte";
+import type { EdgeReveal } from "./Layout/EdgeReveal.svelte";
 import { SidebarCommand } from "./Sidebar/SidebarCommand";
 import type { WindowAppMenu } from "./WindowAppMenu.svelte";
 import type { WindowCommandContext } from "./WindowCommandContext";
@@ -44,6 +45,9 @@ export class WindowCommands {
 
     /** The window's command palette, which lists and runs these commands. */
     public readonly palette: WindowPalette;
+
+    /** The strip along the window's top, which may hide with the window's buttons; none before the window draws its layout. */
+    public topEdge: EdgeReveal | null = null;
 
     /** What the current page offers the core's command palette. */
     public get pageFacts(): CommandPageFacts | null {

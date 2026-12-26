@@ -511,9 +511,10 @@ export class CoreStateChanges implements ChangePerformer<ChangeApplication> {
         application.updatesReadModel = false;
     }
 
-    /** The Mac's window layout, which the desktop shell does not draw yet. */
-    public deviceLayoutChanged(_change: DeviceLayoutChanged, application: ChangeApplication): void {
-        application.updatesReadModel = false;
+    /** Replaces the window layout of this device, and what its history holds. */
+    public deviceLayoutChanged(change: DeviceLayoutChanged): void {
+        this.state.deviceLayout = change.layout;
+        this.state.layoutHistory = change.history;
     }
 
     /** Replaces the list of sites with ad blocking turned off. */

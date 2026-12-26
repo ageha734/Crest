@@ -19,7 +19,7 @@ internal sealed partial class WindowLayoutPass {
         holding = new LayoutHolding(facts.Width, facts.SidebarWidth);
         width = facts.Width;
         Window = new LayoutFrame(0, 0, facts.Width, facts.Height);
-        Measuring = new LayoutMeasuring(layout, columns, ButtonsWidth);
+        Measuring = new LayoutMeasuring(layout, columns, ButtonsWidth, GrabWidth);
         primaryLends = [];
         var sides = layout.Regions.Where(region => region.Edge.IsSide && region.IsOpen).ToList();
         sidebarEdge ??= layout.Sidebar?.Edge;

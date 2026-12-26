@@ -62,7 +62,9 @@ public sealed partial class BrowserCommand {
         shortcuts: Everywhere(Character("l", Command)), searchTerms: "change current tab url address focus",
         offersInPalette: false, whenPageUsesKeys: ShortcutPreference.UseBoth, actsOnPage: true, managesPalette: true,
         runsWithoutWindow: true,
-        perform: turn => turn.Request(new OpenLocationPalette(turn.Place.ShownTab?.Url ?? turn.Place.CommandPage?.Live.Url)));
+        // A locked Space's address stays its own.
+        perform: turn => turn.Request(new OpenLocationPalette(
+            turn.Place.IsShownSpaceLocked ? null : turn.Place.ShownTab?.Url ?? turn.Place.CommandPage?.Live.Url)));
 
     public static readonly BrowserCommand OpenFile = new(Kinds.OpenFile, name: "openFile", CommandSection.Navigate,
         title: "Open File", symbol: "folder", searchTerms: "open local file document html pdf archive webarchive mhtml",

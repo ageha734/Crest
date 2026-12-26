@@ -14,6 +14,9 @@ internal sealed class CaptionWindowButtons : WindowButtonsRule {
     private const int ButtonCount = 3;
     private const double ButtonWidth = 46;
 
+    /// The room Windows browsers keep between their bar and the buttons.
+    private const double Grab = 40;
+
     #endregion
 
     #region Variables
@@ -23,6 +26,10 @@ internal sealed class CaptionWindowButtons : WindowButtonsRule {
     public override bool TogglesSidebarAtFoot => true;
 
     public override double CornerWidth => ButtonCount * ButtonWidth;
+
+    public override double GrabWidth => Grab;
+
+    public override bool HasTitleBar => true;
 
     #endregion
 

@@ -19,7 +19,6 @@
         keysActHere = true,
         showsFailure = false,
         failure = null,
-        toolbarInAddressBar = false,
         commands,
         menus,
         surface,
@@ -31,7 +30,6 @@
         keysActHere?: boolean;
         showsFailure?: boolean;
         failure?: PageFailureSubject | null;
-        toolbarInAddressBar?: boolean;
         commands: { forPage(pageId: string): CommandContext };
         menus: CoreMenuPresenter;
         surface: Snippet<[boolean]>;
@@ -57,7 +55,7 @@
 </script>
 
 <div class="developer-page">
-    {#if model.visible && !toolbarInAddressBar}
+    {#if model.visible}
         <DeveloperToolbar {model} {keysActHere} />
     {/if}
     <div class="developer-available" bind:clientWidth={model.availableWidth} bind:clientHeight={model.availableHeight}>

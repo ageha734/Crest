@@ -303,7 +303,9 @@ export class SpaceSwitcherModel implements SpacePickerReorderingHost {
     /** The width the picker has between the utilities, reserving the larger side on both so it stays centred. */
     private pickerViewportWidth(available: number, leading: number, trailing: number): number {
         const reservation = (width: number): number => (width > 0 ? width + SpaceSwitcherModel.stripSpacing : 0);
-        const content = Math.max(0, available - 2 * SpaceSwitcherModel.stripHorizontalInset);
+        // Alone in its row's room, the picker takes all of it.
+        const inset = leading > 0 || trailing > 0 ? SpaceSwitcherModel.stripHorizontalInset : 0;
+        const content = Math.max(0, available - 2 * inset);
         return Math.max(0, content - 2 * Math.max(reservation(leading), reservation(trailing)));
     }
 

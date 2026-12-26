@@ -321,6 +321,13 @@ public sealed class SettingsItem {
     public static readonly SettingsItem AddressBarPlacement = new(name: "addressBarPlacement", title: "Address bar",
         accessibilityIdentifier: "address-bar-placement");
 
+    /// How the window lays out its sidebar, tabs and buttons, as one preview card for each layout.
+    public static readonly SettingsItem WindowLayout = new(name: "windowLayout", title: "Layout");
+
+    /// Whether the title bar hides until the pointer reaches the window's top edge.
+    public static readonly SettingsItem HidesTitleBar = new(name: "hidesTitleBar", title: "Hide title bar",
+        subtitle: "Point at the top of the window to show it.");
+
     /// How the Space switcher shows every Space, as one preview card for icons and one for dots.
     public static readonly SettingsItem SpaceIconDisplay = new(name: "spaceIconDisplay", title: "Space icons");
 
@@ -618,7 +625,8 @@ public sealed class SettingsItem {
         SpaceAutofill, SeparatePinnedTabs, AsksWhereToSaveDownloads, DownloadLocation, SpaceLock, KeepsHistory, KeepsArchivedTabs,
         KeepsDownloadRecords, SystemPermissions, SpacePrivacyLinks, ChosenSpacePrivacy, SpaceExtensions, SavedSitePermissions,
         ResetSitePermissions, WebsiteData, ClearBrowsingData, ShowsNowPlaying, AnimatesTabSelection,
-        LinkTabPosition, FillsClosedDisplay, ShowsClockOnClosedDisplay, HidesBarWhileScrolling, CardsTakeFoldedHalf
+        LinkTabPosition, FillsClosedDisplay, ShowsClockOnClosedDisplay, HidesBarWhileScrolling, CardsTakeFoldedHalf,
+        WindowLayout, HidesTitleBar
     ];
 
     #endregion

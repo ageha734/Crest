@@ -1,5 +1,6 @@
 import {
     AdoptDeviceAppearance,
+    AdoptDeviceLayout,
     type AppConfiguration,
     CatchUp,
     DevicePlatform,
@@ -139,6 +140,7 @@ export class BrowserBoot {
     /** Carries any legacy desktop appearance keys once and receives the device's appearance from the core. */
     private async adoptAppearance(core: CrestCore): Promise<WindowAppearance> {
         await core.send(AdoptDeviceAppearance({ legacy: new LegacyAppearance(localStorage).read() }));
+        await core.send(AdoptDeviceLayout());
         return new WindowAppearance(core);
     }
 

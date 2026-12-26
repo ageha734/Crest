@@ -55,9 +55,15 @@ public sealed class FixedShortcut {
     public static readonly FixedShortcut Paste = OnMac(name: "paste", title: "Paste", symbol: "clipboard", "v");
     public static readonly FixedShortcut SelectAll = OnMac(name: "selectAll", title: "Select All", symbol: "square.dashed", "a");
 
+    /// The title bar with its minimize, maximize and close buttons, while a
+    /// window's top edge hides it. A command a person gives the keys to has
+    /// them instead.
+    public static readonly FixedShortcut RevealTopEdge = new(name: "revealTopEdge", title: "Go to the Hidden Title Bar",
+        symbol: "macwindow", [new(DevicePlatform.Windows, new(ShortcutSpecialKey.F8.Name, IsSpecialKey: true, None))], givesWay: true);
+
     public static IReadOnlyList<FixedShortcut> All { get; } = [
         Settings, Quit, Hide, ToggleFullScreen, ClosePeek, ShowAppMenu, FocusNextRegion, FocusPreviousRegion, HideOthers, Minimize,
-        Undo, Redo, Cut, Copy, Paste, SelectAll
+        Undo, Redo, Cut, Copy, Paste, SelectAll, RevealTopEdge
     ];
 
     #endregion

@@ -207,6 +207,12 @@ public sealed class SidebarChromeLabel {
     public static readonly SidebarChromeLabel DropMakesSplit = new(name: "dropMakesSplit", text: "Split");
     public static readonly SidebarChromeLabel DropJoinsSplit = new(name: "dropJoinsSplit", text: "Add to Split");
 
+    /// Where a tab dropped on the empty pinned tabs is pinned, in a bar and down
+    /// a side, as `BrowserPinnedTabsDropZone` says it.
+    public static readonly SidebarChromeLabel DropPinsInBar = new(name: "dropPinsInBar", text: "Drop here to pin");
+    public static readonly SidebarChromeLabel DropPinsInSide = new(name: "dropPinsInSide",
+        text: "Drop a tab here to pin it");
+
     /// Every label, in the order their wire tags count.
     public static IReadOnlyList<SidebarChromeLabel> All { get; } = [
         SavedTabsLabel, CollapsesSavedTabs, ExpandsSavedTabs, PrivateSpace, SpaceActions, HideSidebar, DockSidebar,
@@ -219,7 +225,7 @@ public sealed class SidebarChromeLabel {
         SidebarWidgets, ChooseSidebarWidget, SidebarWidgetChoice,
         CloseNamedTab, UnloadNamedTab, DeleteNamedTab, FolderActions, GroupActions,
         CloseSidePanel, ExtensionSidePanel, ResizeSidePanel, SidePanelUnavailable, SidePanelNeedsMainWindow,
-        DropMakesFolder, DropMakesSplit, DropJoinsSplit
+        DropMakesFolder, DropMakesSplit, DropJoinsSplit, DropPinsInBar, DropPinsInSide
     ];
 
     #endregion

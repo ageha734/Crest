@@ -32,6 +32,24 @@ internal sealed class LookAndFeelSettingsPage() : SettingsPageDescription(Sectio
                 restoring: _ => new ChooseAddressBarPlacement(DeviceAppearance.Default.AddressBarPlacement))
         };
 
+    /// How the window lays out its chrome, which the layout's cards choose;
+    /// its Reset wears the layout a device starts with again.
+    private static readonly SettingsRowDescription LayoutCards =
+        new SurfaceRowDescription(SettingsItem.WindowLayout, SettingsSurface.WindowLayout) {
+            Reset = new SettingsRowReset(isDefault: context => context.WearsStartingLayout,
+                restoring: context => new ApplyLayoutPreset(LayoutPreset.Sidebar, context.Layout.Revision))
+        };
+
+    /// Whether the title bar hides until something brings it out. It is part
+    /// of the layout, and stays through a change to another.
+    private static readonly SettingsRowDescription TitleBarHides =
+        new SwitchRowDescription(SettingsItem.HidesTitleBar, isOn: context => context.Layout.Region(LayoutEdge.Top).AutoHides,
+            setting: (_, hides) => new SetTitleBarHides(hides), offered: context => context.Platform.ChoosesLayoutInSettings,
+            enabled: context => !context.Layout.IsReadOnly) {
+            Reset = new SettingsRowReset(isDefault: context => !context.Layout.Region(LayoutEdge.Top).AutoHides,
+                restoring: _ => new SetTitleBarHides(Hides: false))
+        };
+
     /// How the Space switcher shows Spaces, which the Space icons' cards
     /// choose; its Reset leaves the choice unmade again, as the Mac's does.
     private static readonly SettingsRowDescription SpaceIconCards =
@@ -61,14 +79,18 @@ internal sealed class LookAndFeelSettingsPage() : SettingsPageDescription(Sectio
             new SurfaceRowDescription(SettingsItem.LookAndFeelPreview, SettingsSurface.LookAndFeelPreview)
         ]),
         // The layout editor holds where the address field and the sidebar
-        // stand, and how the Space Switcher looks, where it has one.
-        new(SettingsSection.AddressBar, [AddressBarCards], offered: context => !context.Platform.SupportsLayoutEditor,
-            offersReset: true),
+        // stand, and how the Space Switcher looks, where it has one. Settings
+        // offers the starting layouts beside it where there is no menu bar.
+        new(SettingsSection.Layout, [LayoutCards],
+            offered: context => context.Platform.ChoosesLayoutInSettings && !context.Layout.IsReadOnly, offersReset: true),
+        new(SettingsSection.AddressBar, [AddressBarCards],
+            offered: context => !context.Platform.SupportsLayoutEditor, offersReset: true),
         new(SettingsSection.SpaceIcons, [SpaceIconCards], offered: context => !context.Platform.SupportsLayoutEditor,
             offersReset: true),
         new(SettingsSection.Window, [
             Switch(SettingsItem.SidebarOnRight, AppearanceSwitch.SidebarOnRight,
                 offered: context => !context.Platform.SupportsLayoutEditor),
+            TitleBarHides,
             AccentRow,
             Segments(SettingsItem.AppearanceMode, AppearanceMode.All, appearance => appearance.Mode,
                 mode => new SettingsAppearanceModeText(mode), mode => new ChooseAppearanceMode(mode),

@@ -7,8 +7,10 @@ namespace CrestCore.Contracts;
 /// One edge of the window and what it holds. A side's `Extent` is its width
 /// in points, zero when closed; a bar's is its row count, which its rows
 /// match. `AutoHides` keeps the edge out of the way until the pointer reaches
-/// it or a command shows it. `HidesWithSidebar` takes the edge out of the way
-/// with the sidebar too, while the sidebar is hidden.
+/// it or a command shows it; on a closed top edge it says so of the band that
+/// keeps room for the window's own buttons, where the platform has one.
+/// `HidesWithSidebar` takes the edge out of the way with the sidebar too, while
+/// the sidebar is hidden.
 public sealed record LayoutRegion(LayoutEdge Edge, double Extent, bool AutoHides, IReadOnlyList<LayoutItem> Items,
     bool HidesWithSidebar = false) {
     #region Static Variables

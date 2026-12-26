@@ -5,6 +5,7 @@
     import { CommandTooltip } from "../../keys/CommandTooltip.svelte";
     import type { Session } from "../../Session";
     import type { SidebarPageOwner } from "./SidebarPageOwner";
+    import type { SidebarWindowDrag } from "./SidebarWindowDrag";
 
     interface SidebarSpacePageProps {
         readonly session: Session;
@@ -23,13 +24,23 @@
         readonly scrollPositions: Map<string, number>;
         /** The prefix of the outline's branch ids, unique to the sidebar or card. */
         readonly outlineId: string;
+        /** Moves the window from the list's empty room; the Space manager's cards have none. */
+        readonly windowDrag?: SidebarWindowDrag;
     }
 </script>
 
 <script lang="ts">
-    import { BrowserCommand, MenuLabel, type SidebarList, TabPlacement } from "@crest/contracts";
+    import {
+        BrowserCommand,
+        LayoutForm,
+        type LayoutPiece,
+        MenuLabel,
+        type SidebarList,
+        TabPlacement,
+    } from "@crest/contracts";
 
     import { BrandColorStyle } from "../../appearance/BrandColorStyle";
+    import { Portal } from "../../Portal";
     import { SpaceIdentityIcon } from "../../spaces/SpaceIdentity";
     import SymbolIcon from "../../SymbolIcon.svelte";
     import LibraryPane from "../../utilities/Library/LibraryPane.svelte";
@@ -37,6 +48,7 @@
     import ChromeButton from "../ChromeButton.svelte";
     import { ChromeButtonPress } from "../ChromeButtonPress";
     import { PinnedExtensionStrip } from "../ExtensionActions";
+    import LayoutSideLinesView from "../Layout/LayoutSideLinesView.svelte";
     import { PreviewState } from "../PreviewState.svelte";
     import { RovingFocus } from "../RovingFocus";
     import SidebarScrollAffordance from "../SidebarScrollAffordance.svelte";
@@ -44,11 +56,13 @@
     import SplitGroupHeader from "../SplitGroupHeader.svelte";
     import CurrentTabsDivider from "./CurrentTabsDivider.svelte";
     import FolderRow from "./FolderRow.svelte";
+    import PinDropPlace from "./PinDropPlace.svelte";
     import PinnedGrid from "./PinnedGrid.svelte";
     import PinnedTileFace from "./PinnedTileFace.svelte";
     import { SidebarItem } from "./SidebarItem";
     import { SidebarPageView } from "./SidebarPageView";
     import { SidebarRowMotion } from "./SidebarRowMotion.svelte";
+    import { SidebarSpaceParts } from "./SidebarSpaceParts";
     import TabDropParts from "./TabDropParts.svelte";
     import TabRow from "./TabRow.svelte";
 
@@ -57,9 +71,22 @@
      * its pins, its header and its tabs, for the window's sidebar or for a
      * card of the Space manager, which draws the same page for its Space.
      */
-    let { session, host, space, live, pagesByTab, page, downloads, scrollPositions, outlineId }: SidebarSpacePageProps =
-        $props();
+    let {
+        session,
+        host,
+        space,
+        live,
+        pagesByTab,
+        page,
+        downloads,
+        scrollPositions,
+        outlineId,
+        windowDrag,
+    }: SidebarSpacePageProps = $props();
 
+    const layout = $derived(host.layout);
+    /** Whether the tabs stand without the Space's title over them. */
+    const hidesTitle = $derived(layout?.pieces.layout.described?.showsSpaceTitle === false);
     const view = $derived(host.pageView(space, live));
     /** Whether the window's keys act on this Space, and not on another it shows. */
     const keysActHere = $derived(
@@ -225,80 +252,87 @@
         </div>
     </section>
 {/snippet}
-{#snippet content()}
+{#snippet pinnedExtensions()}
     <div class="sidebar-pinned-band">
-        {#if host.showsExtensions}
-            <PinnedExtensionStrip
-                {session}
-                menus={host.menus.presenter}
-                {space}
-                pageId={page?.id ?? null}
-                pageKey={host.extensionPageKey}
-                live={view.live}
-            />
-        {/if}
-        {#if view.showsPins}
-            <PinnedGrid
-                appearance={session.appearance}
-                className="pinned-grid"
-                count={view.pinSlotCount}
-                data-list-section={TabPlacement.pinned.name}
-                data-list-folder=""
-            >
-                {#each view.pinnedTabs as tab (tab.id)}
-                    {#if view.gapAt(TabPlacement.pinned, null, tab.id)}
-                        <div
-                            class="pin-gap"
-                            aria-hidden="true"
-                            {@attach (element) => host.input.drag.measurePinGap(element)}
-                        ></div>
-                    {/if}
-                    {@const pageId = pagesByTab.get(tab.id) ?? null}
-                    {@const loaded = view.isTabLoaded(tab.id)}
-                    <!-- The card says what the tile is, where the person keeps previews. -->
-                    <div
-                        role="option"
-                        tabindex="-1"
-                        class={`pinned-tile${tab.id === view.shownTabId ? " selected" : ""}${loaded ? "" : " unloaded"}${view.marked(SidebarItem.tab(tab.id)) ? " unit-selected" : ""}${view.shaken.has(tab.id) ? " shaken" : ""}${view.isLifted(tab.id) ? " lifted" : ""}`}
-                        data-row={tab.id}
-                        data-motion-tab={tab.id}
-                        data-before-tab={tab.id}
-                        {@attach host.owner.elements.mount(SidebarItem.tab(tab.id))}
-                        aria-label={tab.displayTitle}
-                        aria-busy={host.tabLoading(pageId) || undefined}
-                        {...{ "aria-description": host.pinnedDescription(loaded, pageId) }}
-                        aria-current={tab.id === view.shownTabId ? "page" : undefined}
-                        aria-selected={view.announcedSelected(SidebarItem.tab(tab.id), tab.id === view.shownTabId)}
-                        onkeydown={(event) => host.pressPinnedKey(event)}
-                        onpointerdown={(event) => host.input.press(SidebarItem.tab(tab.id), event)}
-                        onclick={(event) => host.activateTab(tab.id, event)}
-                        ondblclick={(event) => host.returnToSavedLocation(tab.id, event)}
-                        onauxclick={(event) => host.pinnedAuxClick(tab, event)}
-                        oncontextmenu={(event) => host.tabContextMenu(tab.id, event)}
-                        {...PreviewState.shared.rowEvents(tab.id)}
-                        {@attach CommandTooltip.of(() => ({
-                            title: view.showsLocked ? undefined : host.tileTitle(tab),
-                        }))}
-                    >
-                        <PinnedTileFace {session} {tab} {pageId} />
-                    </div>
-                {/each}
-                {#if view.gapAt(TabPlacement.pinned, null, null)}
+        <PinnedExtensionStrip
+            {session}
+            menus={host.menus.presenter}
+            {space}
+            pageId={page?.id ?? null}
+            pageKey={host.extensionPageKey}
+            live={view.live}
+        />
+    </div>
+{/snippet}
+{#snippet pinnedTabs(apart?: LayoutForm)}
+    {#if view.showsPins}
+        {@const takesFirst = apart && view.pinnedCount === 0}
+        <PinnedGrid
+            appearance={session.appearance}
+            className="pinned-grid"
+            count={view.pinSlotCount}
+            data-list-section={TabPlacement.pinned.name}
+            data-list-folder=""
+        >
+            {#each view.pinnedTabs as tab (tab.id)}
+                {#if view.gapAt(TabPlacement.pinned, null, tab.id)}
                     <div
                         class="pin-gap"
                         aria-hidden="true"
                         {@attach (element) => host.input.drag.measurePinGap(element)}
                     ></div>
                 {/if}
-            </PinnedGrid>
-        {/if}
-    </div>
-
+                {@const pageId = pagesByTab.get(tab.id) ?? null}
+                {@const loaded = view.isTabLoaded(tab.id)}
+                <!-- The card says what the tile is, where the person keeps previews. -->
+                <div
+                    role="option"
+                    tabindex="-1"
+                    class={`pinned-tile${tab.id === view.shownTabId ? " selected" : ""}${loaded ? "" : " unloaded"}${view.marked(SidebarItem.tab(tab.id)) ? " unit-selected" : ""}${view.shaken.has(tab.id) ? " shaken" : ""}${view.isLifted(tab.id) ? " lifted" : ""}`}
+                    data-row={tab.id}
+                    data-motion-tab={tab.id}
+                    data-before-tab={tab.id}
+                    {@attach host.owner.elements.mount(SidebarItem.tab(tab.id))}
+                    aria-label={tab.displayTitle}
+                    aria-busy={host.tabLoading(pageId) || undefined}
+                    {...{ "aria-description": host.pinnedDescription(loaded, pageId) }}
+                    aria-current={tab.id === view.shownTabId ? "page" : undefined}
+                    aria-selected={view.announcedSelected(SidebarItem.tab(tab.id), tab.id === view.shownTabId)}
+                    onkeydown={(event) => host.pressPinnedKey(event)}
+                    onpointerdown={(event) => host.input.press(SidebarItem.tab(tab.id), event)}
+                    onclick={(event) => host.activateTab(tab.id, event)}
+                    ondblclick={(event) => host.returnToSavedLocation(tab.id, event)}
+                    onauxclick={(event) => host.pinnedAuxClick(tab, event)}
+                    oncontextmenu={(event) => host.tabContextMenu(tab.id, event)}
+                    {...PreviewState.shared.rowEvents(tab.id)}
+                    {@attach CommandTooltip.of(() => ({
+                        title: view.showsLocked ? undefined : host.tileTitle(tab),
+                    }))}
+                >
+                    <PinnedTileFace {session} {tab} {pageId} />
+                </div>
+            {/each}
+            {#if takesFirst}
+                <PinDropPlace form={apart} />
+            {:else if view.gapAt(TabPlacement.pinned, null, null)}
+                <div
+                    class="pin-gap"
+                    aria-hidden="true"
+                    {@attach (element) => host.input.drag.measurePinGap(element)}
+                ></div>
+            {/if}
+        </PinnedGrid>
+    {/if}
+{/snippet}
+{#snippet pinnedBand()}
+    <div class="sidebar-pinned-band">{@render pinnedTabs()}</div>
+{/snippet}
+{#snippet tabList()}
     <!-- The practice names its saved tabs under a caption, where the window's sidebar has the Space's header. -->
     {#if host.captionsSavedTabs}
         <p class="practice-saved-caption">{host.savedCaption}</p>
-    {:else}
-        <div class={`space-header${view.showsPins ? "" : " without-pins"}`}>
+    {:else if !hidesTitle}
+        <div class={["space-header", !view.showsPins && "without-pins"]}>
             <button
                 class="space-header-title"
                 onclick={() => host.toggleSavedTabs(space)}
@@ -348,6 +382,11 @@
             {@attach SidebarScrollAffordanceModel.remember(scrollPositions, space.id)}
             oncontextmenu={(event) => host.backgroundContextMenu(event)}
             ondblclick={(event) => host.doubleClickBackground(event)}
+            onpointerdown={(event) => windowDrag?.begin(event, live)}
+            onpointermove={(event) => windowDrag?.move(event)}
+            onpointerup={(event) => windowDrag?.end(event)}
+            onpointercancel={(event) => windowDrag?.end(event)}
+            onlostpointercapture={(event) => windowDrag?.end(event)}
         >
             <!-- The current tabs always stand under the divider, the New Tab row at their top, as on the Mac. -->
             {#each view.visibleRootLists as list (`${list.section.name}-${list.folderId ?? "root"}`)}
@@ -361,6 +400,31 @@
             <SidebarScrollAffordance dragging={!!view.lift} />
         {/if}
     </div>
+{/snippet}
+{#snippet ownPiece(piece: LayoutPiece)}
+    {@const sizing = layout?.pieces.sizing(piece, LayoutForm.column)}
+    <div
+        class={["space-piece", (sizing?.growsDown ?? piece.grows) && "grows-down"]}
+        data-layout-piece={piece.kind.name}
+        style:--piece-weight={piece.weight}
+        style:height={sizing?.unitsHeight ? `${sizing.unitsHeight}px` : null}
+    >
+        {@render SidebarSpaceParts.of(piece, {
+            pins: pinnedBand,
+            extensions: pinnedExtensions,
+            tabs: tabList,
+        })?.()}
+    </div>
+{/snippet}
+{#snippet content()}
+    {#if !layout}
+        {@render pinnedBand()}
+        {@render tabList()}
+    {:else if layout.side}
+        <LayoutSideLinesView items={layout.side.parts.body} side={layout.side} pieces={layout.pieces} own={ownPiece} />
+    {:else}
+        {@render tabList()}
+    {/if}
 
     {#if live}
         <!-- The selection on its way between the rows and tiles above, over their surfaces and under what they show. -->
@@ -391,10 +455,19 @@
                     {downloads}
                     menus={host.menus.presenter}
                     {live}
+                    showsSearch={host.libraryHeadsWithSearch}
                 />
             {/if}
         {/snippet}
     </LibrarySlide>
+    {#if live && layout?.pieces.pinsPlace}
+        <!-- Pinned tabs that stand apart from the page are still its own, to lift and pick with the rest. -->
+        {#key layout.pieces.pinsPlace}
+            <div class="pins-lodging" {@attach Portal.to(() => layout.pieces.pinsPlace?.element ?? null)}>
+                {@render pinnedTabs(layout.pieces.pinsPlace?.form)}
+            </div>
+        {/key}
+    {/if}
 {/if}
 
 <style>

@@ -687,7 +687,7 @@
 /* BrowserSidebarLibraryCornerLayer: laid over the whole sidebar, taking no
    part in moving the window and no pointer but its list's, the list under
    the pile and the badge over both. */
-.sidebar > .library-corner-layer {
+.library-corner-layer {
     position: absolute;
     inset: 0;
     z-index: 4;

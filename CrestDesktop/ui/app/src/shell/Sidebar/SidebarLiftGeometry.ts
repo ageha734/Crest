@@ -2,6 +2,8 @@ import type { LayoutFrame } from "@crest/contracts";
 import { motion } from "@crest/design";
 
 import { SpringAnimation } from "../../animation/SpringAnimation";
+import { SidebarLiftAxis } from "./SidebarLiftAxis";
+import { SidebarLiftReach } from "./SidebarLiftReach";
 
 /** Measures the drawn rows of the sidebar, and moves them aside for a lift. */
 export class SidebarLiftGeometry {
@@ -20,23 +22,22 @@ export class SidebarLiftGeometry {
      * Where the outermost moving rows are laid out, excluding scroll and the
      * translate that makes room for a lift.
      */
-    public static layoutOf(
-        page: Element | null | undefined,
-    ): Map<HTMLElement, { readonly left: number; readonly top: number }> {
-        const laid = new Map<HTMLElement, { left: number; top: number }>();
+    public static layoutOf(page: Element | null | undefined): Map<HTMLElement, DOMRect> {
+        const laid = new Map<HTMLElement, DOMRect>();
         for (const element of page?.querySelectorAll<HTMLElement>(SidebarLiftGeometry.movingRows) ?? []) {
             if (element.offsetParent === null || element.parentElement?.closest(SidebarLiftGeometry.movingRows))
                 continue;
-            laid.set(element, { left: element.offsetLeft, top: element.offsetTop });
+            laid.set(
+                element,
+                new DOMRect(element.offsetLeft, element.offsetTop, element.offsetWidth, element.offsetHeight),
+            );
         }
         return laid;
     }
 
     /** Where each outermost moving element of `page` is drawn now: its layout and its shift, as far as the shift has eased. */
-    public static drawnOf(
-        page: Element | null | undefined,
-    ): Map<HTMLElement, { readonly left: number; readonly top: number }> {
-        const drawn = new Map<HTMLElement, { left: number; top: number }>();
+    public static drawnOf(page: Element | null | undefined): Map<HTMLElement, DOMRect> {
+        const drawn = new Map<HTMLElement, DOMRect>();
         for (const element of SidebarLiftGeometry.layoutOf(page).keys())
             drawn.set(element, element.getBoundingClientRect());
         return drawn;
@@ -44,14 +45,15 @@ export class SidebarLiftGeometry {
 
     /** The drawn row, including a pinned tile or an unwrapped member of a split. */
     public static landedRow(page: Element | null, rowId: string): HTMLElement | null {
-        const row = page?.querySelector<HTMLElement>(`[data-motion-tab="${rowId}"], [data-folder="${rowId}"]`);
+        const drawn = `[data-motion-tab="${rowId}"], [data-folder="${rowId}"]`;
+        const parts = page ? SidebarLiftReach.partsOf(page) : [];
+        const row = parts.flatMap((part) => part.querySelector<HTMLElement>(drawn) ?? [])[0];
         return row?.offsetParent ? row : null;
     }
 
     /** How far `element` is drawn from its layout now by its translate, eased as far as it has. */
     private static easedShift(element: Element): number {
-        const translate = getComputedStyle(element).translate;
-        return Number.parseFloat(translate.split(" ")[1] ?? "0") || 0;
+        return SidebarLiftAxis.of(element).distance(getComputedStyle(element).translate);
     }
 
     /** How far `element`, or the row it is in, is drawn from where it rests, as far as its shift has eased. */
@@ -74,30 +76,32 @@ export class SidebarLiftGeometry {
     public static resting(element: Element): DOMRect {
         const box = element.getBoundingClientRect();
         const shift = SidebarLiftGeometry.shiftOf(element);
-        return shift ? new DOMRect(box.x, box.y - shift, box.width, box.height) : box;
+        return shift ? SidebarLiftAxis.of(element).back(box, shift) : box;
     }
 
-    /** Shifts `element` down by `room`, or back, on the drag-source spring. */
+    /** Shifts `element` along its list by `room`, or back, on the drag-source spring. */
     public static shift(element: HTMLElement, room: number): void {
-        const value = room ? `0px ${room}px` : "";
+        const axis = SidebarLiftAxis.of(element);
+        const value = room ? axis.translate(room) : "";
         if (element.style.translate === value) return;
         const spring = SidebarLiftGeometry.gaps.get(element) ?? new SpringAnimation(element);
         const from = spring.sample();
         const offset = SidebarLiftGeometry.easedShift(element);
         element.style.translate = value;
         SidebarLiftGeometry.gaps.set(element, spring);
-        spring.play(motion.dragSource, [offset], [room], ([y]) => ({ translate: `0px ${y}px` }), from?.velocity);
+        spring.play(motion.dragSource, [offset], [room], ([at]) => ({ translate: axis.translate(at) }), from?.velocity);
     }
 
     /** Makes room after the list reflows, picking up the gap's current velocity. */
-    public static reflow(element: HTMLElement, top: number, room: number): void {
+    public static reflow(element: HTMLElement, start: number, room: number): void {
+        const axis = SidebarLiftAxis.of(element);
         const spring = SidebarLiftGeometry.gaps.get(element) ?? new SpringAnimation(element);
         const from = spring.sample();
         spring.cancel();
-        element.style.translate = room ? `0px ${room}px` : "";
-        const offset = top - element.getBoundingClientRect().top + room;
+        element.style.translate = room ? axis.translate(room) : "";
+        const offset = start - axis.start(element.getBoundingClientRect()) + room;
         SidebarLiftGeometry.gaps.set(element, spring);
-        spring.play(motion.dragSource, [offset], [room], ([y]) => ({ translate: `0px ${y}px` }), from?.velocity);
+        spring.play(motion.dragSource, [offset], [room], ([at]) => ({ translate: axis.translate(at) }), from?.velocity);
     }
 
     /** The rows that belong directly to the drop list, through its accessible outline. */

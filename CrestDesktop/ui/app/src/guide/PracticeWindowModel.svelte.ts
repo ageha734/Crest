@@ -299,9 +299,6 @@ export class PracticeWindowModel {
         this.sidebar.answered();
     }
 
-    /** Practice sidebars stay docked and ignore dock toggles. */
-    public ignoreDockToggle(): void {}
-
     private shortcutPairText(left: BrowserCommand, right: BrowserCommand, template: string): string | null {
         this.session.coreVersion;
         const bindings = this.session.core.state.shortcuts?.bindings ?? [];

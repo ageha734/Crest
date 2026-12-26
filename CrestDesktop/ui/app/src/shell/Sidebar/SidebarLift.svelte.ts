@@ -4,7 +4,6 @@ import {
     AimCarry,
     CarriedFolder,
     CarriedTab,
-    CarryArrangement,
     type CarryRow,
     type CarryState,
     CarryTabsSection,
@@ -35,6 +34,7 @@ import { SpaceAccess } from "../../spaces/SpaceAccess";
 import { WindowNotices } from "../../WindowNotices";
 import { PointerHold } from "../PointerHold";
 import { SidebarLanding } from "./SidebarLanding";
+import { SidebarLiftAxis } from "./SidebarLiftAxis";
 import { SidebarLiftCopies } from "./SidebarLiftCopies";
 import { SidebarLiftGeometry } from "./SidebarLiftGeometry";
 import { SidebarLiftReach } from "./SidebarLiftReach";
@@ -408,6 +408,7 @@ export class SidebarLift implements PointerDragSource {
         const tab = space.tabs.find((row) => row.id === id);
         const placement = folder?.location ?? tab?.placement;
         if (!placement) return null;
+        const axis = SidebarLiftAxis.of(element);
         return {
             key: { kind, id },
             spaceId: space.id,
@@ -417,7 +418,7 @@ export class SidebarLift implements PointerDragSource {
             scrollRegionId: null,
             shown: false,
             holder: null,
-            arrangement: placement.isGrid ? CarryArrangement.grid : CarryArrangement.listDown,
+            arrangement: placement.isGrid ? axis.pins : axis.rows,
         };
     }
 
@@ -811,13 +812,14 @@ export class SidebarLift implements PointerDragSource {
                 const rows = SidebarLiftGeometry.rowsOf(list);
                 const anchor = rows.find((row) => row.dataset.row === gap.beforeRowId);
                 const last = rows.at(-1);
-                const top = anchor
-                    ? SidebarLiftGeometry.resting(anchor).top
+                const axis = SidebarLiftAxis.of(list);
+                const start = anchor
+                    ? axis.start(SidebarLiftGeometry.resting(anchor))
                     : last
-                      ? SidebarLiftGeometry.resting(last).bottom + 1
-                      : list.getBoundingClientRect().bottom;
+                      ? axis.end(SidebarLiftGeometry.resting(last)) + 1
+                      : axis.end(list.getBoundingClientRect());
                 for (const element of SidebarLiftGeometry.layoutOf(page).keys()) {
-                    if (SidebarLiftGeometry.resting(element).top >= top - 0.5) room.set(element, next.room);
+                    if (axis.start(SidebarLiftGeometry.resting(element)) >= start - 0.5) room.set(element, next.room);
                 }
             }
         }
@@ -829,10 +831,10 @@ export class SidebarLift implements PointerDragSource {
                 SidebarLiftGeometry.shift(element, 0);
                 continue;
             }
-            const top = before?.get(element)?.top;
+            const drawn = before?.get(element);
             const slot = room.get(element) ?? 0;
-            if (top === undefined) SidebarLiftGeometry.shift(element, slot);
-            else SidebarLiftGeometry.reflow(element, top, slot);
+            if (!drawn) SidebarLiftGeometry.shift(element, slot);
+            else SidebarLiftGeometry.reflow(element, SidebarLiftAxis.of(element).start(drawn), slot);
         }
         this.roomy = [...room.keys()];
     }

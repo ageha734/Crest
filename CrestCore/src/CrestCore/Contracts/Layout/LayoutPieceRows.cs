@@ -21,7 +21,7 @@ public sealed record LayoutPinsHeld(int Count, bool HoldsMoreLarger);
 /// How a setting of a piece shows and changes. Every change is what a person
 /// does by it, sent as it comes, in order: an edit of the layout the
 /// description was made of, or a choice of how Crest looks on this device.
-[ContractUnion]
+[ContractUnion(HasVisitor = true)]
 public abstract record LayoutPieceControl;
 
 /// A switch that is on or off, and what turning it the other way does.

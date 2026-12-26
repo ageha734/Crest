@@ -21,6 +21,7 @@ import { HostWindow } from "../shell/HostWindow";
 import { ShownPage } from "../shell/ShownPage";
 import type { WindowCommands } from "../shell/WindowCommands";
 import type { WindowContents } from "../shell/WindowContents.svelte";
+import { SpaceAccess } from "../spaces/SpaceAccess";
 import { SpacePager } from "../spaces/SpacePager";
 import type { WindowClipboard } from "../WindowClipboard";
 import { type PaletteHost, PaletteInteraction } from "./PaletteInteraction.svelte";
@@ -84,6 +85,12 @@ export class WindowPalette implements PaletteHost {
         return this.windowCommands.pageFacts;
     }
 
+    /** Whether the shown Space is locked, whose address stays its own. */
+    private readonly isLocked = $derived.by(() => {
+        const { space } = this.contents;
+        return (this.session.coreVersion, !!space && SpaceAccess.shared.isLocked(this.session.core, space));
+    });
+
     // #endregion
 
     // #region Constructors
@@ -107,6 +114,7 @@ export class WindowPalette implements PaletteHost {
         this.opensNewTab = false;
         this.morph = new PaletteMorph(session.appearance);
         $effect(() => this.dismissWhenMoved());
+        $effect(() => this.dismissWhenLocked());
         $effect.pre(() => this.promoteStartPage());
     }
 
@@ -139,9 +147,10 @@ export class WindowPalette implements PaletteHost {
         this.open(true, "");
     }
 
-    /** Opens the palette on the given address or that of the shown tab. */
+    /** Opens the palette on the given address or that of the shown tab, or with nothing typed while the Space is locked. */
     public openLocation(address: string | null): void {
-        this.open(false, address ?? this.contents.tab?.url ?? this.contents.page?.live.url ?? "");
+        const shown = address ?? this.contents.tab?.url ?? this.contents.page?.live.url ?? "";
+        this.open(false, this.isLocked ? "" : shown);
     }
 
     private open(opensNewTab: boolean, text: string): void {
@@ -300,6 +309,14 @@ export class WindowPalette implements PaletteHost {
      */
     public openNatively(move: PaletteNativeOpenMove): Promise<boolean> {
         return this.window.openQuick(move.origin.spaceId, move.address);
+    }
+
+    /** A Space that locks puts away the palette open on its address. */
+    private dismissWhenLocked(): void {
+        const locked = this.isLocked;
+        untrack(() => {
+            if (locked && this.model && !this.opensNewTab) this.dismiss();
+        });
     }
 
     /** Another Space or tab puts the overlay away. */

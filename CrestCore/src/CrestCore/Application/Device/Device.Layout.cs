@@ -102,9 +102,9 @@ internal sealed partial class Device {
     internal void MirrorLayout(ChangeFeed changes, long expected) {
         lock (gate) {
             var shown = Editable(expected);
-            // Arranged by touch, it turns with the setting; see
+            // Where Settings can turn it, it turns with the setting; see
             // `FollowSettingsInLayout`.
-            var mirrored = shown.IsCustomized && !Platform.ArrangesByTouch ? Revised(shown.Mirrored(), shown) : null;
+            var mirrored = shown.IsCustomized && !Platform.TurnsLayoutWithSettings ? Revised(shown.Mirrored(), shown) : null;
             layoutHistory.Record(Standing(shown, Look));
             if (mirrored is not null) KeepLayout(changes, mirrored);
             ReviseAppearance(changes, appearance => appearance with { SidebarOnRight = !appearance.SidebarOnRight });
@@ -162,6 +162,25 @@ internal sealed partial class Device {
         }
     }
 
+    /// Has the window's title bar hide until something brings it out, or
+    /// stay, as an edit of the layout: its top edge hides.
+    internal void HideTitleBar(ChangeFeed changes, bool hides) {
+        lock (gate) {
+            var shown = ShownLayout();
+            if (shown.Region(LayoutEdge.Top).AutoHides == hides) return;
+            Revise(changes, shown.Revising(LayoutEdge.Top, top => top with { AutoHides = hides }), Editable(shown.Revision));
+        }
+    }
+
+    /// Returns the layout to the default with the settings it is picked
+    /// among, where Settings holds it and this build may change it.
+    internal void ResetLayoutWithSettings(ChangeFeed changes) {
+        lock (gate) {
+            var shown = ShownLayout();
+            if (Platform.ChoosesLayoutInSettings && !shown.IsReadOnly) ResetLayout(changes, shown.Revision);
+        }
+    }
+
     /// Whether the layout is any but the default.
     private bool CanResetLayout => ShownLayout().IsCustomized
         || (!Platform.ArrangesByTouch && appearance.AddressBarPlacement != AddressBarPlacement.Sidebar);
@@ -169,12 +188,12 @@ internal sealed partial class Device {
     /// Whether the layout windows show changed as the settings changed from
     /// `before`: when the person has not customized theirs and today's
     /// settings describe another one, which takes a new revision, so an edit
-    /// begun on the old one is refused as outdated. Arranged by touch, where
-    /// Settings can put the sidebar on the other side, the person's own turns
+    /// begun on the old one is refused as outdated. Where Settings
+    /// can put the sidebar on the other side, the person's own turns
     /// round with it, and so do the changes made to it. The caller holds the
     /// device lock and saves the device.
     private bool FollowSettingsInLayout(DeviceAppearance before) {
-        var turnsRound = Platform.ArrangesByTouch && before.SidebarOnRight != appearance.SidebarOnRight;
+        var turnsRound = Platform.TurnsLayoutWithSettings && before.SidebarOnRight != appearance.SidebarOnRight;
         if (turnsRound) layoutHistory.TurnRound();
         if (keptLayout is { IsCustomized: true, IsReadOnly: false } customized) {
             if (!turnsRound) return false;
@@ -368,7 +387,7 @@ internal sealed partial class Device {
     /// own layout as it stood, or none where it followed them. The caller holds
     /// the device lock.
     private void Restore(ChangeFeed changes, DeviceLayoutHistory.Step step) {
-        if (Platform.ArrangesByTouch) KeepSidebar(changes, step.SidebarOnRight);
+        if (Platform.TurnsLayoutWithSettings) KeepSidebar(changes, step.SidebarOnRight);
         ReviseAppearance(changes, appearance => Platform.ArrangesByTouch
             ? step.Look?.TakenBack(Look).On(appearance, Platform) ?? appearance
             : appearance with { SidebarOnRight = step.SidebarOnRight, AddressBarPlacement = step.AddressBarPlacement });

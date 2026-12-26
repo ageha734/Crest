@@ -8,7 +8,7 @@ export class SidebarLiftReach {
     // #region Static Variables
 
     /** The window's sidebar: the shown Space's page, its Space tiles and the page row's cards. */
-    public static readonly sidebar = new SidebarLiftReach(".sidebar", true, false, true);
+    public static readonly sidebar = new SidebarLiftReach(".sidebar:not(.pins-place)", true, false, true);
 
     /** The Space manager's board: every presented Space's card, and no cards on show to join. */
     public static readonly board = new SidebarLiftReach(".space-board-cards", false, true, false);
@@ -62,6 +62,13 @@ export class SidebarLiftReach {
         return practice
             ? practice.querySelector(".page-columns")
             : document.querySelector(".space-content-page.live .page-columns");
+    }
+
+    /** `page` and, where the window's layout stands its pinned tabs apart from it, what holds them. */
+    public static partsOf(page: Element): readonly Element[] {
+        const spaceId = SidebarLiftReach.spaceOf(page);
+        const pins = spaceId && page.ownerDocument.querySelector(`.pins-place[data-pins-of="${spaceId}"]`);
+        return pins ? [page, pins] : [page];
     }
 
     /** The Space whose page holds `element`, or null outside a page tagged with its Space. */

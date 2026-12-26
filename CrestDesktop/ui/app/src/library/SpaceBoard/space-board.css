@@ -278,6 +278,6 @@
 }
 
 .browser-window.space-board-covered > :not(.space-board, .title-bar, .fullscreen-disclosure),
-.browser-window.space-board-covered > .title-bar > :not(.window-controls) {
+.browser-window.space-board-covered > .title-bar > :not(.title-bar-controls) {
     opacity: 0 !important;
 }

@@ -17,6 +17,7 @@ import { PreviewState } from "./PreviewState.svelte";
 import { SidebarFlight, type SidebarPose } from "./SidebarFlight";
 import { SidebarMorphStep } from "./SidebarMorphStep";
 import { SidebarPresentation } from "./SidebarPresentation";
+import { SidebarResizeModel } from "./SidebarResizeModel.svelte";
 import type { WindowChromeLayout } from "./WindowChromeLayout.svelte";
 
 // #region Types
@@ -60,7 +61,8 @@ interface SidebarMorph {
 export class SidebarSlotModel {
     // #region Static Variables
 
-    private static readonly edgeSlack = 24;
+    /** How far past the ends of an edge a pointer that left the window through it still counts as at it. */
+    public static readonly edgeSlack = 24;
     private static readonly still: SidebarPose = { x: 0, y: 0, dressing: 0, shadow: 0 };
 
     /** How far the floating card is inset from the window's edge. */
@@ -133,6 +135,11 @@ export class SidebarSlotModel {
         return this.props.layout.sidebar.isFloating;
     }
 
+    /** Whether the sidebar is docked, or on its way there. */
+    public get docks(): boolean {
+        return this.running?.step.docks ?? this.props.layout.sidebar.isDocked;
+    }
+
     private get gestureHoldsSidebar(): boolean {
         return PointerHold.shared.isHeld || PointerHold.sidebarDrop.isHeld;
     }
@@ -149,9 +156,11 @@ export class SidebarSlotModel {
         );
     }
 
-    /** The resize handle's center in the window. */
-    public get resizeCenter(): string {
-        return this.props.layout.sidebar.resizeCenter(this.props.layout.sidebarWidth, SidebarSlotModel.cardInset);
+    /** Where the resize handle starts in the window. */
+    public get resizeEdge(): string {
+        const { sidebar, sidebarWidth } = this.props.layout;
+        const center = sidebar.resizeCenter(sidebarWidth, SidebarSlotModel.cardInset);
+        return `calc(${center} - ${SidebarResizeModel.hitWidth / 2}px)`;
     }
 
     /** The width over which the pointer holds the card. */
@@ -178,6 +187,11 @@ export class SidebarSlotModel {
         this.input = input;
         this.previousRevealWidth = untrack(() => this.props.appearance.current.sidebarRevealWidth);
         $effect(() => () => {
+            // A layout without a sidebar takes the slot away, and the dock it was on its way to stands.
+            if (this.running?.step.docks) {
+                this.props.layout.showSidebar(SidebarPresentation.docked);
+                this.props.layout.reserveSidebar(true);
+            }
             this.stop();
             clearTimeout(this.reveal);
             clearTimeout(this.spaceHold);
@@ -226,8 +240,12 @@ export class SidebarSlotModel {
                 document.addEventListener("pointerup", released, true);
                 document.addEventListener("focusout", leftSlotFocus, true);
                 root.addEventListener("mouseleave", leftWindow);
+                let isMoving = transport?.frame.inMoveSizeLoop ?? false;
                 const lostFocus = (): void => {
-                    if (this.isActive()) return;
+                    const wasMoving = isMoving;
+                    isMoving = transport?.frame.inMoveSizeLoop ?? false;
+                    // The window's move keeps the pointer from the card, so its end asks again.
+                    if (this.isActive() && !(wasMoving && !isMoving)) return;
                     this.outside = false;
                     this.retreat();
                 };
@@ -494,8 +512,7 @@ export class SidebarSlotModel {
         clearTimeout(this.spaceHold);
         this.reveal = undefined;
         this.spaceHold = undefined;
-        const docks = this.running?.step.docks ?? this.props.layout.sidebar.isDocked;
-        if (docks) this.hide();
+        if (this.docks) this.hide();
         else this.dock();
     }
 

@@ -4,6 +4,7 @@ import {
     DesignBrandPalette,
     DesignLayout,
     type DeviceAppearance,
+    LayoutPieceRole,
     type SpacePaint,
     type SpaceState,
 } from "@crest/contracts";
@@ -11,6 +12,7 @@ import { DesignColor } from "@crest/design";
 
 import { BrandColorStyle } from "../appearance/BrandColorStyle";
 import type { Session } from "../Session";
+import { LayoutItems } from "../shell/Layout/LayoutItems";
 import { SidebarTreatments } from "../shell/SidebarTreatments";
 
 // #region Types
@@ -125,7 +127,7 @@ export class LookAndFeelPreview {
 
     /** The classes the preview's window wears: its Space's tone, its selection style and its treatments. */
     public get classes(): Record<string, boolean> {
-        const { tabs, sidebarOnRight, addressBarPlacement } = this.appearance;
+        const { tabs, sidebarOnRight } = this.appearance;
         return {
             "reads-light": this.session.paints.toneOf(this.space).readsLight,
             "reads-dark": !this.session.paints.toneOf(this.space).readsLight,
@@ -133,7 +135,7 @@ export class LookAndFeelPreview {
             "tint-selected-pins": tabs.tintsSelectedPins,
             "dim-unloaded": tabs.dimsUnloadedTabs,
             "sidebar-right": sidebarOnRight,
-            "top-address": addressBarPlacement.showsBarInPageCards,
+            "top-address": !this.addressInSidebar,
             ...this.treatments.classes,
         };
     }
@@ -146,7 +148,10 @@ export class LookAndFeelPreview {
 
     /** Whether the address field stands in the sidebar rather than over the page. */
     public get addressInSidebar(): boolean {
-        return !this.appearance.addressBarPlacement.showsBarInPageCards;
+        const regions = this.session.state.deviceLayout?.regions ?? [];
+        return !regions.some(
+            (region) => !region.edge.isSide && LayoutItems.fill(region.items, LayoutPieceRole.addressField),
+        );
     }
 
     /** The sample path where the address display shows one. */

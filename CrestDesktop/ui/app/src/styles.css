@@ -157,13 +157,9 @@ button {
     --sidebar-retreat-right: 0px;
 }
 
-.browser-window.main-chrome.top-address {
-    --sidebar-card-top: 52px;
-}
-
 /* The title bar is the interface's: the window's banner around the sidebar
    and the page card moves the window, as the Mac's window background does,
-   and so does the empty stretch of the sidebar's toolbar. */
+   and so does the room between a row's pieces. */
 .browser-window {
     -webkit-app-region: drag;
 }
@@ -173,12 +169,11 @@ button {
     -webkit-app-region: no-drag;
 }
 
-.sidebar > .sidebar-toolbar {
+.sidebar > .sidebar-title-row,
+.sidebar > .sidebar-title-room,
+.sidebar > .side-room,
+.sidebar > .layout-row {
     -webkit-app-region: drag;
-}
-
-.sidebar-toolbar button {
-    -webkit-app-region: no-drag;
 }
 
 /* Chromium adds each box's drag area in document order, later boxes over
@@ -259,6 +254,7 @@ button {
 .space-page.reads-light,
 .space-content-page.reads-light,
 .look-preview-window.reads-light,
+.layout-picture.reads-light,
 .space-board-card.reads-light {
     /* The Mac's primary colour over the Space's look: white text, or black. */
     --primary-rgb: 255 255 255;
@@ -284,6 +280,7 @@ button {
 .space-page.reads-dark,
 .space-content-page.reads-dark,
 .look-preview-window.reads-dark,
+.layout-picture.reads-dark,
 .space-board-card.reads-dark {
     --primary-rgb: 0 0 0;
     --fg: rgb(var(--crest-text-display-light) / 0.94);
@@ -419,10 +416,6 @@ button {
     pointer-events: none;
 }
 
-.browser-window:not(.with-title-bar) > .space-content {
-    margin-top: calc(-1 * var(--window-inset));
-}
-
 .space-content.moving {
     overflow: hidden;
 }
@@ -437,82 +430,12 @@ button {
     -webkit-app-region: initial;
 }
 
-.browser-window:not(.with-title-bar) .space-content-page {
-    padding-top: var(--window-inset);
-}
-
-/* The address bar sits above the page even while the sidebar is tucked away. */
-.page-address-toolbar {
-    position: absolute;
-    inset: 0 var(--window-inset) auto;
-    height: 52px;
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding-inline: 8px;
-    color: var(--fg);
-}
-
-.page-address-toolbar > button,
 .page-address-host {
     pointer-events: auto;
-    -webkit-app-region: no-drag;
-}
-
-.page-address-host {
     min-width: 0;
     flex: 1 1 130px;
     margin-inline-start: 4px;
-}
-
-.page-address-host.accessories-only {
-    flex: none;
-}
-
-.page-address-toolbar[inert] {
-    filter: blur(6px);
-}
-
-.page-columns:has(> .page-column > .split-address-toolbar) {
-    --split-address-toolbar-height: 48px;
-}
-
-.page-column:has(> .split-address-toolbar) {
-    grid-template-rows: var(--split-address-toolbar-height) minmax(0, 1fr);
-    container-type: inline-size;
-}
-
-.split-address-toolbar {
-    position: relative;
-    inset: auto;
-    height: var(--split-address-toolbar-height);
-    min-width: 0;
-}
-
-/* Reload sits directly in the navigation toolbar, outside the history buttons' no-drag wrappers. */
-.split-address-toolbar .navigation-toolbar > .navigation-button {
     -webkit-app-region: no-drag;
-}
-
-.page-column:not(.focused) > .split-address-toolbar {
-    opacity: 0.5;
-}
-@container (max-width: 310px) {
-    .split-address-toolbar .page-bar-dock {
-        display: none;
-    }
-
-    .split-address-toolbar:has(> .developer-toolbar) {
-        gap: var(--crest-space-extraExtraSmall);
-        padding-inline: var(--crest-space-extraSmall);
-    }
-
-    /* In a narrow developer pane, Site Controls still provides the connection
-       details and the developer overflow still offers Copy Link. */
-    .split-address-toolbar .accessories-only .address-swap-slot:has(.address-security, .address-copy-url) {
-        display: none;
-    }
 }
 
 /* The cards a window shows for a Space, side by side: a Split View's
@@ -894,15 +817,6 @@ button {
     pointer-events: none;
 }
 
-.browser-window:not(.with-title-bar) .space-content-overlay {
-    padding-top: var(--overlay-frame);
-}
-
-.browser-window.window-address:not(.with-title-bar) .space-content-page:not(:has(.page-columns.several)),
-.browser-window.window-address:not(.with-title-bar) .space-content-overlay {
-    padding-top: 52px;
-}
-
 /* A Peek, as the Mac's pointer arrangement draws it: the page area dimmed,
    and over it, 24 in, the action bar above the card. */
 .peek-layer {
@@ -1238,21 +1152,33 @@ button {
 
 /* The sidebar's edge beside the page resizes it, as the Mac's handle: a clear
    grip that shows a thin bar while it moves. It rides above a floating card. */
-.sidebar-resize-handle {
+.sidebar-resize-handle,
+.sidebar-resize-region {
     left: var(--handle-edge);
     position: absolute;
-    z-index: 3;
     top: var(--title-bar-height, var(--window-inset));
     bottom: var(--window-inset);
+    -webkit-app-region: no-drag;
+}
+
+/* The grip's region, which only says it takes the pointer, as a floating card's does. */
+.sidebar-resize-region {
+    pointer-events: none;
+}
+
+.sidebar-resize-handle {
+    z-index: 3;
     display: grid;
     place-items: center;
     cursor: col-resize;
     outline: none;
-    -webkit-app-region: no-drag;
 }
 
 .sidebar-resize-handle.floating {
     z-index: 5;
+}
+
+:is(.sidebar-resize-handle, .sidebar-resize-region).floating {
     top: var(--sidebar-card-top);
     bottom: var(--sidebar-card-inset);
 }
@@ -1353,7 +1279,7 @@ button {
     left: auto;
     right: 0;
 }
-.sidebar-right .sidebar-resize-handle {
+.sidebar-right :is(.sidebar-resize-handle, .sidebar-resize-region) {
     left: auto;
     right: var(--handle-edge);
 }
@@ -1370,43 +1296,14 @@ button {
     color: var(--fg);
 }
 
-.sidebar-slot.docked:has(.sidebar-toolbar) > .sidebar {
-    padding-top: 0;
-}
-
-.sidebar-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 2px;
-    height: 34px;
-}
-
-.window-drag {
-    flex: 1;
-    height: 100%;
-}
-
 /* Crest's own window on Windows: a title bar across the top, which moves the
    window, holds the page's navigation over the sidebar, and ends in the
    window's buttons, flush with the top right corner. */
 .browser-window.with-title-bar {
     --title-bar-height: 40px;
-    grid-template-rows: var(--title-bar-height) minmax(0, 1fr);
+    grid-template-rows: var(--page-top, var(--title-bar-height)) minmax(0, 1fr);
     row-gap: 0;
     padding-top: 0;
-}
-
-.browser-window.main-chrome.with-title-bar {
-    --title-bar-height: 48px;
-}
-
-.browser-window.main-chrome.with-title-bar.window-address {
-    --title-bar-height: 52px;
-}
-
-.main-chrome .title-bar {
-    position: relative;
 }
 
 .title-bar {
@@ -1418,51 +1315,6 @@ button {
     margin-inline-end: calc(-1 * var(--window-inset));
     color: var(--fg);
     -webkit-app-region: drag;
-}
-
-/* A sidebar docked on the right takes the window's right inset away, so the
-   title bar already reaches the corner. */
-.browser-window.sidebar-right.sidebar-reserved .title-bar {
-    margin-inline-end: 0;
-}
-
-.main-chrome:not(.sidebar-reserved) .title-bar,
-.main-chrome.sidebar-right .title-bar {
-    margin-inline-start: calc(-1 * var(--window-inset));
-}
-
-.main-chrome .title-bar-navigation {
-    width: calc(var(--sidebar-width) - var(--crest-space-small) - 28px);
-}
-
-.main-chrome.sidebar-right .title-bar-navigation {
-    order: 1;
-    width: auto;
-}
-
-.main-chrome .title-bar-leading {
-    margin-inline-end: 0;
-}
-
-.main-chrome .title-bar-leading,
-.title-bar-navigation-buttons {
-    position: relative;
-    z-index: 5;
-}
-
-.title-bar-navigation-buttons {
-    display: flex;
-    align-items: center;
-    gap: inherit;
-}
-
-.title-bar .window-controls {
-    order: 2;
-}
-
-.title-bar .window-address-toolbar {
-    inset-inline: calc(28px + var(--crest-space-small)) calc(3 * 46px);
-    z-index: 5;
 }
 
 .title-bar button {
@@ -1540,7 +1392,8 @@ button {
         color 100ms ease-in-out;
 }
 
-.window-control:hover {
+:where(.window-controls:not(.maximize-hovered)) > .window-control:hover,
+.window-controls.maximize-hovered > .window-control.maximize {
     background: var(--surface);
 }
 
@@ -1548,7 +1401,7 @@ button {
     background: var(--surface-selected);
 }
 
-.window-control.close:hover {
+:where(.window-controls:not(.maximize-hovered)) > .window-control.close:hover {
     background: rgb(196 43 28);
     color: rgb(255 255 255);
 }
@@ -2316,7 +2169,7 @@ button.settings-icon-button:hover {
     color: var(--fg);
 }
 
-:is(.sidebar, .look-preview-window) {
+:is(.sidebar, .library-panel, .look-preview-window) {
     --sidebar-row-height: max(
         var(--crest-sidebar-row-minimum),
         calc(var(--crest-layout-sidebar-row-height) * var(--tab-scale, 1))
@@ -4039,7 +3892,7 @@ button.site-control-row:disabled {
 .notices {
     position: absolute;
     /* Keep the capsule below a split's address bars, where it cannot cover their controls. */
-    top: calc(var(--split-address-toolbar-height, 0px) + var(--crest-layout-feedback-inset));
+    top: var(--crest-layout-feedback-inset);
     inset-inline: var(--crest-layout-feedback-inset);
     display: grid;
     justify-items: end;

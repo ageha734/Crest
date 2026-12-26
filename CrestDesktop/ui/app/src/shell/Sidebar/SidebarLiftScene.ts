@@ -19,8 +19,9 @@ import {
 
 import type { WindowAppearance } from "../../appearance/WindowAppearance.svelte";
 import { SidebarLayout } from "../SidebarLayout";
+import { SidebarLiftAxis } from "./SidebarLiftAxis";
 import { SidebarLiftGeometry } from "./SidebarLiftGeometry";
-import type { SidebarLiftReach } from "./SidebarLiftReach";
+import { SidebarLiftReach } from "./SidebarLiftReach";
 
 // #region Types
 
@@ -32,6 +33,13 @@ interface MeasuredPage {
     readonly page: HTMLElement;
     readonly list: HTMLElement | null;
     readonly grid: HTMLElement | null;
+    /** Names what shows the pinned tiles: the page, or the piece of the window's layout they stand in apart from it. */
+    readonly pinsId: string;
+    readonly pinsPlace: HTMLElement;
+    /** The way its list runs. */
+    readonly axis: SidebarLiftAxis;
+    /** The way its pinned tiles run. */
+    readonly pinsAxis: SidebarLiftAxis;
     /** The list's rows and zones, counted from the top of what it scrolls. */
     readonly rows: readonly CarryRow[];
     readonly zones: readonly CarryZone[];
@@ -113,32 +121,41 @@ export class SidebarLiftScene {
         const zones: CarryZone[] = [];
         const tiles: CarryRow[] = [];
         let grid: HTMLElement | null = null;
-        const across = page.getBoundingClientRect();
-        for (const element of page.querySelectorAll<HTMLElement>("[data-list-section]")) {
+        const axis = SidebarLiftAxis.of(page);
+        const sections = SidebarLiftReach.partsOf(page).flatMap((part) => [
+            ...part.querySelectorAll<HTMLElement>("[data-list-section]"),
+        ]);
+        for (const element of sections) {
             const placement = TabPlacement.named(element.dataset.listSection);
             if (!placement || element.offsetParent === null) continue;
             const section = CarryTabsSection({ placement, folderId: element.dataset.listFolder || null });
             const shared = { spaceId, section, parent: null, shown: true, holder: null };
             if (placement.isGrid) {
                 grid = element;
-                const from = SidebarLiftScene.origin(element);
+                const pinsAxis = SidebarLiftAxis.of(element);
+                const from = pinsAxis.origin(element);
                 for (const tile of SidebarLiftGeometry.rowsOf(element))
                     tiles.push({
                         ...shared,
                         key: { kind: SidebarRowKind.tab, id: tile.dataset.row ?? "" },
                         frame: SidebarLiftScene.frame(tile, from),
                         scrollRegionId: null,
-                        arrangement: CarryArrangement.grid,
+                        arrangement: pinsAxis.pins,
                     });
                 continue;
             }
-            const from = SidebarLiftScene.origin(list ?? page);
-            const row = { ...shared, scrollRegionId: list ? id : null, arrangement: CarryArrangement.listDown };
-            const zone = { ...SidebarLiftScene.anyZone, spaceId, scrollRegionId: row.scrollRegionId, viewportId: id };
+            const from = axis.origin(list ?? page);
+            const row = { ...shared, scrollRegionId: list ? id : null, arrangement: axis.rows };
+            const zone = {
+                ...SidebarLiftScene.anyZone,
+                spaceId,
+                scrollRegionId: row.scrollRegionId,
+                viewportId: id,
+                arrangement: axis.rows,
+            };
             const own = SidebarLiftScene.frame(element, from);
-            const height = Math.max(own.height, SidebarLiftScene.anyZone.minimumHeight);
             // A list takes what is level with it anywhere across its page, however far in its rows stand.
-            const frame = { x: across.x - from.x, y: own.y, width: across.width, height };
+            const frame = axis.reach(own, SidebarLiftScene.frame(page, from), SidebarLiftScene.anyZone.minimumHeight);
             zones.push({ ...zone, target: CarrySectionZone({ list: section }), frame });
             const gap = SidebarLiftScene.gapOf(element);
             this.rowGap = gap;
@@ -148,7 +165,7 @@ export class SidebarLiftScene {
                 if (shown.dataset.folder && folder) {
                     // What a folder shows inside goes wherever its row does.
                     const key = { kind: SidebarRowKind.folder, id: rowId };
-                    rows.push({ ...row, key, frame: SidebarLiftScene.frame(folder, from, gap) });
+                    rows.push({ ...row, key, frame: axis.lengthened(SidebarLiftScene.frame(folder, from), gap) });
                     if (shown.matches('[data-collapsed="true"]')) {
                         const target = CarryFolderZone({ folderId: rowId });
                         zones.push({ ...zone, target, frame: SidebarLiftScene.frame(shown, from) });
@@ -157,7 +174,7 @@ export class SidebarLiftScene {
                 }
                 const isSplit = shown.matches(".split-card");
                 const key = { kind: isSplit ? SidebarRowKind.split : SidebarRowKind.tab, id: rowId };
-                rows.push({ ...row, key, frame: SidebarLiftScene.frame(shown, from, gap) });
+                rows.push({ ...row, key, frame: axis.lengthened(SidebarLiftScene.frame(shown, from), gap) });
                 if (!isSplit) continue;
                 const members = (shown.dataset.members ?? "").split(" ").filter(Boolean);
                 const isCollapsed = shown.querySelector('.split-header[aria-expanded="false"]') !== null;
@@ -181,25 +198,33 @@ export class SidebarLiftScene {
                     rows.push({
                         ...row,
                         key: { kind: SidebarRowKind.tab, id: memberId },
-                        frame: SidebarLiftScene.frame(member, from, between),
+                        frame: axis.lengthened(SidebarLiftScene.frame(member, from), between),
                         parent: key,
                     });
                 }
             }
         }
-        return { id, spaceId, page, list, grid, rows, zones, tiles };
+        const pinsPlace = grid?.closest<HTMLElement>(".pins-place") ?? page;
+        return {
+            id,
+            spaceId,
+            page,
+            list,
+            grid,
+            pinsId: pinsPlace === page ? id : crypto.randomUUID(),
+            pinsPlace,
+            axis,
+            pinsAxis: SidebarLiftAxis.of(grid ?? page),
+            rows,
+            zones,
+            tiles,
+        };
     }
 
-    /** Where what `element` holds counts from: its own corner, or the top of what it scrolls. */
-    private static origin(element: HTMLElement): CarryPoint {
-        const { x, y } = element.getBoundingClientRect();
-        return { x, y: y - element.scrollTop };
-    }
-
-    /** Where `element` stands from `from`, with the `gap` that follows it. */
-    private static frame(element: HTMLElement, from: CarryPoint, gap = 0): LayoutFrame {
+    /** Where `element` stands from `from`. */
+    private static frame(element: HTMLElement, from: CarryPoint): LayoutFrame {
         const { x, y, width, height } = element.getBoundingClientRect();
-        return { x: x - from.x, y: y - from.y, width, height: height + gap };
+        return { x: x - from.x, y: y - from.y, width, height };
     }
 
     /** The room between the rows `element` holds. */
@@ -230,15 +255,15 @@ export class SidebarLiftScene {
         const { area, pages, appearance, rowGap } = this;
         const rows: CarryRow[] = this.source ? [this.source] : [];
         const zones = this.windowZones();
-        const lists = pages.map(({ list, page }) => SidebarLiftScene.origin(list ?? page));
+        const lists = pages.map(({ axis, list, page }) => axis.origin(list ?? page));
         for (const [index, page] of pages.entries()) {
             rows.push(...SidebarLiftScene.standing(page.rows, lists[index]));
             zones.push(...SidebarLiftScene.standing(page.zones, lists[index]));
             if (!page.grid) continue;
-            rows.push(...SidebarLiftScene.standing(page.tiles, SidebarLiftScene.origin(page.grid)));
+            rows.push(...SidebarLiftScene.standing(page.tiles, page.pinsAxis.origin(page.grid)));
             zones.push(this.tilesZone(page, page.grid));
         }
-        const readAt = lists.map(({ y }) => y).join();
+        const readAt = lists.map(({ x, y }) => `${x} ${y}`).join();
         const contentMoved = readAt !== this.readAt;
         this.readAt = readAt;
         const scene: CarryScene = {
@@ -250,7 +275,10 @@ export class SidebarLiftScene {
                 frame: SidebarLiftGeometry.frameOf(page),
                 viewportId: id,
             })),
-            viewports: pages.map(({ id, page }) => ({ id, frame: SidebarLiftGeometry.frameOf(page) })),
+            viewports: pages.flatMap(({ id, page, pinsId, pinsPlace }) => [
+                { id, frame: SidebarLiftGeometry.frameOf(page) },
+                ...(pinsId === id ? [] : [{ id: pinsId, frame: SidebarLiftGeometry.frameOf(pinsPlace) }]),
+            ]),
             scrollRegions: pages.flatMap(({ id, list }) =>
                 list ? [{ id, frame: SidebarLiftGeometry.frameOf(list) }] : [],
             ),
@@ -302,7 +330,7 @@ export class SidebarLiftScene {
     }
 
     /** The pinned grid, which the core lays the tiles out in as the grid itself does. */
-    private tilesZone({ id, spaceId }: MeasuredPage, grid: HTMLElement): CarryZone {
+    private tilesZone({ pinsId, spaceId, pinsAxis }: MeasuredPage, grid: HTMLElement): CarryZone {
         const { tabSize, pinSpacing, pinLayout, pinsFillRow } = this.appearance.current;
         const placement = TabPlacement.pinned;
         return {
@@ -310,8 +338,8 @@ export class SidebarLiftScene {
             target: CarrySectionZone({ list: CarryTabsSection({ placement, folderId: null }) }),
             frame: SidebarLiftGeometry.frameOf(grid),
             spaceId,
-            viewportId: id,
-            arrangement: CarryArrangement.grid,
+            viewportId: pinsId,
+            arrangement: pinsAxis.pins,
             tiles: {
                 preferredColumns: pinLayout.preferredColumns,
                 fillsLastLine: pinsFillRow,
@@ -319,7 +347,7 @@ export class SidebarLiftScene {
                 tileHeight: Math.max(DesignLayout.sidebarMinimumPinHeight, DesignLayout.sidebarPinHeight * tabSize),
                 tileSpacing: pinSpacing,
                 minimumTileWidth: SidebarLayout.minimumPinWidth(tabSize),
-                run: null,
+                run: pinsAxis.pinRun,
                 holds: null,
                 showsPlaces: false,
                 opensPlace: false,

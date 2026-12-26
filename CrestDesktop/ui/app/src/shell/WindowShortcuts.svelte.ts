@@ -60,6 +60,11 @@ export class WindowShortcuts {
     private readonly bindings: readonly ShortcutBinding[];
     private readonly unavailable: readonly BrowserCommand[] | undefined;
 
+    /** Whether something over the window has its keys: a Peek, the palette or a menu. */
+    private get isCovered(): boolean {
+        return this.peek.isShown || this.palette.isOpen || this.menuLayer.isOpen;
+    }
+
     // #endregion
 
     // #region Constructors
@@ -95,6 +100,7 @@ export class WindowShortcuts {
         const unavailable = this.unavailable;
         const holdsKeys = this.recentTabs.held !== null || KeyCapture.shared.isActive;
         const holdsEscape = this.peek.isShown && !this.palette.isOpen && !this.menuLayer.isOpen;
+        const revealsTopEdge = Boolean(this.commands.topEdge?.hides) && !this.isCovered;
         untrack(() => {
             this.table = holdsKeys
                 ? []
@@ -104,6 +110,8 @@ export class WindowShortcuts {
                       ...InterfaceShortcut.focusNextRegion.bindings,
                       ...InterfaceShortcut.focusPreviousRegion.bindings,
                       ...WindowShortcuts.commandBindings(bindings, unavailable),
+                      // A command the person gave the same keys has them first.
+                      ...(revealsTopEdge ? InterfaceShortcut.revealTopEdge.bindings : []),
                   ];
             const shell = this.session.shell;
             if (!shell) return;
@@ -166,8 +174,9 @@ export class WindowShortcuts {
         const shell = this.session.shell;
         if (shell) {
             const regionKey = (event: KeyboardEvent): void => {
-                const binding = InterfaceShortcut.focusNextRegion.bindings[0];
-                if (event.keyCode === binding.key && !event.defaultPrevented) this.pressed(event);
+                const own = [InterfaceShortcut.focusNextRegion, InterfaceShortcut.revealTopEdge];
+                const isOwn = own.some(({ bindings }) => bindings[0]?.key === event.keyCode);
+                if (isOwn && !event.defaultPrevented) this.pressed(event);
             };
             window.addEventListener("keydown", regionKey);
             shell.onShortcut = (name): void => this.ran(name);

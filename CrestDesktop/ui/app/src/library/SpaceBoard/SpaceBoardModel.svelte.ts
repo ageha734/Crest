@@ -673,7 +673,7 @@ export class SpaceBoardModel implements SpaceBoardSidebarSource, CarryingBoard {
             (element): element is HTMLElement =>
                 element instanceof HTMLElement &&
                 !element.matches(SpaceBoardModel.staying) &&
-                !element.matches(".window-controls") &&
+                !element.matches(".title-bar-controls") &&
                 // A part drawn as its children only, which has no box of its own, draws nothing to scale.
                 element.getClientRects().length > 0,
         );

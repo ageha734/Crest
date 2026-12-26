@@ -615,6 +615,44 @@ public sealed class CommandTurnTests {
         Assert.Contains(device.Authority.Current.KnownSpace(spaceId).Tabs, tab => tab.Id == other);
     }
 
+    /// A locked Space's page gives no command its address or title,
+    /// whatever the window says of the page, and gives them again once the
+    /// Space is unlocked.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALockedSpaceKeepsItsPageFromCommandsUntilItIsUnlocked(bool namesPage) {
+        var session = TwoSpaceSession();
+        session["spaces"]![0]!["accessPolicy"] = "deviceOwnerAuthentication";
+        var (app, engine, _, workspace, window) = PageHost(session);
+        using var disposal = app;
+        var space = app.Workspace(workspace).Current.Spaces.First().Id;
+        Unlock(app.Send, workspace, space);
+        var (_, page) = LiveTab(app, engine, workspace, window, space);
+        app.Report(engine, new PageStateChanged(page, new PageSnapshot(
+            "https://example.com/private", null, "Example", false, PageSecurityFacts.Unknown, PageMediaActivity.None)));
+        var context = ContextFor(window, namesPage ? page : null, pageFacts: new CommandPageFacts(HasDocument: true));
+        IReadOnlyList<PlatformAction> Run(BrowserCommand command) =>
+            PlatformActionsIn(app.Send(new PerformCommand(command, context)));
+        string? Location() => Assert.IsType<OpenLocationPalette>(Assert.Single(Run(BrowserCommand.OpenLocation))).InitialAddress;
+        BrowserCommand[] reading = [BrowserCommand.CopyPageLink, BrowserCommand.CopyPageLinkAsMarkdown, BrowserCommand.CopyPageTitle,
+            BrowserCommand.ShowPageQRCode, BrowserCommand.SharePage];
+
+        var location = Location();
+        Assert.NotNull(location);
+        Assert.All(reading, command => Assert.Single(Run(command)));
+
+        app.Send(new LockSpace(space));
+        Assert.Null(Location());
+        Assert.All(reading, command => Assert.Empty(Run(command)));
+        var readings = app.Query(new CommandReadings(context)).ToDictionary(entry => entry.Call.Command);
+        Assert.All(reading, command => Assert.NotNull(readings[command].Obstacle));
+
+        Unlock(app.Send, workspace, space);
+        Assert.Equal(location, Location());
+        Assert.All(reading, command => Assert.Single(Run(command)));
+    }
+
     /// Clearing a site's data by command erases nothing, and leaves the page
     /// alone, while a locked Space holds the page's profile, though the window
     /// still names the page. It says nothing, as a refused key does.

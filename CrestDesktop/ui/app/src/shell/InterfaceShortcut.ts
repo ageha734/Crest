@@ -11,7 +11,8 @@ import type { WindowCommands } from "./WindowCommands";
  * keeps them; Esc closes a Peek, which the window holds while one shows,
  * before the Peek's page or any other has it; and Alt pressed and let go on
  * its own, which the shell hears itself and names `showAppMenu`, opens the
- * window's application menu, as Windows apps do.
+ * window's application menu, as Windows apps do. F8 brings out a title bar that
+ * hides, with the keyboard on it.
  */
 export class InterfaceShortcut {
     // #region Static Variables
@@ -34,6 +35,13 @@ export class InterfaceShortcut {
         (commands) => commands.showAppMenu(),
     );
 
+    public static readonly revealTopEdge = new InterfaceShortcut(
+        "revealTopEdge",
+        FixedShortcut.revealTopEdge,
+        true,
+        (commands) => void commands.topEdge?.focusFirst(),
+    );
+
     public static readonly focusNextRegion = new InterfaceShortcut(
         "focusNextRegion",
         FixedShortcut.focusNextRegion,
@@ -52,6 +60,7 @@ export class InterfaceShortcut {
         InterfaceShortcut.openSettings,
         InterfaceShortcut.closePeek,
         InterfaceShortcut.showAppMenu,
+        InterfaceShortcut.revealTopEdge,
         InterfaceShortcut.focusNextRegion,
         InterfaceShortcut.focusPreviousRegion,
     ];

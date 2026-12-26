@@ -163,6 +163,34 @@ public sealed class CaptionWindowTests {
             }
     }
 
+    /// With nothing across the top, the closed top edge says whether the band
+    /// hides, as it does for a bar: the page then reaches the window's top, the
+    /// sidebar keeps Crest's menu, and the buttons come out over the page,
+    /// unless a sidebar on show holds their corner.
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public void TheButtonsBandHidesWhereTheTopEdgeDoes(bool onRight, bool shown, bool hides) {
+        using var directory = new StorageDirectory();
+        using (var app = WindowsApp(directory)) {
+            var today = Today(app, onRight, fieldOnTop: false);
+            app.Send(new ChangeDeviceLayout(new SetLayoutEdgeAutoHides(LayoutEdge.Top, AutoHides: true), EditFacts, today.Revision));
+        }
+        using var again = WindowsApp(directory);
+        var layout = Layout(again.Send(new AdoptDeviceLayout()));
+        Assert.Null(layout.Problem(WindowButtonsRule.Caption));
+
+        var placed = Placed(again, layout, shown, docked: shown);
+        AssertRoomForButtons(placed);
+        Assert.Equal(hides, placed.Buttons!.Hides);
+        Assert.Equal((0, 0), (placed.Stage.Page.Y, placed.Buttons.Band!.Reserve));
+        Assert.Empty(placed.Buttons.Band.Lead);
+        var head = placed.Edges.Single().Rows[0];
+        Assert.Equal(Menu, Parts([head])[0]);
+    }
+
     [Fact]
     public void WhateverElseReachesTheCornerMakesRoomThere() {
         using var app = WindowsApp();

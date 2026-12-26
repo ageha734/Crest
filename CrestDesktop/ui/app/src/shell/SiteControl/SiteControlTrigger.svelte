@@ -18,11 +18,14 @@
         notice,
         waiting,
         controls,
+        disabled = false,
     }: {
         open: boolean;
         notice: BlockedPopupNotice | null;
         waiting: boolean;
         controls: SiteControlsPopover;
+        /** Whether the window shows no site to control, where the button stands outside the field. */
+        disabled?: boolean;
     } = $props();
 
     const label = $derived(
@@ -37,6 +40,7 @@
     aria-label={label}
     aria-expanded={open}
     aria-haspopup="dialog"
+    {disabled}
     onpointerdown={(event) => controls.beginToggle(event)}
     onpointerup={(event) => controls.finishToggle(event)}
     onkeydown={(event) => controls.toggleFromKey(event)}

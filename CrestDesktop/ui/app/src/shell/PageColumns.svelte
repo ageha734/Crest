@@ -189,10 +189,6 @@
         grid-template-rows: auto minmax(0, 1fr);
     }
 
-    .split-card-reorderable > :global(.page-column:has(> .split-address-toolbar)) {
-        grid-template-rows: auto auto minmax(0, 1fr);
-    }
-
     .split-card-grip {
         display: grid;
         place-items: center;

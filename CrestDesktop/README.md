@@ -103,9 +103,10 @@ identifier. Close either app or press Control-C in the terminal to end the pair.
 Use **Sidebar slide time** in Appearance on both apps to compare the same
 speed. Both default to 160 ms and support snapping at zero. Appearance also
 lets you match the light or dark scheme, Space color dimming, window border,
-sidebar edge, address bar placement, and Space switcher on both apps. With the
-address bar on top, each card in Split View has its own navigation and address
-field. Editing the address focuses that card before opening the palette.
+sidebar edge and Space switcher on both apps. The window's layout is picked in
+Appearance or arranged in the layout editor on both apps. With the address field in
+a bar, one field serves every card in Split View and shows the focused one's
+address.
 
 This uses the Mac development tools in `CONTRIBUTING.md`, Node 24 with npm, and
 a Chromium browser in Applications; pass `--browser "/path/to/Chromium.app"` to
@@ -337,3 +338,15 @@ what can be pressed in it `no-drag`; and the title bar comes after everything
 it lies over, so content scrolled up beneath it cannot take back its drag
 area. Only the Space manager and the full-screen notice, which lie over the
 whole window, come after it.
+
+Where the sidebar, the bars and the buttons stand is the core's device layout.
+`WindowLayout` asks where each edge stands (`PlaceWindow`), and
+`shell/Layout` draws the pieces it holds. The layout editor in
+`shell/Layout/Editor` draws the same placement as a canvas over the page and
+asks the core what each drag, size and setting does. The minimize, maximize and close
+buttons are no piece of a layout: they keep the window's top right corner, in
+the top bar's first row or in a band of their own, and hide with the top edge.
+`EdgeReveal` brings a hidden bar out for the pointer at the edge, for F8, and
+for anything that needs an answer in it. The shell reports the pointer over
+the window's buttons and the end of a window move, which the interface can't
+see itself.

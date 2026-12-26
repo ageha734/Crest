@@ -13,6 +13,7 @@ namespace CrestCore.Contracts;
 [RefreshedBy(
     typeof(AppPreferencesChanged),
     typeof(DeviceAppearanceChanged),
+    typeof(DeviceLayoutChanged),
     typeof(EnginesChanged),
     typeof(FilterListsChanged),
     typeof(LinkPreferencesChanged),

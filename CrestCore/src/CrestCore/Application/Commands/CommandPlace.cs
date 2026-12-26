@@ -22,9 +22,9 @@ internal sealed class CommandPlace {
     internal TabState? ShownTab { get; }
 
     /// The page a command about one page acts on: the one the context names,
-    /// a Peek's included, else the shown tab's.
+    /// a Peek's included, else the shown tab's. A locked Space's page is none.
     internal CommandPage? CommandPage { get; }
-    internal Guid? CommandPageId => CommandPage?.Id ?? Context.PageId;
+    internal Guid? CommandPageId => hidesPage ? null : CommandPage?.Id ?? Context.PageId;
 
     /// The page the shown tab holds. A Peek has no tab, so page-wide controls
     /// such as Reader, translation, the inspector and content blocking still
@@ -36,6 +36,9 @@ internal sealed class CommandPlace {
 
     /// What the window can say about its commands, while it is open.
     private readonly WindowCommandFacts? windowFacts;
+
+    /// Whether the page is a locked Space's, which no command reads or acts on.
+    private readonly bool hidesPage;
 
     internal InterfaceLayoutDirection LayoutDirection => Context.LayoutDirection;
     internal bool IsPrivate => Workspace?.IsPrivateBrowsing == true;
@@ -73,6 +76,9 @@ internal sealed class CommandPlace {
             : null;
         var page = named ?? tabPage;
         var shown = named is { TabId: not null } ? named : tabPage ?? named;
+        hidesPage = IsShownSpaceLocked
+            || page is not null && Workspace?.Current.ViewedSpace(page.SpaceId) is { } owner && Workspace.IsLocked(owner);
+        if (hidesPage) return;
         CommandPage = page is not null ? new(page, context.PageFacts) : null;
         ShownPage = ReferenceEquals(shown, page) ? CommandPage : shown is not null ? new(shown, context.PageFacts) : null;
     }
@@ -116,8 +122,8 @@ internal sealed class CommandPlace {
     /// the core knows of it where the platform says nothing. A fact nobody
     /// gave is a no, but for Reader where the platform finds out only once it
     /// is asked for.
-    private CommandPageFacts PageFacts => Context.PageFacts ?? new(HasDocument: CommandPage?.HasDocument == true,
-        CanToggleReaderMode: !App.Device.Platform.Pages.RequiresReaderFacts);
+    private CommandPageFacts PageFacts => hidesPage ? new(HasDocument: false) : Context.PageFacts ?? new(
+        HasDocument: CommandPage?.HasDocument == true, CanToggleReaderMode: !App.Device.Platform.Pages.RequiresReaderFacts);
 
     /// Whether `action` can run: the page's own engine offers it, and the
     /// window and page allow it.

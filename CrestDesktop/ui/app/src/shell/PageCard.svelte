@@ -33,7 +33,6 @@
         commands,
         showsFailure = false,
         developerFailure = null,
-        developerToolbarInAddressBar = false,
         children,
     }: {
         session: Session;
@@ -53,7 +52,6 @@
         commands?: WindowCommandContext;
         showsFailure?: boolean;
         developerFailure?: { readonly pageId: string; readonly subject: PageFailureSubject } | null;
-        developerToolbarInAddressBar?: boolean;
         children?: Snippet;
     } = $props();
 
@@ -142,7 +140,6 @@
                         active={!passive}
                         keysActHere={focused}
                         {showsFailure}
-                        toolbarInAddressBar={developerToolbarInAddressBar}
                         {menus}
                         {commands}
                         surface={embedded}

@@ -30,6 +30,12 @@ import { HeldModifiers } from "./HeldModifiers.svelte";
 import { HostPages } from "./HostPages";
 import { HostWindow } from "./HostWindow";
 import { WindowInfoBars } from "./InfoBars/WindowInfoBars.svelte";
+import { LayoutEditorState } from "./Layout/Editor/LayoutEditorState.svelte";
+import { LayoutPieces } from "./Layout/LayoutPieces.svelte";
+import { PageBarGlide } from "./Layout/PageBarGlide.svelte";
+import { WindowEdges } from "./Layout/WindowEdges.svelte";
+import { WindowLayout } from "./Layout/WindowLayout.svelte";
+import { WindowLayoutFacts } from "./Layout/WindowLayoutFacts.svelte";
 import { PageDocuments } from "./PageDocuments";
 import { WindowProcessFailures } from "./PageFailure/WindowProcessFailures.svelte";
 import { PageZoom } from "./PageZoom.svelte";
@@ -164,6 +170,18 @@ export class BrowserWindowModel implements CardHost {
     /** The window frame, sidebar placement and page geometry. */
     public readonly layout: WindowChromeLayout;
 
+    /** The window's chrome as the core places this device's layout in it. */
+    public readonly windowLayout: WindowLayout;
+
+    /** What the pieces of the window's layout read and act through. */
+    public readonly pieces: LayoutPieces;
+
+    /** The layout editor over the window, which Customize Layout opens. */
+    public readonly layoutEditor = new LayoutEditorState();
+
+    /** The bars along the window\'s top and bottom, which may hide off their edges. */
+    public readonly edges: WindowEdges;
+
     /** The layer this window supplied to its cards and menu presenters at opening. */
     public readonly menuLayer: MenuLayer;
 
@@ -212,6 +230,7 @@ export class BrowserWindowModel implements CardHost {
     public get overlaid(): boolean {
         return Boolean(
             this.palette.isOpen ||
+            this.layoutEditor.isPresented ||
             this.recentTabs.held ||
             this.windowSidebar.dialog ||
             this.menus.showsMenu ||
@@ -324,6 +343,7 @@ export class BrowserWindowModel implements CardHost {
             pageZoom,
             reader,
             extensionPopups,
+            this.layoutEditor,
         );
         const windowMenus = new CoreMenuPresenter(
             opened,
@@ -364,6 +384,7 @@ export class BrowserWindowModel implements CardHost {
         const cosmetics = new PageCosmetics(opened, projection);
         const pages = new HostPages(opened, pageFinds);
         $effect(() => opened.state.subscribe((batch) => pages.observe(batch)));
+        const layout = new WindowChromeLayout(opened, projection, windowSidebar);
         new WindowActionPerformer(opened, {
             window: new HostWindow(opened),
             contents,
@@ -389,12 +410,18 @@ export class BrowserWindowModel implements CardHost {
             reader,
             editing,
             guide: new WindowGuide(opened, contents),
+            layoutEditor: this.layoutEditor,
+            layout,
         });
         if (opened.shell && opened.role.savesWindow) void new ReleasePages(opened).showDue();
         const { pictures } = new WindowPagePictures(projection);
         this.currentBindings = $derived(this.session.state.shortcuts?.bindings);
 
-        const layout = new WindowChromeLayout(opened, projection, windowSidebar);
+        const windowLayout = new WindowLayout(opened, new WindowLayoutFacts(opened, projection, layout));
+        $effect(() => {
+            const { hidesSidebar } = windowLayout;
+            if (hidesSidebar !== null) untrack(() => layout.followSidebar(hidesSidebar));
+        });
         const model = this;
         const linkHover = new WindowLinkHover({
             get shownSpaceId() {
@@ -432,6 +459,7 @@ export class BrowserWindowModel implements CardHost {
         this.projection = projection;
         this.pictures = pictures;
         this.layout = layout;
+        this.windowLayout = windowLayout;
         this.menuLayer = untrack(() => source.menuLayer);
         this.finds = pageFinds;
         this.linkHover = linkHover;
@@ -446,9 +474,42 @@ export class BrowserWindowModel implements CardHost {
             windowQuestions,
             palette,
             recentTabs,
-            windowPeek,
             pictures,
         );
+        this.pieces = new LayoutPieces({
+            session: opened,
+            browsing: untrack(() => this.browsing),
+            projection,
+            layout: windowLayout,
+            chrome: layout,
+            commands,
+            appMenu,
+            menus: windowMenus,
+            utilities,
+            sidebar: windowSidebar,
+            sidebarMenus,
+            layers: this.layers,
+            downloads,
+        });
+        this.edges = new WindowEdges({
+            session: opened,
+            layout: windowLayout,
+            projection,
+            palette,
+            appMenu,
+            menuLayer: this.menuLayer,
+            layoutEditor: this.layoutEditor,
+        });
+        commands.topEdge = this.edges.top;
+        appMenu.bringOut = (button) => this.edges.top.bringOut(button);
+        new PageBarGlide({
+            get root() {
+                return layout.windowRoot;
+            },
+            get top() {
+                return windowLayout.titleBarHeight;
+            },
+        });
     }
 
     // #endregion
@@ -457,14 +518,17 @@ export class BrowserWindowModel implements CardHost {
 
     /**
      * Leaves page fullscreen before the window handles Escape for another
-     * surface; then a verification under way, and then what the Space
+     * surface; then a verification under way, the layout editor, and what the Space
      * manager opened last, unless a menu or a question has the keys.
      */
     public captureKey(event: KeyboardEvent): void {
         if (this.layout.fullscreen.exitOnEscape(event)) return;
         SpaceAccess.shared.verificationKey(this.session, event);
         if (event.defaultPrevented) return;
-        this.spaceBoard.escape(event, this.menus.showsMenu || this.windowQuestions.current !== null);
+        const isCovered = this.menus.showsMenu || this.windowQuestions.current !== null;
+        this.layoutEditor.captureKey(event, isCovered);
+        if (event.defaultPrevented) return;
+        this.spaceBoard.escape(event, isCovered);
     }
 
     // #endregion

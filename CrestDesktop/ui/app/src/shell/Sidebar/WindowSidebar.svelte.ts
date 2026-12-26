@@ -42,6 +42,8 @@ export interface SidebarDialog {
 
 /** The sidebar's motion between docked, floating and hidden, which its slot runs. */
 export interface SidebarMotion {
+    /** Whether the sidebar is docked, or on its way there. */
+    readonly docks: boolean;
     /** The sidebar's own button: floats a docked sidebar, and docks a floating or hidden one. */
     toggle(): void;
     /** Reveals the sidebar independently of the pointer's reveal strip. */

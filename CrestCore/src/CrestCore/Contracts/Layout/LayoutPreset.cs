@@ -104,16 +104,17 @@ public sealed class LayoutPreset {
     /// `revision`, where `buttons` say how the platform stands the window's.
     /// Each piece and row takes the identity `shown` hands on to it, and any
     /// other a new one, each group stays together, the address field keeps
-    /// the buttons it holds, and a piece the platform doesn't offer is left
-    /// out.
+    /// the buttons it holds, a piece the platform doesn't offer is left out,
+    /// and a title bar hides as `shown`'s does.
     internal DeviceLayout Layout(LayoutEdge primary, long revision, DeviceLayout shown, WindowButtonsRule buttons) {
         var filled = KeepingGroups(regions(primary, buttons), shown);
         var identities = new LayoutIdentities(shown);
+        var hidesTitleBar = buttons.HasTitleBar && shown.Region(LayoutEdge.Top).AutoHides;
         var layout = new DeviceLayout(DeviceLayout.CurrentSchema, revision, IsCustomized: true, IsReadOnly: false, [
             .. LayoutEdge.All.Select(edge => filled.FirstOrDefault(region => region.Edge == edge) is { } region
                 ? region with { Items = [.. region.Items.Select(item => item.Identified(identities))] }
                 : new LayoutRegion(edge, 0, false, []))
-        ], buttons.Corners(filled)).Offered(buttons);
+        ], buttons.Corners(filled)).Offered(buttons).Revising(LayoutEdge.Top, top => top with { AutoHides = hidesTitleBar || top.AutoHides });
         return HoldingButtons(layout, shown);
     }
 

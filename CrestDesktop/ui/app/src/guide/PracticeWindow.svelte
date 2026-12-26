@@ -199,19 +199,15 @@
                 </div>
                 <Sidebar
                     session={model.session}
-                    browsing={model.browsing}
                     {space}
                     spaces={[space]}
                     shownTabId={model.shownTabId}
                     shownTabs={model.shownTabs}
                     page={null}
                     pagesByTab={model.emptyPages}
-                    showsNavigation={false}
                     downloads={null}
-                    docked
                     windowSidebar={model.sidebar}
                     sidebarMenus={model.menus}
-                    onToggleDock={() => model.ignoreDockToggle()}
                     practice={model.practice}
                 />
             </div>

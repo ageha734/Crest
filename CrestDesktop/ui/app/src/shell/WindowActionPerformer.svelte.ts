@@ -28,6 +28,7 @@ import type { WindowExtensionPanels } from "./ExtensionActions/WindowExtensionPa
 import type { WindowExtensionPopups } from "./ExtensionActions/WindowExtensionPopups.svelte";
 import type { HostPages } from "./HostPages";
 import type { HostWindow } from "./HostWindow";
+import type { LayoutEditorState } from "./Layout/Editor/LayoutEditorState.svelte";
 import type { PageDocuments } from "./PageDocuments";
 import type { PageZoom } from "./PageZoom.svelte";
 import type { WindowReaderMode } from "./ReaderMode/WindowReaderMode.svelte";
@@ -35,6 +36,7 @@ import type { WindowSidebar } from "./Sidebar/WindowSidebar.svelte";
 import { AcceptedSiteAction } from "./SiteControl/AcceptedSiteAction";
 import type { SiteControlsRequests } from "./SiteControl/SiteControlsRequests.svelte";
 import { StandardMenuWork } from "./StandardMenuWork";
+import type { WindowChromeLayout } from "./WindowChromeLayout.svelte";
 import type { WindowContents } from "./WindowContents.svelte";
 import type { WindowEditing } from "./WindowEditing";
 import type { WindowGuide } from "./WindowGuide";
@@ -68,6 +70,8 @@ export interface WindowParts {
     readonly reader: WindowReaderMode;
     readonly editing: WindowEditing;
     readonly guide: WindowGuide;
+    readonly layoutEditor: LayoutEditorState;
+    readonly layout: WindowChromeLayout;
 }
 
 // #endregion
@@ -153,15 +157,19 @@ export class WindowActionPerformer implements PlatformActionPerformer {
         this.parts.sidebar.togglePresentation();
     }
 
-    /** The layout editor is the Mac's; the core offers it nowhere else. */
-    public presentLayoutEditor(_action: Actions.PresentLayoutEditor): void {}
+    public presentLayoutEditor(_action: Actions.PresentLayoutEditor): void {
+        this.parts.layoutEditor.toggle();
+    }
 
-    /** Page Only hides the Mac layout's sides and bars; the core offers it nowhere else. */
-    public togglePageOnly(_action: Actions.TogglePageOnly): void {}
+    public togglePageOnly(_action: Actions.TogglePageOnly): void {
+        this.parts.layout.togglePageOnly();
+    }
 
-    /** The buttons of the Mac's layout ask for these three; the core offers them nowhere else. */
-    public toggleLibrary(_action: Actions.ToggleLibrary): void {}
+    public toggleLibrary(_action: Actions.ToggleLibrary): void {
+        this.parts.utilities.toggleLibrary();
+    }
 
+    /** The address field opens these two from its own buttons, so no command of the window's asks for them. */
     public presentSiteControls(_action: Actions.PresentSiteControls): void {}
 
     public presentExtensions(_action: Actions.PresentExtensions): void {}

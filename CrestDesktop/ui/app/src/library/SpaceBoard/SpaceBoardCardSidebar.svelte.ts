@@ -63,14 +63,15 @@ export class SpaceBoardCardSidebar implements SidebarPageOwner, SidebarPageHost 
     private readonly text = TextFormat.shared;
 
     public readonly utilities = null;
+    public readonly libraryHeadsWithSearch = false;
 
     /** A new tab would take the person out of the Space manager (Mac `capabilities.opensNewTabs = false`). */
     public readonly opensNewTabs = false;
 
-    /** The pinned extensions act on the page the window shows, which the board covers. */
-    public readonly showsExtensions = false;
-
     public readonly captionsSavedTabs = false;
+
+    /** A card keeps the Space's own pieces in their usual order, whatever the window's layout does with them. */
+    public readonly layout = null;
 
     public readonly extensionPageKey = "";
 

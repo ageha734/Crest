@@ -5,8 +5,9 @@ namespace CrestCore.Application;
 /// How narrow a layout's page and sides may stand, on `grid`'s columns:
 /// wide enough for what each row keeps in view, its More button where
 /// anything folds into it, a side's own corners beside it, and the
-/// `buttonsWidth` the window's own buttons take at its top right corner.
-internal sealed class LayoutMeasuring(DeviceLayout layout, LayoutColumns grid, double buttonsWidth) {
+/// `buttonsWidth` the window's own buttons take at its top right corner, with
+/// `grabWidth` beside them in a top bar to drag the window by.
+internal sealed class LayoutMeasuring(DeviceLayout layout, LayoutColumns grid, double buttonsWidth, double grabWidth) {
     #region Actions - Measuring
 
     /// What the layout's widths come to.
@@ -24,7 +25,7 @@ internal sealed class LayoutMeasuring(DeviceLayout layout, LayoutColumns grid, d
                 var columns = rows.Select(LeastColumns).DefaultIfEmpty(0).Max();
                 return columns == 0 ? 0 : grid.Standard.Span(columns) + 2 * grid.Sizes.Inset + beside;
             }
-            return Math.Max(LayoutMeasures.LeastPageWidth, Math.Max(Floor(LayoutEdge.Top, ButtonsStandOnSide ? 0 : buttonsWidth), Floor(LayoutEdge.Bottom, 0)));
+            return Math.Max(LayoutMeasures.LeastPageWidth, Math.Max(Floor(LayoutEdge.Top, ButtonsStandOnSide ? 0 : buttonsWidth + grabWidth), Floor(LayoutEdge.Bottom, 0)));
         }
     }
 

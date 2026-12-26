@@ -89,6 +89,7 @@ public sealed class SettingsSection {
 
     public static readonly SettingsSection LookAndFeelPreview = new(name: "lookAndFeelPreview", title: null);
     public static readonly SettingsSection AddressBar = new(name: "addressBar", title: "Address bar");
+    public static readonly SettingsSection Layout = new(name: "layout", title: "Layout");
     public static readonly SettingsSection SpaceIcons = new(name: "spaceIcons", title: "Space icons");
     public static readonly SettingsSection Window = new(name: "window", title: "Window");
     public static readonly SettingsSection TabsAndPins = new(name: "tabsAndPins", title: "Tabs and pins");
@@ -161,7 +162,7 @@ public sealed class SettingsSection {
         LookAndFeelPreview, AddressBar, SpaceIcons, Window, TabsAndPins, TabStatus, AddressField, Folders, Groups,
         HoverPreviews, HoldPreviews, Page, AppIcon, MoreCustomization, LookAndFeelReset, SpaceBrowsing, SpaceAutofill, SpacePinnedTabs,
         SpaceDownloads, SpaceLock, Keep, SystemPermissions, SpacesPrivacy, ChosenSpacePrivacy, SpaceExtensions,
-        SitePermissions, WebsiteData, ClearBrowsingData, SpaceGroupSharing, ClosedDisplay, HalfFolded
+        SitePermissions, WebsiteData, ClearBrowsingData, SpaceGroupSharing, ClosedDisplay, HalfFolded, Layout
     ];
 
     #endregion
