@@ -149,10 +149,8 @@ button {
 
 .browser-window.main-chrome {
     --page-inner-corner: max(0px, calc(var(--page-corner) - var(--page-seam)));
-    --sidebar-retreat-edge: max(
-        0px,
-        calc(var(--sidebar-card-inset) + var(--sidebar-width) + var(--sidebar-retreat-margin) - var(--window-inset))
-    );
+    --sidebar-retreat-reach: calc(var(--sidebar-card-inset) + var(--sidebar-width) + var(--sidebar-retreat-margin));
+    --sidebar-retreat-edge: max(0px, calc(var(--sidebar-retreat-reach) - var(--window-inset)));
     --sidebar-retreat-left: var(--sidebar-retreat-edge);
     --sidebar-retreat-right: 0px;
 }
@@ -4169,6 +4167,7 @@ embed.page-frame {
 /* Keep the requesting embed mounted and focused as its viewport fills the window. */
 .browser-window.page-fullscreen {
     --title-bar-height: 0px;
+    --sidebar-retreat-edge: var(--sidebar-retreat-reach);
 }
 
 .page-fullscreen > :not(.sidebar-slot, .sidebar-card-shadow, .sidebar-edge-host, .fullscreen-disclosure) {
@@ -4202,6 +4201,22 @@ embed.page-frame {
 
 .page-fullscreen > .space-content {
     z-index: 1;
+}
+
+/* The page row that catches the pointer past a floating card is unseen here,
+   and so is a preview's cover, so the page area catches it over the whole
+   frame the page fills, a Peek's page included. */
+.page-fullscreen.sidebar-floating:has(> .sidebar-slot.awaiting-retreat):not(
+        :has(.sidebar-slot input:focus, .sidebar-resize-handle.active)
+    )
+    > .space-content::after {
+    content: "";
+    position: fixed;
+    z-index: 6;
+    inset: 0 var(--sidebar-retreat-right) 0 var(--sidebar-retreat-left);
+    visibility: visible;
+    pointer-events: auto;
+    -webkit-app-region: initial;
 }
 
 /* BrowserLinkHoverPreview: destination of a hovered link at the bottom-left

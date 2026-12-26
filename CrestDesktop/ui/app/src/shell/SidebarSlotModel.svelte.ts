@@ -144,16 +144,20 @@ export class SidebarSlotModel {
         return PointerHold.shared.isHeld || PointerHold.sidebarDrop.isHeld;
     }
 
-    /** Whether moving off the float into a guest page can put the card away. */
-    public get tracksRetreat(): boolean {
+    /** Whether the pointer going past the float is worth knowing, as a page that fills the screen covers a preview too. */
+    public get awaitsRetreat(): boolean {
         return (
             this.isFloating &&
             !this.morphing &&
             this.spaceHold === undefined &&
             !this.gestureHoldsSidebar &&
-            !PreviewState.shared.shown &&
             !this.props.menuLayer.isOpen
         );
+    }
+
+    /** Whether moving off the float into a guest page can put the card away. */
+    public get tracksRetreat(): boolean {
+        return this.awaitsRetreat && !PreviewState.shared.shown;
     }
 
     /** Where the resize handle starts in the window. */
@@ -249,9 +253,16 @@ export class SidebarSlotModel {
                     this.outside = false;
                     this.retreat();
                 };
+                // A press on the page takes the focus and closes an open menu, so
+                // the card goes with the menu, before the press is let go.
+                const pressedPage = (): void => {
+                    if (this.props.menuLayer.isOpen) this.pointer = null;
+                };
+                window.addEventListener("blur", pressedPage, true);
                 const stopFrame = transport?.subscribeFrame(lostFocus);
                 if (!transport) window.addEventListener("blur", lostFocus);
                 return () => {
+                    window.removeEventListener("blur", pressedPage, true);
                     if (!transport) window.removeEventListener("blur", lostFocus);
                     document.removeEventListener("mousemove", moved, true);
                     document.removeEventListener("pointerup", released, true);
@@ -320,9 +331,11 @@ export class SidebarSlotModel {
         if (!this.isFloating) return this.slot?.matches(":hover") === true || this.grip?.matches(":hover") === true;
         if (!this.pointer || !this.slot) return false;
         const { x, y } = this.pointer;
-        const { top, bottom } = this.slot.getBoundingClientRect();
+        const { top, bottom, width } = this.slot.getBoundingClientRect();
+        // As wide as it's drawn, which for a sidebar of icons isn't the width it keeps.
+        const region = SidebarSlotModel.cardInset + width + SidebarSlotModel.retreatMargin;
         const distance = this.props.appearance.current.sidebarOnRight ? innerWidth - x : x;
-        if (distance >= 0 && distance <= this.cardRegionWidth && y >= top && y < bottom) return true;
+        if (distance >= 0 && distance < region && y >= top && y < bottom) return true;
         const panel = document.elementFromPoint(x, y)?.closest(".site-control-panel:not([inert])") ?? null;
         return this.slot.contains(panel);
     }

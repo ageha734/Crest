@@ -95,6 +95,7 @@
 <div
     bind:this={model.slot}
     class={model.slotClass}
+    class:awaiting-retreat={model.awaitsRetreat}
     class:tracking-retreat={model.tracksRetreat}
     inert={props.layout.sidebar.isCollapsed}
     onmouseleave={(event) => model.left(event)}
