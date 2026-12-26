@@ -156,9 +156,9 @@ public sealed class LayoutPreset {
     /// the open tabs, the widgets, and the Library, Space switcher and Space
     /// manager at its foot; or `fieldOnTop`, with navigation and the field in
     /// a top bar. What starts the top edge keeps the window's leading corner:
-    /// at the head of a sidebar there, or else at the bar's start. Where the
-    /// sidebar's own button stands at its foot, in the Space manager's place,
-    /// it stands toward the page, and the Library toward the window's edge.
+    /// at the head of a sidebar there, or else at the bar's start. At the foot
+    /// the Library stands toward the window's edge, on either side, and the
+    /// Space manager toward the page, or the sidebar's own button in its place.
     internal static IReadOnlyList<LayoutRegion> Today(LayoutEdge primary, bool fieldOnTop, WindowButtonsRule buttons) {
         var lead = Lead(buttons);
         LayoutPiece[] foot = [Bar(BrowserCommand.ToggleLibrary), Bar(LayoutPieceKind.SpaceSwitcher),
@@ -176,7 +176,7 @@ public sealed class LayoutPreset {
             },
             .. fieldOnTop ? [] : new LayoutItem[] { Column(LayoutPieceKind.AddressField), Column(LayoutPieceKind.PinnedExtensions) },
             Column(LayoutPieceKind.PinnedTabs), Column(LayoutPieceKind.OpenTabs), Column(LayoutPieceKind.Widgets),
-            Row([.. buttons.TogglesSidebarAtFoot && primary != LayoutEdge.Leading ? foot.Reverse() : foot])
+            Row([.. primary != LayoutEdge.Leading ? foot.Reverse() : foot])
         ]);
         if (!fieldOnTop) return [side];
         return [side, new(LayoutEdge.Top, 1, false, [
